@@ -7,6 +7,7 @@ import { rollSurprise, startBattle, startRivalSpar } from '../game/battle';
 import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById, prepRun, rollHavenShop, rollDmShop, setShopOff, type WorldNode } from '../game/explore';
 import { addItemTo, addLoot, defByName, lootLine, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
 import { G, addLog, ask, isDM, me, owns, setUi, toast, update, useGame } from '../game/store';
+import { growFarm } from '../game/farm';
 import type { Enemy, Fighter, World } from '../game/types';
 import { getPokemonAny } from '../game/dex';
 import { T, money, uid } from '../lib/util';
@@ -173,7 +174,7 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
     const shop = w.shop[n.id];
     body = <>
       <div className="safe">Safe Zone: no battles here. {dm ? '' : 'Dennis can give the team a free long rest.'}</div>
-      {dm ? <div className="row" style={{ margin: '8px 0' }}><button className="btn" onClick={() => { update(() => { lootTeam().forEach(longRest); addLog(`The team rested at ${n.n}. HP, PP and assists are restored.`); }); toast('Long rest: everyone is fully healed.'); }}>Long rest here (free)</button></div> : null}
+      {dm ? <div className="row" style={{ margin: '8px 0' }}><button className="btn" onClick={() => { update(() => { lootTeam().forEach(longRest); growFarm(); addLog(`The team rested at ${n.n}. HP, PP and assists are restored.`); }); toast('Long rest: everyone is fully healed.'); }}>Long rest here (free)</button></div> : null}
       <h3>Shop · Team money {money(s.storage.poke)}</h3>
       <p className="small muted" style={{ marginTop: 0 }}>New stock every time the team walks in.</p>
       {shop?.off ? <p className="small" style={{ margin: '0 0 8px' }}><b>{shop.off}% off this visit.</b></p> : null}

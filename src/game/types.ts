@@ -160,6 +160,8 @@ export interface World {
   shop: Record<string, { stock: LootLine[]; off?: number; name?: string }>; area: Record<string, AreaEv>; rifts: Record<string, string>; announce: Announce | null; met: Record<string, boolean>; bond: Record<string, number>; quests: Quest[]; graduated?: boolean; sparDone?: boolean;
   /** Characters the DM added, what happened when the team met each character (players can read it), and when they met. */
   people?: Person[]; notes?: Record<string, string>; metAt?: Record<string, number>;
+  /** The team farm: berries planted from team storage, each with the long rests it has grown. */
+  farm?: { plots: { id: string; item: string; name: string; grown: number }[] };
 }
 export interface User { name: string; role: 'dm' | 'player'; hash?: string }
 /** `kind` picks the log an entry shows in. Without one, the text decides (see logKind in store.ts). */

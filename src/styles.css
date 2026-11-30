@@ -461,3 +461,17 @@ main{padding-bottom:84px}
 .stage .avatar.is-mega{box-shadow:0 0 0 3px var(--t1),0 0 0 5px var(--t2),0 0 14px var(--gold)}
 .stage .fig.turn .avatar{box-shadow:0 0 0 3px var(--t1),0 0 0 5px var(--t2),0 0 0 8px var(--gold),0 0 18px var(--gold)}
 .stage .fig.sel .avatar{box-shadow:0 0 0 3px var(--t1),0 0 0 5px var(--t2),0 0 0 8px #fff,0 0 16px #fff}
+
+/* Header: name, undo and one settings menu; every control big enough for a thumb */
+.iconbtn{min-width:44px;min-height:44px;padding:0;font-size:20px;display:inline-grid;place-items:center}
+.whobtn{min-height:44px;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.settings{position:relative}
+.settings-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(80vw,260px);margin:0;display:grid;gap:4px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.setrow{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:10px;min-height:44px;margin:0;font-size:15px;color:var(--ink);text-align:left;justify-content:flex-start}
+.setrow input[type=range]{width:100%}
+/* Tabs: on a phone every tab is visible, wrapping onto a second row instead of hiding off the edge */
+@media (max-width:600px){.tabs{flex-wrap:wrap;overflow:visible;gap:0}.tab{flex:1 0 auto;padding:8px 10px;font-size:14px;text-align:center}}
+/* Touch screens: buttons at least 44px tall (40px for small ones) so they're easy to hit */
+@media (pointer:coarse){.btn{min-height:44px}.btn.sm{min-height:40px}main summary{min-height:44px;display:flex;align-items:center}}
+.howto{margin-top:4px}
+.howto summary{cursor:pointer;color:var(--accent);font-weight:700}

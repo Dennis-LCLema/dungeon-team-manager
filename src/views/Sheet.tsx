@@ -296,7 +296,7 @@ function MoveCard({ c, mv, slot }: { c: Char; mv: Move; slot: boolean }) {
         </div>
       )) : <div className="small muted">{mv.ppMax == null ? 'At-will' : mv.ppMax + ' PP per battle'}</div>}
       {traitLabels(mv).length ? <div className="small" style={{ marginTop: 4, fontWeight: 600 }}>{traitLabels(mv).join(' · ')}</div> : null}
-      <div className="small" style={{ marginTop: 4 }}>{moveHelp(mv)}</div>
+      <details className="howto"><summary className="small">How it works</summary><div className="small">{moveHelp(mv)}</div></details>
     </div>
   );
 }
@@ -890,14 +890,14 @@ export default function Sheet() {
             </div>
           </div>
           <fieldset className="plain" disabled={!dm}>
-            <div className="grid2 stack" style={{ marginTop: 12 }}>
+            {dm ? <div className="grid2 stack" style={{ marginTop: 12 }}>
               <label>Nickname<Field id={c.id} f="nickname" value={c.nickname} /></label>
               <label>Player
                 <select value={players().find(u => u.name.toLowerCase() === String(c.player).toLowerCase())?.name || ''} onChange={e => setField(c.id, 'player', e.target.value)}>
                   <option value="">No player (DM's)</option>{players().map(u => <option key={u.name}>{u.name}</option>)}
                 </select>
               </label>
-            </div>
+            </div> : null}
             <div className="row between" style={{ marginTop: 12 }}>
               <div className="row">
                 {dm ? <button className="btn sm" aria-label="Level down" onClick={() => withChar(c.id, x => changeLevel(x, -1))}>−</button> : null}
@@ -907,7 +907,9 @@ export default function Sheet() {
             </div>
           </fieldset>
           <XpBlock c={c} />
-          {targets.length ? (
+          {targets.length && !dm ? (
+            <p className="small" style={{ margin: '10px 0 0' }}>Evolves into <b>{T(c.evoChoice || targets[0].name)}</b>{c.evoLevel ? ` at level ${c.evoLevel}` : (targets.find(t => t.name === (c.evoChoice || targets[0].name))?.how ? ` (${targets.find(t => t.name === (c.evoChoice || targets[0].name))!.how})` : ' when Dennis says so')}.</p>
+          ) : targets.length ? (
             <fieldset className="plain" disabled={!dm}>
               <div className="grid2 stack" style={{ marginTop: 10 }}>
                 <label>Evolves into

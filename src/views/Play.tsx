@@ -24,7 +24,7 @@ function useNow() {
   }
   if (dg.state === 'in') return { kind: 'wait', title: `Exploring ${dg.name}`, sub: `Floor ${dg.floor} of ${dg.floors}. Dennis moves the team. Watch the map below.` };
   const w = s.world, here = nodeById(w.at);
-  return { kind: 'idle', title: LAYERS[w.layer].n, sub: `${w.layer ? 'Layer ' + w.layer : 'The Surface'} · The team is at ${here ? here.n : 'the Waystone'}. Vote below on where to go next.` };
+  return { kind: 'idle', title: LAYERS[w.layer].n, sub: `${w.layer ? 'Layer ' + w.layer : 'The Surface'} · The team is at ${here ? here.n : 'the Waystone'}.` };
 }
 
 function MyCard({ c }: { c: Char }) {
@@ -66,10 +66,6 @@ export default function Play() {
   else if (dg.state === 'prep') body = <><LockPanel dg={dg} />{mine.map(c => <MyCard key={c.id} c={c} />)}</>;
   else if (dg.state === 'in') body = <DungeonView />;
   else body = <>
-    <section className="card row between">
-      <span>📍 The team is at <b>{nodeById(s.world.at)?.n || 'the Waystone'}</b>, {LAYERS[s.world.layer].n}.</span>
-      <button className="btn sm primary" onClick={() => setUi({ tab: 'world' })}>Vote where to go</button>
-    </section>
     {mine.length ? mine.map(c => <MyCard key={c.id} c={c} />) : <section className="card"><p className="small muted" style={{ margin: 0 }}>Dennis hasn't given you a Pokémon yet.</p></section>}
   </>;
   return (
@@ -77,6 +73,7 @@ export default function Play() {
       <section className={`card now now-${now.kind}`} role="status" aria-live="polite">
         <div className="now-t">{now.title}</div>
         {now.sub ? <div className="small" style={{ marginTop: 4 }}>{now.sub}</div> : null}
+        {now.kind === 'idle' ? <button className="btn primary" style={{ marginTop: 10 }} onClick={() => setUi({ tab: 'world' })}>🗺️ Vote where to go</button> : null}
       </section>
       {mine.map(c => <InCharacter key={c.id} c={c} />)}
       {body}

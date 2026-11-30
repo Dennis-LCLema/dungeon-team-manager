@@ -9,6 +9,8 @@ The Dungeon Master runs the world, battles and loot from one screen. Each player
 
 > *Five hundred years ago, Pokémon fled a war with the humans into the Labyrinth. Thirty years ago, the Great Calamity sealed every gate and split families apart. Now the Explorers' Guild sends its youngest graduates down to open them again.*
 
+> **Fan project, made for fun.** Please don't sue me, Nintendo! This is a free, non-commercial companion for one private tabletop group. It isn't sold, has no ads, and makes no money. Pokémon and every related name belong to Nintendo, Game Freak and The Pokémon Company; this project isn't affiliated with or endorsed by them. If you own any of this and want it taken down, open an issue and it will be.
+
 ---
 
 ## Features
@@ -52,7 +54,8 @@ The Dungeon Master runs the world, battles and loot from one screen. Each player
 - 💰 Loot rolls with suggestions for who should get each item, shops, **Charisma haggling** and quests
 - 🧑‍🤝‍🧑 A story cast: village guildmasters, a rival team, a medical corps, and a mysterious trickster. Players see characters once they've met them, and a friendship meter changes prices and help
 - 🖼️ Painted battle backgrounds for every layer, Labyrinth descent and Red Rift, plus pixel sprites for 1,200+ Pokémon
-- 🎵 Scene-based music: drop MP3s in `public/music/` (see the README there)
+- 🎵 Scene-based music: drop MP3s in `public/music/` (see the README there). The soundtrack will be added last
+- 🌱 **Farming**: own a Garden Hoe to unlock the team farm, plant berries from storage, and harvest them after long rests
 
 ---
 

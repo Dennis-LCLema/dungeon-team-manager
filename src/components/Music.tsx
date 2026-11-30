@@ -4,8 +4,9 @@ import { useGame } from '../game/store';
 import { lsGet, lsSet } from '../lib/util';
 import { setSfx, sfxOn } from '../lib/sfx';
 
-/** Background music for this device only. Browsers block sound until the first tap, so playback starts then. */
-export function MusicPlayer() {
+/** One ⚙ menu for this device's settings: sound effects, music and volume, plus whatever the header passes in (tips, theme).
+    Music plays only once someone is signed in. Browsers block sound until the first tap, so playback starts then. */
+export function SettingsMenu({ music, children }: { music: boolean; children?: React.ReactNode }) {
   const want = musicFor(useGame()), key = want.join('|');
   const [pref, setPref] = useState(() => lsGet('pmd-music', { on: true, vol: 0.4 }));
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -13,8 +14,20 @@ export function MusicPlayer() {
 
   useEffect(() => { lsSet('pmd-music', pref); if (audio.current) audio.current.volume = pref.vol; }, [pref]);
 
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement | null>(null);
+  // Close when the player taps anywhere else.
   useEffect(() => {
-    if (!pref.on) { audio.current?.pause(); return; }
+    if (!open) return;
+    const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('pointerdown', off);
+    window.addEventListener('keydown', esc);
+    return () => { window.removeEventListener('pointerdown', off); window.removeEventListener('keydown', esc); };
+  }, [open]);
+
+  useEffect(() => {
+    if (!pref.on || !music) { audio.current?.pause(); return; }
     const a = audio.current ||= new Audio();
     a.loop = true;
     a.volume = pref.vol;
@@ -31,19 +44,23 @@ export function MusicPlayer() {
     window.addEventListener('pointerdown', resume);
     tryNext();
     return () => { gone = true; a.removeEventListener('error', tryNext); window.removeEventListener('pointerdown', resume); };
-  }, [key, pref.on]); // eslint-disable-line react-hooks/exhaustive-deps -- volume changes are applied above without restarting the track
+  }, [key, pref.on, music]); // eslint-disable-line react-hooks/exhaustive-deps -- volume changes are applied above without restarting the track
 
   useEffect(() => () => audio.current?.pause(), []);
 
   return (
-    <span className="row music" style={{ gap: 4, flexWrap: 'nowrap' }}>
-      <button className="btn sm ghost" aria-pressed={fx} aria-label={fx ? 'Mute sound effects' : 'Turn on sound effects'}
-        title={fx ? 'Sound effects are on' : 'Sound effects are off'} onClick={() => { setSfx(!fx); setFx(!fx); }}>{fx ? '🔔' : '🔕'}</button>
-      <button className="btn sm ghost" aria-pressed={pref.on} aria-label={pref.on ? 'Mute music' : 'Play music'}
-        title={pref.on ? `Music: ${want[0]}` : 'Music is off'}
-        onClick={() => setPref(p => ({ ...p, on: !p.on }))}>{pref.on ? '🔊' : '🔇'}</button>
-      {pref.on ? <input type="range" min={0} max={1} step={0.05} value={pref.vol} aria-label="Music volume" style={{ width: 70 }}
-        onChange={e => setPref(p => ({ ...p, vol: +e.target.value }))} /> : null}
-    </span>
+    <div className="settings" ref={box}>
+      <button className="btn ghost iconbtn" aria-expanded={open} aria-label="Settings" title="Settings" onClick={() => setOpen(!open)}>⚙</button>
+      {open ? (
+        <div className="settings-menu card" role="menu">
+          <label className="row setrow"><input type="checkbox" checked={fx} onChange={() => { setSfx(!fx); setFx(!fx); }} /> 🔔 Sound effects</label>
+          {music ? <>
+            <label className="row setrow"><input type="checkbox" checked={pref.on} onChange={() => setPref(p => ({ ...p, on: !p.on }))} /> 🎵 Music</label>
+            {pref.on ? <label className="setrow small">Volume<input type="range" min={0} max={1} step={0.05} value={pref.vol} aria-label="Music volume" onChange={e => setPref(p => ({ ...p, vol: +e.target.value }))} /></label> : null}
+          </> : null}
+          {children}
+        </div>
+      ) : null}
+    </div>
   );
 }

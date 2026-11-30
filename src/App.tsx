@@ -1,5 +1,5 @@
-import { MusicPlayer } from './components/Music';
-import { useEffect, useRef, useState } from 'react';
+import { SettingsMenu } from './components/Music';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AttackPopup, Announce, EventOverlay, Modal, Toasts } from './components/Overlays';
 import { DiceRoller } from './components/DiceRoller';
 import { BT, bGet, myTurnChar } from './game/battle';
@@ -11,16 +11,16 @@ import { G, activeChar, canUndo, charById, getUi, isDM, me, owns, remote, saveBa
 import { initSync } from './game/sync';
 import { lsGet, lsSet } from './lib/util';
 import { sfx } from './lib/sfx';
-import Account from './views/Account';
+const Account = lazy(() => import('./views/Account'));
 import BattleView from './views/Battle';
-import DM from './views/DM';
+const DM = lazy(() => import('./views/DM'));
 import DungeonView from './views/Dungeon';
-import Log from './views/Log';
+const Log = lazy(() => import('./views/Log'));
 import Login from './views/Login';
 import Party from './views/Party';
 import Play from './views/Play';
 import Sheet from './views/Sheet';
-import Storage from './views/Storage';
+const Storage = lazy(() => import('./views/Storage'));
 import WorldView from './views/World';
 import Setup from './views/Setup';
 
@@ -160,7 +160,7 @@ function Shell() {
           <button key={k} className={`tab ${isOn(k) ? 'on' : ''}`} aria-current={isOn(k) ? 'page' : undefined} onClick={() => go(k)}>{l}</button>
         ))}
       </nav>
-      <main className="gutter"><TurnBanner tab={tab} go={go} />{(TAB_VIEWS[tab] || TAB_VIEWS.party)()}</main>
+      <main className="gutter"><TurnBanner tab={tab} go={go} /><Suspense fallback={<div className="loading"><span className="spin" /> Loading…</div>}>{(TAB_VIEWS[tab] || TAB_VIEWS.party)()}</Suspense></main>
       <DataLists />
     </>
   );
@@ -212,15 +212,14 @@ export default function App() {
           <span className={`sync ${remote.live && !remote.readOnly ? 'live' : ''}`}>
             {remote.live ? (remote.readOnly ? 'Shared · view only' : 'Shared team') : 'This device'}
           </span>
-          {who ? <MusicPlayer /> : null}
-          {who?.role === 'dm' ? <button className="btn sm ghost" disabled={!canUndo()} onClick={undo} title="Undo your last change" aria-label="Undo your last change">↩ Undo</button> : null}
+          {who?.role === 'dm' ? <button className="btn ghost iconbtn" disabled={!canUndo()} onClick={undo} title="Undo your last change" aria-label="Undo your last change">↩</button> : null}
           {who ? (
-            <button className="btn sm ghost" onClick={() => setUi({ tab: 'account' })}>{who.name}{who.role === 'dm' ? ' · DM' : ''}</button>
+            <button className="btn ghost whobtn" onClick={() => setUi({ tab: 'account' })} title="Your account">{who.name}{who.role === 'dm' ? ' · DM' : ''}</button>
           ) : null}
-          <button className="btn sm ghost" onClick={toggleTips} aria-label="Show or hide help text" title="Show or hide help text">?</button>
-          <button className="btn sm ghost" onClick={toggleTheme} aria-label="Switch light or dark theme">
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" /></svg>
-          </button>
+          <SettingsMenu music={!!who}>
+            <label className="row setrow"><input type="checkbox" defaultChecked={document.body.classList.contains('tips')} onChange={toggleTips} /> ❓ Help text on every screen</label>
+            <button className="btn sm setrow" onClick={toggleTheme}>◐ Switch light / dark</button>
+          </SettingsMenu>
         </div>
       </header>
       {dexState === 'ready' ? <Shell /> : (

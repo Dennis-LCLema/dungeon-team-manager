@@ -148,6 +148,8 @@ export const ITEMS: ItemDef[] = [
   It('rope', 'Explorer Rope', 'gear', 'c', 50, '50 ft of rope. Advantage on climbing and pulling checks.', { keep:true }),
   It('lantern', 'Luminous Moss Lantern', 'gear', 'c', 40, 'Bright light 20 ft. Dark floors no longer give disadvantage.', { keep:true }),
   It('explorerkit', 'Explorer Kit', 'gear', 'u', 200, 'Rations, rope and tools. Advantage on survival checks and one free short rest per floor.', { keep:true }),
+  It('gardenhoe', 'Garden Hoe', 'gear', 'c', 200, 'Keep it in team storage or a bag: unlocks the team farm (Storage tab). Berries planted there grow over long rests.', { keep:true }),
+  It('wateringcan', 'Watering Can', 'gear', 'u', 300, 'Keep it with the Garden Hoe: every farm harvest gives one more berry.', { keep:true }),
   It('mapfrag', 'Map Fragment', 'gear', 'u', 150, 'Use in a dungeon: reveal where the stairs are on this floor.', { revealStairs:true }),
   It('treasurebox', 'Treasure Box', 'gear', 'u', 0, 'A locked box. Use it to open it and find an uncommon or better item.', { box:true }, { noDrop:true }),
   It('wondergummi', 'Wonder Gummi', 'gummi', 'r', 1200, 'Eat: permanent +1 to one stat of your choice (the DM adds it). Max +2 from Gummis.'),

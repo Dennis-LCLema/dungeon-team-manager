@@ -4,6 +4,7 @@ import { Avatar, HpBar, RarChip, run } from '../components/common';
 import { DEMEANORS, DIFF, ITEMS, TREE_FX } from '../game/data';
 import { abilityFxText, natureText, addItemTo, addLoot, avgLevel, defByName, diff, giveLine, longRest, maxHP, nameOf, processLevelUps, rollChest, rollDrop, shortRestHeal } from '../game/rules';
 import { addLog, ask, me, toast, update, useGame } from '../game/store';
+import { growFarm } from '../game/farm';
 import type { LootLine } from '../game/types';
 import { clampN, money, rollExpr } from '../lib/util';
 import { HomebrewDmButtons, MegaDmButtons, PersonaDmButtons, TreePropButtons } from './Sheet';
@@ -186,7 +187,7 @@ export default function DM() {
         <div className="row between"><h2 style={{ margin: 0 }}>Team status</h2>
           <div className="row">
             <button className="btn sm" onClick={() => update(d => { d.chars.forEach(x => { x.hpCur = Math.min(maxHP(x), x.hpCur + shortRestHeal(x)); }); addLog('The team took a short rest.'); })}>Short rest all</button>
-            <button className="btn sm primary" onClick={() => update(d => { d.chars.forEach(longRest); addLog('The team took a long rest. HP, PP and assists are restored.'); })}>Long rest all</button>
+            <button className="btn sm primary" onClick={() => update(d => { d.chars.forEach(longRest); growFarm(); addLog('The team took a long rest. HP, PP and assists are restored.'); })}>Long rest all</button>
           </div>
         </div>
         {s.chars.length ? s.chars.map(c => (

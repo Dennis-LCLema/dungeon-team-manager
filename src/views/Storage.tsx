@@ -5,6 +5,44 @@ import { ITEMS } from '../game/data';
 import { addItemTo, defOf, looseDef, nameOf } from '../game/rules';
 import { addLog, canEdit, isDM, me, toast, update, useGame } from '../game/store';
 import { money } from '../lib/util';
+import { PLOTS, RESTS_TO_GROW, WATER_TOOL, farmUnlocked, harvest, hasTool, plant } from '../game/farm';
+
+/** The team farm. Locked until the team owns a Garden Hoe; then berries from storage grow over long rests. */
+function Farm() {
+  const s = useGame(), open = farmUnlocked(), plots = s.world.farm?.plots || [];
+  const seeds = s.storage.items.filter(i => defOf(i)?.cat === 'berry');
+  const [pick, setPick] = useState('');
+  const choice = seeds.find(i => i.name === pick)?.name || seeds[0]?.name || '';
+  if (!open) return (
+    <section className="card">
+      <div className="row between"><h2 style={{ margin: 0 }}>🌱 Farm</h2><span className="tag">🔒 Locked</span></div>
+      <p className="small" style={{ margin: '6px 0 0' }}>Get a <b>Garden Hoe</b> to start farming: shops sell them, and they turn up as loot. Keep it in team storage or a bag.</p>
+    </section>
+  );
+  return (
+    <section className="card">
+      <div className="row between"><h2 style={{ margin: 0 }}>🌱 Farm</h2><span className="small muted">{plots.length} of {PLOTS} plots{hasTool(WATER_TOOL) ? ' · 💧 +1 per harvest' : ''}</span></div>
+      <p className="small muted tip" style={{ margin: '4px 0 8px' }}>Plant a berry from team storage. It's ripe after {RESTS_TO_GROW} long rests, and gives 2 or 3 back.</p>
+      {plots.map(p => {
+        const ripe = p.grown >= RESTS_TO_GROW;
+        return (
+          <div className="list-item" key={p.id}>
+            <span className="grow"><b>{p.name}</b> <span className="small muted">{ripe ? 'Ripe!' : `Growing: ${p.grown} of ${RESTS_TO_GROW} long rests`}</span></span>
+            {ripe ? <button className="btn sm primary" onClick={() => run(() => update(() => { const n = harvest(p.id); toast(`Harvested ${n} ${p.name}${n > 1 ? 's' : ''}. They're in team storage.`); }))}>Harvest</button> : <span aria-hidden="true">🌱</span>}
+          </div>
+        );
+      })}
+      {plots.length < PLOTS ? (seeds.length ? (
+        <div className="row" style={{ marginTop: 8 }}>
+          <select aria-label="Berry to plant" value={choice} onChange={e => setPick(e.target.value)} style={{ flex: 1 }}>
+            {seeds.map(i => <option key={i.name} value={i.name}>{i.name} ×{i.qty}</option>)}
+          </select>
+          <button className="btn" onClick={() => run(() => update(() => plant(choice)))}>Plant</button>
+        </div>
+      ) : <p className="small muted" style={{ margin: '8px 0 0' }}>No berries in team storage to plant.</p>) : null}
+    </section>
+  );
+}
 
 export default function Storage() {
   const s = useGame(), dm = isDM(), st = s.storage;
@@ -67,6 +105,7 @@ export default function Storage() {
           );
         }) : <p className="small muted">Storage is empty.</p>}
       </section>
+      <Farm />
       {bags.length ? (
         <section className="card"><h2>Put items back</h2>
           {bags.map(c => c.items.map((it, i) => (

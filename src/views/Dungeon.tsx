@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Avatar, HpBar, TypeChip, run } from '../components/common';
-import { SellList, ShopList, buy } from '../components/Shop';
+import { SellList, ShopDm, ShopList } from '../components/Shop';
 import { LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
 import { announce, ek, enterRoom, finishRun, floorAnnounce, genFloor, leaveDungeon, mapNb, nextFloor, partyChars, rollEncounter } from '../game/explore';
@@ -170,8 +170,9 @@ function RoomPanel({ dg }: { dg: Dungeon }) {
       break;
     case 'shop':
       body = <>
-        <p>Kecleon waves from behind the counter. Team money: <b className="mono">{money(s.storage.poke)}</b></p>
-        <ShopList stock={ev.stock} onBuy={i => buy(d => d.dungeon.map?.cells[d.dungeon.map.pos]?.ev?.stock, i)} />
+        <p>Kecleon waves from behind the counter.{ev.off ? <> <b>{ev.off}% off!</b></> : null}</p>
+        {dm ? <ShopDm find={d => d.dungeon.map?.cells[d.dungeon.map.pos]?.ev} /> : null}
+        <ShopList find={d => d.dungeon.map?.cells[d.dungeon.map.pos]?.ev} />
         <SellList />
       </>;
       break;

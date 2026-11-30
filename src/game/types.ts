@@ -137,7 +137,11 @@ export interface LootLine {
   base?: number;
 }
 export interface TrapResult { n: string; r: number; m: number; tot: number; ok: boolean; dmg: number }
-export interface CellEv { enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
+/** A player asked a shop for an item it didn't show, with their d20 roll. The DM adds it or says no. */
+export interface ItemAsk { id: string; who: string; item: string; roll: number }
+/** Any shop: a haven's, one the DM opened, a wandering merchant, a Kecleon Shop in a dungeon. */
+export interface ShopBox { stock: LootLine[]; off?: number; name?: string; asks?: ItemAsk[] }
+export interface CellEv { off?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
 export interface Cell { t: string; v?: boolean; done?: boolean; ev?: CellEv }
 export interface FloorMap {
   w: number; h: number; cells: Record<string, Cell>; edges: Record<string, number>; pos: string;
@@ -150,14 +154,14 @@ export interface Dungeon {
 }
 export interface AreaEv {
   kind: 'battle' | 'forage' | 'merchant' | 'rescue' | 'treasure'; roll: number; text: string; enemies?: Enemy[];
-  item?: LootLine; stock?: LootLine[]; xp?: number; poke?: number; done?: boolean;
+  item?: LootLine; stock?: LootLine[]; xp?: number; poke?: number; done?: boolean; off?: number; asks?: ItemAsk[];
 }
 export interface Announce { id: string; title: string; sub: string; tone: string }
 export interface Quest { id: string; title: string; giver: string; xp: number; poke: number; item?: string; qty?: number; done?: boolean }
 export interface World {
   layer: number; at: string; unlocked: number[]; deepest: number; votes: Record<string, string>;
   /** Shops by place id. `dm` is the one the DM opens anywhere, when the players go looking for a shop or a merchant. */
-  shop: Record<string, { stock: LootLine[]; off?: number; name?: string }>; area: Record<string, AreaEv>; rifts: Record<string, string>; announce: Announce | null; met: Record<string, boolean>; bond: Record<string, number>; quests: Quest[]; graduated?: boolean; sparDone?: boolean;
+  shop: Record<string, ShopBox>; area: Record<string, AreaEv>; rifts: Record<string, string>; announce: Announce | null; met: Record<string, boolean>; bond: Record<string, number>; quests: Quest[]; graduated?: boolean; sparDone?: boolean;
   /** Characters the DM added, what happened when the team met each character (players can read it), and when they met. */
   people?: Person[]; notes?: Record<string, string>; metAt?: Record<string, number>;
   /** The team farm: berries planted from team storage, each with the long rests it has grown. */
@@ -176,7 +180,8 @@ export interface Shared {
   loot: { lines: LootLine[] };
   rules: { difficulty: string; /** Players roll real dice for attacks and the DM types them in. */ ownDice?: boolean; /** Players who chose real dice for themselves, by lowercase name. */ dice?: Record<string, boolean> };
   world: World;
-  storage: { items: BagItem[]; poke: number };
+  /** `poke` is the team bank. `wallets` is each player's own money, by lowercase name. */
+  storage: { items: BagItem[]; poke: number; wallets?: Record<string, number> };
   log: { entries: LogEntry[] };
   users: { list: User[] };
 }

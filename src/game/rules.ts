@@ -585,10 +585,12 @@ export function addLoot(lines: LootLine[]) {
   G().loot.lines.push(...lines);
   addLog('Loot found: ' + lines.map(l => (l.kind === 'money' ? money(l.money) : l.name)).join(', ') + '.');
 }
+/** The item a loot or shop line stands for. */
+export const lineDef = (l: LootLine) => l.itemId === 'tm' ? tmDef(l.tm || '', l.name) : ITEM_BY_ID[l.itemId || ''] || { n: l.name || 'Item', id: '', fx: {} };
 export function giveLine(l: LootLine, to: string) {
   const s = G(), who = me()?.name || 'The DM';
   if (l.kind === 'money') { s.storage.poke = (s.storage.poke || 0) + (l.money || 0); addLog(`${money(l.money)} went into the team bank.`); return; }
-  const def = l.itemId === 'tm' ? tmDef(l.tm || '', l.name) : ITEM_BY_ID[l.itemId || ''] || { n: l.name || 'Item', id: '', fx: {} };
+  const def = lineDef(l);
   const c = s.chars.find(x => x.id === to);
   if (c) { addItemTo(c.items, def, l.qty || 1); addLog(`${who} gave ${l.name} to ${nameOf(c)}.`); }
   else { addItemTo(s.storage.items, def, l.qty || 1); addLog(`${l.name} went into team storage.`); }

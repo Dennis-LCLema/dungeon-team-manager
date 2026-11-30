@@ -3,7 +3,8 @@ import { Catalog } from '../components/Catalog';
 import { Avatar, HpBar, RarChip, run } from '../components/common';
 import { DEMEANORS, DIFF, ITEMS, TREE_FX } from '../game/data';
 import { abilityFxText, natureText, addItemTo, addLoot, avgLevel, defByName, diff, giveLine, longRest, maxHP, nameOf, processLevelUps, rollChest, rollDrop, shortRestHeal } from '../game/rules';
-import { addLog, ask, me, toast, update, useGame } from '../game/store';
+import { addLog, ask, me, players, toast, update, useGame } from '../game/store';
+import { addWallet, walletOf } from '../components/Shop';
 import { growFarm } from '../game/farm';
 import type { LootLine } from '../game/types';
 import { clampN, money, rollExpr } from '../lib/util';
@@ -52,7 +53,7 @@ export default function DM() {
   const s = useGame();
   const [lr, setLr] = useState({ lvl: avgLevel(), src: 'wild', n: 1 });
   const [xp, setXp] = useState({ amt: '', to: 'team' });
-  const [gift, setGift] = useState({ item: '', qty: 1, to: 'storage', money: '' });
+  const [gift, setGift] = useState({ item: '', qty: 1, to: 'storage', money: '', wallet: '' });
   const [dice, setDice] = useState({ expr: '', post: false, rolls: [] as string[] });
   const [catTo, setCatTo] = useState('storage');
   const trials = s.chars.filter(x => x.mega && (x.mega.state === 'pending' || x.mega.state === 'active'));
@@ -94,7 +95,11 @@ export default function DM() {
   const giveMoney = () => {
     const a = Math.round(+gift.money || 0);
     if (!a) return toast('Type an amount.', 'bad');
-    update(d => { d.storage.poke = Math.max(0, (d.storage.poke || 0) + a); addLog(a > 0 ? `${money(a)} added to the team bank.` : `${money(-a)} taken from the team bank.`); });
+    const w = gift.wallet, where = w ? `${w}'s money` : 'the team bank';
+    update(d => {
+      if (w) addWallet(d, w, a); else d.storage.poke = Math.max(0, (d.storage.poke || 0) + a);
+      addLog(a > 0 ? `${money(a)} added to ${where}.` : `${money(-a)} taken from ${where}.`, 'item');
+    });
     setGift({ ...gift, money: '' });
   };
   const rollDice = (e: string) => {
@@ -220,10 +225,11 @@ export default function DM() {
         </div>
         <div className="row" style={{ marginTop: 8 }}><Recipients label="Give to" value={gift.to} onChange={v => setGift({ ...gift, to: v })} /><button className="btn primary" onClick={giveItem}>Give item</button></div>
         <div className="row" style={{ marginTop: 12 }}>
-          <label style={{ flex: 1 }}>Poké to the team bank (negative to take)<input type="number" placeholder="e.g. 250" value={gift.money} onChange={e => setGift({ ...gift, money: e.target.value })} /></label>
+          <label style={{ flex: 1 }}>Poké (negative to take)<input type="number" placeholder="e.g. 250" value={gift.money} onChange={e => setGift({ ...gift, money: e.target.value })} /></label>
+          <label style={{ flex: 1 }}>To<select value={gift.wallet} onChange={e => setGift({ ...gift, wallet: e.target.value })}><option value="">Team bank</option>{players().map(u => <option key={u.name} value={u.name}>{u.name}</option>)}</select></label>
           <button className="btn" style={{ alignSelf: 'flex-end' }} onClick={giveMoney}>Add ₽</button>
         </div>
-        <p className="small muted" style={{ marginBottom: 0 }}>Team bank: <b className="mono">{money(s.storage.poke)}</b></p>
+        <p className="small muted" style={{ marginBottom: 0 }}>Team bank: <b className="mono">{money(s.storage.poke)}</b>{players().map(u => <span key={u.name}> · {u.name}: <b className="mono">{money(walletOf(s, u.name))}</b></span>)}</p>
       </section>
 
       <section className="card"><h2>Dice</h2>

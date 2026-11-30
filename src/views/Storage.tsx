@@ -3,9 +3,35 @@ import { Catalog } from '../components/Catalog';
 import { Avatar, RarChip, run } from '../components/common';
 import { ITEMS } from '../game/data';
 import { addItemTo, defOf, looseDef, nameOf } from '../game/rules';
-import { addLog, canEdit, isDM, me, toast, update, useGame } from '../game/store';
+import { addLog, canEdit, isDM, me, players, toast, update, useGame } from '../game/store';
+import { addWallet, walletOf } from '../components/Shop';
 import { money } from '../lib/util';
 import { PLOTS, RESTS_TO_GROW, WATER_TOOL, farmUnlocked, harvest, hasTool, plant } from '../game/farm';
+
+/** Each player's own money (spent in shops on their own Pokémon), and the team bank that loot and quest money go into. */
+function Wallets() {
+  const s = useGame(), dm = isDM(), who = me(), ps = players();
+  if (!ps.length) return null;
+  const share = () => update(d => {
+    const each = Math.floor((d.storage.poke || 0) / ps.length);
+    if (!each) return toast('Not enough in the team bank to share.', 'bad');
+    ps.forEach(u => addWallet(d, u.name, each));
+    d.storage.poke -= each * ps.length;
+    addLog(`The team bank was shared out: ${money(each)} each.`, 'item');
+  });
+  return (
+    <section className="card">
+      <div className="row between"><h2 style={{ margin: 0 }}>💰 Money</h2>{dm ? <button className="btn sm" onClick={share}>Share the team bank evenly</button> : null}</div>
+      <p className="small muted tip" style={{ margin: '4px 0 8px' }}>Everyone has their own money for shops; what they buy goes into their own Pokémon's bag. Loot and quest money goes to the team bank until Dennis shares it out.</p>
+      {ps.map(u => (
+        <div className="list-item" key={u.name}>
+          <span className="grow">{u.name}{who?.name.toLowerCase() === u.name.toLowerCase() ? ' (you)' : ''}</span>
+          <b className="mono">{money(walletOf(s, u.name))}</b>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 /** The team farm. Locked until the team owns a Garden Hoe; then berries from storage grow over long rests. */
 function Farm() {
@@ -105,6 +131,7 @@ export default function Storage() {
           );
         }) : <p className="small muted">Storage is empty.</p>}
       </section>
+      <Wallets />
       <Farm />
       {bags.length ? (
         <section className="card"><h2>Put items back</h2>

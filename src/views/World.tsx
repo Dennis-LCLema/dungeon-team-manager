@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Avatar, InCharacter, TypeChip, Types, run } from '../components/common';
 import { mapDecor } from '../components/mapDecor';
-import { SellList, ShopList, buy } from '../components/Shop';
+import { SellList, ShopDm, ShopList } from '../components/Shop';
 import { CAST, ITEM_BY_ID, KIND, STARTER_QUESTS, TEAMS, TYPES, type CastMember, LAB_FLOORS, LAYERS, TCOL, labLvl, layerLvl, ringOf } from '../game/data';
 import { rollSurprise, startBattle, startRivalSpar } from '../game/battle';
 import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById, prepRun, rollHavenShop, rollDmShop, setShopOff, type WorldNode } from '../game/explore';
-import { addItemTo, addLoot, defByName, lootLine, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
+import { addItemTo, addLoot, defByName, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
 import { G, addLog, ask, isDM, me, owns, setUi, toast, update, useGame } from '../game/store';
 import { growFarm } from '../game/farm';
 import type { Enemy, Fighter, World } from '../game/types';
@@ -84,38 +84,6 @@ function Haggle({ id, k }: { id: string; k: number }) {
   );
 }
 
-/** DM controls for an open shop: any discount (a favour, a bargain, good roleplay), and any item the players ask for. */
-function ShopDm({ id }: { id: string }) {
-  const sh = useGame().world.shop[id];
-  const [off, setOff] = useState('');
-  const [item, setItem] = useState('');
-  const [price, setPrice] = useState('');
-  if (!sh) return null;
-  const add = () => run(() => {
-    const def = defByName(item);
-    if (!def) return toast(`There's no item called "${item}". Pick one from the list, or type TM and a move name.`, 'bad');
-    update(d => {
-      const s2 = d.world.shop[id];
-      if (!s2) return;
-      const base = Math.max(0, Math.round(price === '' ? def.v || 100 : +price) || 0);
-      s2.stock.unshift(Object.assign(lootLine(def, 'Shop', ''), { price: base, sold: false }));
-      if (s2.off) setShopOff(s2, s2.off);
-    });
-    setItem(''); setPrice('');
-  });
-  return (
-    <div className="loot" style={{ marginBottom: 8 }}>
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <label style={{ width: 110 }}>Discount %<input type="number" min={0} max={100} value={off} placeholder={String(sh.off || 0)} onChange={e => setOff(e.target.value)} /></label>
-        <button className="btn sm" disabled={off === ''} onClick={() => { update(d => { const s2 = d.world.shop[id]; if (s2) { setShopOff(s2, +off); addLog(s2.off ? `Prices are ${s2.off}% off at ${s2.name || 'the shop'}.` : `Prices are back to normal at ${s2.name || 'the shop'}.`, 'story'); } }); setOff(''); }}>Set discount</button>
-        <label style={{ flex: '2 1 160px' }}>Add an item they asked for<input list="itemList" value={item} placeholder="e.g. Oran Berry, or TM Surf" onChange={e => setItem(e.target.value)} /></label>
-        <label style={{ width: 100 }}>Price<input type="number" min={0} value={price} placeholder="list" onChange={e => setPrice(e.target.value)} /></label>
-        <button className="btn sm" disabled={!item.trim()} onClick={add}>Add</button>
-      </div>
-    </div>
-  );
-}
-
 /** A shop the DM opens anywhere: the players asked for a berry stand, a weaponsmith, a certain traveling merchant… */
 function DmShop() {
   const s = useGame(), dm = isDM(), sh = s.world.shop.dm;
@@ -138,9 +106,9 @@ function DmShop() {
     <section className="card callout">
       <div className="row between"><h2 style={{ margin: 0 }}>🛒 {sh.name || 'Shop'}</h2>
         {dm ? <button className="btn sm" onClick={() => update(d => { delete d.world.shop.dm; })}>Close shop</button> : null}</div>
-      <p className="small" style={{ margin: '4px 0 8px' }}>Team money {money(s.storage.poke)}{sh.off ? <> · <b>{sh.off}% off</b></> : null}</p>
-      {dm ? <ShopDm id="dm" /> : null}
-      {sh.stock.length ? <ShopList stock={sh.stock} onBuy={i => buy(d => d.world.shop.dm?.stock, i)} /> : <p className="small muted">Nothing on the shelves yet.</p>}
+      {sh.off ? <p className="small" style={{ margin: '4px 0 8px' }}><b>{sh.off}% off</b></p> : null}
+      {dm ? <ShopDm find={d => d.world.shop.dm} /> : null}
+      <ShopList find={d => d.world.shop.dm} />
       <SellList />
     </section>
   );
@@ -175,12 +143,12 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
     body = <>
       <div className="safe">Safe Zone: no battles here. {dm ? '' : 'Dennis can give the team a free long rest.'}</div>
       {dm ? <div className="row" style={{ margin: '8px 0' }}><button className="btn" onClick={() => { update(() => { lootTeam().forEach(longRest); growFarm(); addLog(`The team rested at ${n.n}. HP, PP and assists are restored.`); }); toast('Long rest: everyone is fully healed.'); }}>Long rest here (free)</button></div> : null}
-      <h3>Shop · Team money {money(s.storage.poke)}</h3>
+      <h3>Shop</h3>
       <p className="small muted" style={{ marginTop: 0 }}>New stock every time the team walks in.</p>
       {shop?.off ? <p className="small" style={{ margin: '0 0 8px' }}><b>{shop.off}% off this visit.</b></p> : null}
       {shop && shop.off == null && dm ? <Haggle id={n.id} k={k} /> : null}
-      {shop && dm ? <ShopDm id={n.id} /> : null}
-      {shop ? <ShopList stock={shop.stock} onBuy={i => buy(d => d.world.shop[d.world.at]?.stock, i)} />
+      {shop && dm ? <ShopDm find={d => d.world.shop[n.id]} /> : null}
+      {shop ? <ShopList find={d => d.world.shop[n.id]} />
         : dm ? <button className="btn" onClick={() => update(d => { d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) }; })}>Open the shop</button>
         : <p className="small muted">The shop opens when the team arrives.</p>}
       <SellList />
@@ -212,7 +180,7 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
             <p className="small">{ev.done ? 'Added to the loot.' : ''}</p>
             {!ev.done && dm ? <button className="btn primary" onClick={() => areaEv(e2 => { e2.done = true; if (e2.item) addLoot([e2.item]); })}>Add to loot</button> : null}
           </> : null}
-          {ev.kind === 'merchant' ? <ShopList stock={ev.stock} onBuy={i => buy(d => d.world.area[d.world.at]?.stock, i)} /> : null}
+          {ev.kind === 'merchant' ? <>{ev.off ? <p className="small" style={{ margin: '0 0 6px' }}><b>{ev.off}% off</b></p> : null}{dm ? <ShopDm find={d => d.world.area[n.id]} /> : null}<ShopList find={d => d.world.area[n.id]} /></> : null}
           {ev.kind === 'rescue' ? (ev.done ? <p className="small">The Pokémon is safe. It thanks the team.</p> : <>
             <p className="small">Reward: {ev.xp} XP each and {money(ev.poke)}.</p>
             {dm ? <button className="btn primary" onClick={() => areaEv(e2 => {

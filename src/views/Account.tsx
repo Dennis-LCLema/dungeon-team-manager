@@ -51,6 +51,7 @@ const HOUSE_RULES = [
   'Growing moves: Fury Cutter (up to +2 dice) and Echoed Voice (up to +4) add a damage die for each hit in a row.',
   'Binding moves (Wrap, Bind, Fire Spin, Whirlpool, Sand Tomb, Infestation…): a hit deals 1d6 at the start of each of the target’s turns for 3 turns.',
   'Set-damage moves: Seismic Toss and Night Shade deal twice the user’s level; Super Fang, Nature’s Madness and Ruination take half the target’s HP; Final Gambit deals the user’s HP and the user faints.',
+  'Money: each player has their own money. In any shop, a player pays from it and the item goes into their own Pokémon\'s bag (pick which one if they have several). Loot and quest money goes to the team bank; the DM shares it out (Storage tab) or gives money to one player (DM tools). Not finding something? Ask the shop for it and roll a d20; the DM decides whether to add it to the shelves.',
   'Farming: owning a Garden Hoe (team storage or a bag) unlocks the farm on the Storage tab. A berry planted from storage is ripe after 2 team long rests and gives 2 or 3 back; a Watering Can adds one more.',
   'Multi-hit moves: the first hit does the full damage and each hit after it adds 1d4. 2–5 hits lean low (usually 2 or 3).',
   'Rivals grow with the team: Team Razorwind fights at the level of the hero each one chose, evolved as far as that level allows.',

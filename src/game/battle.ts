@@ -1,7 +1,7 @@
 /* Battle engine. State-changing functions run inside update(). */
 import { T, clampN, fmt, roll, rollDice, uid } from '../lib/util';
 import { ABILITY_RULES, CAST, LAYERS, STATUS, STATUS_MOVES, STATUS_SAVE, SURPRISE } from './data';
-import { getMove, getPokemonAny, prevoOf } from './dex';
+import { getEvos, getMove, getPokemonAny, prevoOf } from './dex';
 import { G, addLog, canEdit, isDM, owns } from './store';
 import type { AttackResult, Battle, Char, Enemy, Fighter, Move, OrderEntry, Shared, Status } from './types';
 import {
@@ -72,8 +72,29 @@ export function setInitRoll(id: string, d20: number) {
   o.r1 = clampN(Math.round(d20) || 1, 1, 20);
   o.r2 = null;
   o.init = o.r1 + o.mod;
+  delete o.wait;
   b.order.sort(byInit);
-  blog(`${nameOf(x)} re-rolled initiative with their own dice: ${o.r1}${fmt(o.mod)} = ${o.init}.`);
+  blog(`${nameOf(x)} rolled initiative with real dice: ${o.r1}${fmt(o.mod)} = ${o.init}.`);
+}
+
+/** A player answers the initiative question for one of their Pokémon: the app's roll, or real dice. Remembered for next time. */
+export function chooseInit(id: string, own: boolean) {
+  const b = BT(), o = b?.order.find(x => x.id === id), x = bGet(o) as Char | null;
+  if (!b || !o || !x || b.phase !== 'intro' || !o.wait || !controls(o)) return;
+  if (x.player) (G().rules.dice ||= {})[x.player.toLowerCase()] = own;
+  if (own) { blog(`${nameOf(x)} will roll initiative with real dice.`); return; }
+  delete o.wait;
+  b.order.sort(byInit);
+  blog(`${nameOf(x)} rolled initiative: ${o.r2 != null ? `${Math.min(o.r1, o.r2)} (lower of ${o.r1} and ${o.r2})` : o.r1}${fmt(o.mod)} = ${o.init}.`);
+}
+/** Start the fight. A hero still waiting on real dice keeps the roll the app made for it. */
+export function beginBattle() {
+  const b = BT();
+  if (!b || b.phase !== 'intro' || !isDM()) return;
+  b.order.filter(o => o.wait).forEach(o => { delete o.wait; blog(`${nameOf(bGet(o)!)}'s roll wasn't in, so the app rolled ${o.init}.`); });
+  b.phase = 'fight';
+  blog('The battle begins!');
+  if (isOut(bGet(b.order[b.turn]))) nextTurn();
 }
 
 export function startBattle(pcIds: string[], enemiesIn: Enemy[], room: Battle['room'], surprise: string, why?: string) {
@@ -81,14 +102,17 @@ export function startBattle(pcIds: string[], enemiesIn: Enemy[], room: Battle['r
   const pcs = pcIds.map(id => s.chars.find(x => x.id === id)).filter(Boolean) as Char[];
   const enemies: Enemy[] = JSON.parse(JSON.stringify(enemiesIn));
   const sp = (SURPRISE[surprise] ? surprise : 'normal') as Battle['surprise'];
+  // A hero's roll stays hidden until its player chooses: the app's roll, or real dice the DM types in. A player who chose
+  // the app's dice before skips the question.
+  const waits = (x: Char) => !!x.player && (s.rules.ownDice || s.rules.dice?.[x.player.toLowerCase()] !== false);
   const order: OrderEntry[] = [
-    ...pcs.map(x => Object.assign({ ref: 'pc' as const, id: x.id }, initRoll(x, true, sp))),
+    ...pcs.map(x => Object.assign({ ref: 'pc' as const, id: x.id }, initRoll(x, true, sp), waits(x) ? { wait: true } : {})),
     ...enemies.map(e => Object.assign({ ref: 'enemy' as const, id: e.id }, initRoll(e, e.side === 'npc', sp))),
   ].sort(byInit);
   s.chars.forEach(x => { x.megaOn = null; });
   const { bg, scene } = battleBackground(s, room);
   s.game.battle = { id: uid(), phase: 'intro', surprise: sp, why: why || '', round: 1, turn: 0, order, enemies, log: [], result: null, room: room || null, boost: {}, megaUsed: {}, flags: {}, bg, scene };
-  blog(`${SURPRISE[sp].n}${why ? ' ' + why : ''} Initiative: ` + order.map(o => `${nameOf(bGet(o)!)} ${o.init}`).join(', '));
+  blog(`${SURPRISE[sp].n}${why ? ' ' + why : ''} Initiative: ` + order.map(o => `${nameOf(bGet(o)!)} ${o.wait ? '?' : o.init}`).join(', '));
   addLog('A battle started against ' + enemies.filter(e => e.side !== 'npc').map(e => e.name).join(', ') + '.');
   if (isOut(bGet(order[0]))) nextTurn();
   checkEnd();
@@ -113,7 +137,11 @@ export function checkEnd() {
   const foes = b.order.some(o => sideOf(o) === 'enemy' && !isOut(bGet(o)));
   if (!foes) { b.result = 'win'; blog('All enemies are down. Victory!'); addLog('The team won a battle!'); onBattleWon(b); }
   else if (!team) { b.result = 'lose'; blog('Every team member has fainted.'); addLog('The team fainted in battle.'); }
-  if (b.result) G().chars.forEach(x => { x.status = null; if (x.megaOn != null) { x.megaOn = null; clampHP(x); } });
+  if (b.result) {
+    G().chars.forEach(x => { x.status = null; if (x.megaOn != null) { x.megaOn = null; clampHP(x); } });
+    // PP is per battle: every hero who fought gets it back.
+    b.order.filter(o => o.ref === 'pc').forEach(o => bGet(o)?.moves.forEach(m => { if (m.ppMax != null) m.ppCur = m.ppMax; }));
+  }
 }
 
 function onBattleWon(b: Battle) {
@@ -337,19 +365,24 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
   const dice = manual?.dmg != null ? manual.dmg : rollDice(asBonus ? quickDice(mv) : mv.dice, crit);
   // A quick move thrown in as a bonus action is a jab: its smaller dice, with no ability modifier or same-type bonus.
   let dmg = dice + (asBonus ? 0 : M(actor, key) + (stab ? prof(actor.level) : 0)) + heldDmg(actor, mv);
-  if (tr.hits) {
-    const n = tr.hits[0] === tr.hits[1] ? tr.hits[0] : [2, 2, 2, 3, 3, 3, 4, 5][roll(8) - 1], more = rollDice(`${n - 1}d4`);
-    dmg += more;
-    extra += ` Hit ${n} times (+${more}).`;
-  }
   if (ab === 'rock-head' && mv.cls === 'physical') dmg += 2;
   dmg += fld.dmg + stageOf(actor, key) + treeFx(actor, 'dmg');
   if (pow) { const pb = rollDice(wild ? '2d6' : '1d6'); dmg += pb; extra += ` +${pb} bonus damage.`; }
   if (ab === 'flash-fire' && mv.type === 'fire' && flag(actor.id).flash) { const fb = rollDice('1d6'); dmg += fb; extra += ` Flash Fire adds ${fb}.`; }
+  // Multi-hit: the first hit carries every bonus above; each hit after it adds 1d4. 2-5 hits lean low, as in the games.
+  let hitTxt = '';
+  if (tr.hits) {
+    const [lo, hi] = tr.hits, n = lo === hi ? lo : lo === 2 && hi === 5 ? [2, 2, 2, 3, 3, 3, 4, 5][roll(8) - 1] : lo + roll(hi - lo + 1) - 1;
+    const each = [Math.max(1, dmg), ...Array.from({ length: n - 1 }, () => roll(4))];
+    dmg = each.reduce((a, v) => a + v, 0);
+    res.hits = each;
+    hitTxt = `Hit ${n} time${n > 1 ? 's' : ''}: ${each.join(' + ')} = ${dmg}`;
+  }
   let eff = effectiveness(mv.type, target);
   if (tab === 'flash-fire' && mv.type === 'fire') { eff = 0; flag(target.id).flash = true; extra += ` ${tn}'s Flash Fire soaks up the flames and powers up!`; }
   if (ab === 'mold-breaker' && eff === 0.5) { eff = 1; extra += ' Mold Breaker ignores the resistance!'; }
   dmg = eff === 0 ? 0 : Math.max(1, Math.floor(dmg * eff));
+  if (hitTxt && eff !== 0) extra = ` ${hitTxt}${eff !== 1 ? `, then ×${eff} for the type matchup` : ''}.` + extra;
   if (dmg > 0 && !aTeam && target.kind !== 'enemy') dmg = Math.max(1, Math.round(dmg * diff().dmg));
   if (dmg > 0 && bt?.flags?.[target.id]?.guard) { dmg = Math.max(1, Math.floor(dmg / 2)); flag(target.id).guard = false; extra += ` ${tn}'s ability halves the hit!`; }
   if (dmg >= target.hpCur && target.hpCur > 1) {
@@ -431,8 +464,9 @@ export function moveTraits(mv: Pick<Move, 'desc' | 'cls' | 'dice'>): MoveTraits 
   if (/High critical hit ratio/i.test(d)) t.crit19 = true;
   if (/Always results in a critical hit/i.test(d)) t.sureCrit = true;
   if (/does not check accuracy|no accuracy check/i.test(d)) t.sure = true;
-  const hits = /Hits (2-5|twice|2|3|two|three)( times)?/i.exec(d);
-  if (hits) t.hits = hits[1] === '2-5' ? [2, 5] : /3|three/i.test(hits[1]) ? [3, 3] : [2, 2];
+  // "Hits 2-5 times", "Hits 3 times", "Hits twice". Not "Hits two turns after" (Future Sight). "Each hit can miss": up to n.
+  const hm = /Hits (?:(2-5|\d+) times|twice)/i.exec(d);
+  if (hm) { const n = hm[1] === '2-5' ? 0 : +(hm[1] || 2); t.hits = !n ? [2, 5] : /Each hit can miss/i.test(d) ? [1, n] : [n, n]; }
   const rc = /Has (33%|1\/3|1\/4|1\/2|50%) recoil/i.exec(d);
   if (rc) t.recoil = RECOIL[rc[1]];
   const dr = /recovers (\d+)% of the damage/i.exec(d);
@@ -453,7 +487,7 @@ export function traitLabels(mv: Move): string[] {
   if (t.quick) out.push(`⚡ Bonus action (${quickDice(mv)})`);
   if (t.sureCrit) out.push('🎯 Always crits'); else if (t.crit19) out.push('🎯 Crits on 19–20');
   if (t.sure) out.push('✓ Never misses');
-  if (t.hits) out.push(t.hits[0] === t.hits[1] ? `🔁 ${t.hits[0]} hits` : '🔁 2–5 hits');
+  if (t.hits) out.push(`🔁 ${t.hits[0] === t.hits[1] ? t.hits[0] : `${t.hits[0]}–${t.hits[1]}`} hits`);
   if (t.recoil) out.push('💢 Recoil');
   if (t.drain) out.push('🩸 Drains HP');
   if (t.flinch) out.push(`💫 ${t.flinch}% flinch`);
@@ -495,7 +529,7 @@ export function moveHelp(mv: Move): string {
     if (t.quick) out.push(`Bonus action: once a turn you can throw it in for ${quickDice(mv)} damage with no modifier, and still take your turn.`);
     if (t.sureCrit) out.push('Every hit is a critical hit.'); else if (t.crit19) out.push('Crits on a 19 or 20.');
     if (t.sure) out.push('Never misses, except on a natural 1.');
-    if (t.hits) out.push(t.hits[0] === t.hits[1] ? `Hits ${t.hits[0]} times: +${t.hits[0] - 1}d4 damage.` : 'Hits 2 to 5 times: +1d4 damage for each hit after the first.');
+    if (t.hits) out.push(`Hits ${t.hits[0] === t.hits[1] ? t.hits[0] : `${t.hits[0]} to ${t.hits[1]}`} times: the first hit does the full damage, and each hit after it adds 1d4.`);
     if (t.recoil) out.push(`You take ${Math.round(t.recoil * 100)}% of the damage you deal as recoil.`);
     if (t.drain) out.push(`You heal ${Math.round(t.drain * 100)}% of the damage you deal.`);
     if (t.flinch) out.push(`${t.flinch}% chance the target flinches: disadvantage on its next attack.`);
@@ -683,8 +717,10 @@ export function autoTurn() {
   const usable = actor.moves.filter(m => m.dice && (m.ppMax == null || m.ppCur > 0));
   // Out of damaging moves (no PP left): Struggle, as in the games, so a fight can't stall forever.
   const pool = usable.length ? usable : [struggle()];
-  const best = pool.slice().sort((p, q) => effectiveness(q.type, t) - effectiveness(p.type, t))[0];
-  let mv = smart || roll(3) < 3 ? best : pool[roll(pool.length) - 1];
+  // The most effective type first; between equally effective moves, the one that hits hardest (dice, plus same-type bonus).
+  const eff = (m: Move) => (m.type === 'fire' && abilityOf(t) === 'flash-fire' ? 0 : effectiveness(m.type, t));
+  const avg = (m: Move) => { const dm = /^(\d+)d(\d+)/.exec(m.dice || ''); return (dm ? (+dm[1] * (+dm[2] + 1)) / 2 : 0) + (typesOf(actor).includes(m.type) ? prof(actor.level) : 0); };
+  let mv = pool.slice().sort((p, q) => eff(q) - eff(p) || avg(q) - avg(p))[0];
   // Nothing it knows can touch this target: Struggle too.
   if (pool.every(m => effectiveness(m.type, t) === 0)) mv = struggle();
   resolveMove(actor, mv, t);
@@ -705,6 +741,17 @@ export function startRivalSpar() {
   addLog('The graduation spar against Team Razorwind begins!');
 }
 
+/** The species a Pokémon reaches by this level through level-up evolutions (Rookidee → Corvisquire at 4 → Corviknight at 8). */
+export function grownSpecies(species: string, level: number) {
+  let sp = species;
+  for (let i = 0; i < 3; i++) {
+    const t = getEvos(sp).targets.find(x => x.minLevel && x.minLevel <= gameLvl(level));
+    if (!t) break;
+    sp = t.name;
+  }
+  return sp;
+}
+
 const rivalParty = () => { const t = G().chars.filter(c => !c.reserve), p = t.filter(c => c.player); return p.length ? p : t; };
 /** Team Razorwind members as fighters: same level as the player each one chose, hero-grade HP, smart moves. */
 export function buildRivals(ids: string[]): Enemy[] {
@@ -712,8 +759,10 @@ export function buildRivals(ids: string[]): Enemy[] {
   const avg = party.length ? Math.max(1, Math.round(party.reduce((t, c) => t + c.level, 0) / party.length)) : 1;
   return CAST.filter(c => ids.includes(c.id)).map(r => {
     const mark = party.find(c => lineRoot(c.species) === r.rivalOf);
-    const e = buildEnemy(r.species, mark?.level ?? avg, false, 'enemy');
-    e.name = `${r.name} (${T(r.species)})`;
+    // Rivals train too: at the hero's level they have evolved as far as level-ups take them.
+    const lvl = mark?.level ?? avg, sp = grownSpecies(r.species, lvl);
+    const e = buildEnemy(sp, lvl, false, 'enemy');
+    e.name = `${r.name} (${T(sp)})`;
     e.rival = true;
     if (mark) {
       e.focus = mark.id;

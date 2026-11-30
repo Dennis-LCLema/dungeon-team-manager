@@ -440,3 +440,18 @@ main{padding-bottom:84px}
 .myrolls{display:grid;justify-items:center;gap:10px;width:100%;text-align:center;font:inherit;color:inherit;cursor:pointer;overflow:hidden}
 .myrolls-row{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;margin:10px 0}
 .myroll{display:grid;justify-items:center;gap:6px}
+
+/* Long names wrap or trim instead of spilling out */
+.mv{min-width:0}
+.mv-n{max-width:100%;overflow-wrap:anywhere;line-height:1.15}
+.initlist li .grow,.combatant span{min-width:0;overflow-wrap:anywhere}
+.initwait{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px}
+/* Turn order */
+.turnorder{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+.turnorder li{display:flex;gap:8px;align-items:center;padding:4px 8px;border:1px solid var(--line);border-radius:10px;background:var(--soft);min-width:0}
+.turnorder li.foe{border-left:3px solid var(--bad)}
+.turnorder li.me{border-color:var(--accent)}
+.turnorder li.now{background:color-mix(in srgb,var(--gold) 18%,var(--card));border-color:var(--gold);font-weight:700}
+.turnorder li.out{opacity:.45}
+.turnorder .when{min-width:44px;font:700 12px var(--f-mono)}
+.turnorder .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

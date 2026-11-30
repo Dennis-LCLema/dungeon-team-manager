@@ -294,7 +294,7 @@ function MoveCard({ c, mv, slot }: { c: Char; mv: Move; slot: boolean }) {
           <button className="btn sm ghost" disabled={mv.ppCur <= 0} aria-label="Remove 1 PP" onClick={() => onMove(m => { if (m.ppCur > 0) m.ppCur--; })}>−1</button>
           <button className="btn sm ghost" disabled={mv.ppCur >= mv.ppMax} aria-label="Add 1 PP" onClick={() => onMove(m => { if (m.ppCur < (m.ppMax || 0)) m.ppCur++; })}>+1</button>
         </div>
-      )) : <div className="small muted">{mv.ppMax == null ? 'At-will' : mv.ppMax + ' PP per long rest'}</div>}
+      )) : <div className="small muted">{mv.ppMax == null ? 'At-will' : mv.ppMax + ' PP per battle'}</div>}
       {traitLabels(mv).length ? <div className="small" style={{ marginTop: 4, fontWeight: 600 }}>{traitLabels(mv).join(' · ')}</div> : null}
       <div className="small" style={{ marginTop: 4 }}>{moveHelp(mv)}</div>
     </div>
@@ -395,7 +395,7 @@ function Moves({ c }: { c: Char }) {
             <label>Type<select value={cm.type} onChange={e => setCm({ ...cm, type: e.target.value })}>{[...TYPES, 'shadow'].map(t => <option key={t}>{t}</option>)}</select></label>
             <label>Class<select value={cm.cls} onChange={e => setCm({ ...cm, cls: e.target.value as MoveClass })}><option>physical</option><option>special</option><option>status</option></select></label>
             <label>Damage dice<input value={cm.dice} onChange={e => setCm({ ...cm, dice: e.target.value })} /></label>
-            <label>PP per rest (blank = at-will)<input type="number" min={1} value={cm.pp} onChange={e => setCm({ ...cm, pp: e.target.value })} /></label>
+            <label>PP per battle (blank = at-will)<input type="number" min={1} value={cm.pp} onChange={e => setCm({ ...cm, pp: e.target.value })} /></label>
             <label>Effect<input value={cm.desc} onChange={e => setCm({ ...cm, desc: e.target.value })} /></label>
           </div>
           <button className="btn" style={{ marginTop: 8 }} onClick={addCustom}>Add custom move</button>

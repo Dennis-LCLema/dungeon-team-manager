@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rollDice } from '../lib/util';
-import { abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
+import { autoTurn, beginBattle, buildRivals, checkEnd, chooseInit, grownSpecies, abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
 import { setDex } from './dex';
 import { musicFor } from './music';
-import { AC, M, grantMoves, owedMoves, needsMigration, MAX_TEAM, activeTeam, lootTeam, setReserve, realDice, cleanChar, forgetMove, learnMove, longRest, toTableMove, changeLevel, createChar, effectiveness, equippedOf, haggleOff, healPrice, lockScores, maxHP, quizResult, score } from './rules';
+import { AC, M, usableBag, grantMoves, owedMoves, needsMigration, MAX_TEAM, activeTeam, lootTeam, setReserve, realDice, cleanChar, forgetMove, learnMove, longRest, toTableMove, changeLevel, createChar, effectiveness, equippedOf, haggleOff, healPrice, lockScores, maxHP, quizResult, score } from './rules';
 import { G, LOG_KEEP, addLog, logKind, setUi, update } from './store';
 import { getMove } from './dex';
 import type { AttackResult, Char, Enemy } from './types';
@@ -558,7 +558,7 @@ describe('PP', () => {
     expect(names.length).toBeGreaterThan(500);
     names.forEach(n => {
       const mv = toTableMove(getMove(n));
-      expect(mv.ppMax === null || [1, 3, 5, 6].includes(mv.ppMax), `${n} PP ${mv.ppMax}`).toBe(true);
+      expect(mv.ppMax === null || [1, 4, 6, 8].includes(mv.ppMax), `${n} PP ${mv.ppMax}`).toBe(true);
       expect(mv.ppCur, n).toBe(mv.ppMax);
       expect(mv.cls === 'status' ? mv.dice === '' : /^\dd\d$/.test(mv.dice), `${n} dice ${mv.dice}`).toBe(true);
     });
@@ -583,7 +583,7 @@ describe('PP', () => {
   it('a damaged file gets its PP put back in range', () => {
     const c = createChar('Charmander', '', 'Luis', 5), raw = JSON.parse(JSON.stringify(c));
     raw.moves = [{ ...toTableMove(getMove('Flamethrower')), ppCur: 99 }, { ...toTableMove(getMove('Fire Blast')), ppCur: null }, { ...toTableMove(getMove('Slash')), ppCur: -4 }];
-    expect(cleanChar(raw)!.moves.map(m => [m.ppCur, m.ppMax])).toEqual([[5, 5], [1, 1], [0, 6]]);
+    expect(cleanChar(raw)!.moves.map(m => [m.ppCur, m.ppMax])).toEqual([[6, 6], [1, 1], [0, 8]]);
   });
 });
 
@@ -777,5 +777,96 @@ describe('moves without a Learn step, and a description for every move', () => {
     expect(help('Recover')).toMatch(/You heal half of max HP/);
     expect(help('Protect')).toMatch(/Blocks the next attack/);
     expect(help('Ember')).toMatch(/10% chance to leave the target burned/);
+  });
+});
+
+
+describe('per-battle PP, multi-hit, battle items, rivals and auto turns', () => {
+  const mk = (name: string) => toTableMove(getMove(name));
+  it('PP refills when a battle ends, and Hyper Beam works once a battle', () => {
+    expect(mk('Hyper Beam').ppMax).toBe(1);
+    const { heroId } = duel();
+    update(s => {
+      const hero = s.chars.find(c => c.id === heroId)!, b = s.game.battle!;
+      hero.moves.forEach(m => { if (m.ppMax != null) m.ppCur = 0; });
+      b.enemies.forEach(e => { e.hpCur = 0; e.outReason = 'Fainted'; });
+      checkEnd();
+    });
+    G().chars[0].moves.filter(m => m.ppMax != null).forEach(m => expect(m.ppCur).toBe(m.ppMax));
+  });
+
+  it('reads multi-hit moves correctly and reports every hit', () => {
+    expect(moveTraits(mk('Future Sight')).hits).toBeUndefined(); // "Hits two turns after" is not a multi-hit
+    expect(moveTraits(mk('Population Bomb')).hits).toEqual([1, 10]);
+    expect(moveTraits(mk('Triple Kick')).hits).toEqual([1, 3]);
+    expect(moveTraits(mk('Bone Rush')).hits).toEqual([2, 5]);
+    expect(moveTraits(mk('Dragon Darts')).hits).toEqual([2, 2]);
+    const { heroId, foeId } = duel();
+    let r: AttackResult | null = null;
+    setUi({ meName: 'Dennis' }); // typed dice count only from the DM
+    update(s => {
+      const hero = s.chars.find(c => c.id === heroId)!, foe = s.game.battle!.enemies.find(e => e.id === foeId)!;
+      foe.hpCur = foe.hpMax = 500;
+      r = resolveMove(hero, { ...mk('Bone Rush'), ppMax: null }, foe, { d20: 18, dmg: 5 });
+    });
+    expect(r!.hits!.length).toBeGreaterThanOrEqual(2);
+    expect(r!.extra).toContain(`Hit ${r!.hits!.length} times: ${r!.hits!.join(' + ')} = `);
+  });
+
+  it('keeps only battle items on the battle screen', () => {
+    const c = createChar('Riolu', '', 'Juan', 3);
+    c.items = ['Oran Berry', 'Escape Rope', 'Power Band', 'Blast Seed', 'Joy Seed', 'Max Elixir', 'Explorer Rope', 'Joy Scent', 'Foe-Seal Orb', 'Nugget']
+      .map(name => ({ name, qty: 1, note: '', itemId: '', tm: '' }));
+    expect(usableBag(c).map(([it]) => it.name)).toEqual(['Oran Berry', 'Blast Seed', 'Max Elixir', 'Joy Scent', 'Foe-Seal Orb']);
+  });
+
+  it('rivals evolve to match the level of the hero they chose', () => {
+    expect([grownSpecies('rookidee', 3), grownSpecies('rookidee', 4), grownSpecies('rookidee', 8), grownSpecies('pawniard', 20)])
+      .toEqual(['rookidee', 'corvisquire', 'corviknight', 'bisharp']);
+    const hawlucha = createChar('Hawlucha', '', 'Luis', 8);
+    update(s => {
+      s.chars = [hawlucha];
+      const [zephyr] = buildRivals(['zephyr']);
+      expect(zephyr.name).toBe('Zephyr (Corviknight)');
+      expect(zephyr.level).toBe(8);
+    });
+  });
+
+  it('auto turn picks the most effective move first', () => {
+    const hero = createChar('Bulbasaur', '', 'Luis', 3);
+    update(s => {
+      s.chars = [hero];
+      const foe = buildEnemy('Charmander', 3, false, 'enemy');
+      foe.moves = [mk('Scratch'), mk('Ember'), mk('Tackle')];
+      startBattle([hero.id], [foe], null, 'normal');
+      const b = s.game.battle!;
+      b.phase = 'fight';
+      b.turn = b.order.findIndex(o => o.ref === 'enemy');
+      autoTurn();
+      expect(b.last!.move).toBe('Ember'); // super effective on a Grass type
+    });
+  });
+
+  it('a player chooses the app roll or real dice for initiative, and the app remembers', () => {
+    const hero = createChar('Riolu', '', 'Juan', 3);
+    const fight = () => update(s => { s.game.battle = null; startBattle([hero.id], [buildEnemy('Zubat', 3, false, 'enemy')], null, 'normal'); });
+    const entry = () => G().game.battle!.order.find(o => o.id === hero.id)!;
+    setUi({ meName: 'Juan' });
+    update(s => { s.chars = [hero]; s.rules = { difficulty: 'normal' }; });
+    fight();
+    expect(entry().wait).toBe(true); // first battle: asks
+    update(() => chooseInit(hero.id, false));
+    expect(entry().wait).toBeUndefined();
+    expect(G().rules.dice).toEqual({ juan: false });
+    fight();
+    expect(entry().wait).toBeUndefined(); // remembered: the app rolls
+    update(s => { s.rules.dice = { juan: true }; });
+    fight();
+    expect(entry().wait).toBe(true); // real dice: waits for the DM to type it in
+    setUi({ meName: 'Dennis' });
+    update(() => beginBattle()); // still waiting when the fight starts: the app's roll stands
+    expect(entry().wait).toBeUndefined();
+    expect(G().game.battle!.phase).toBe('fight');
+    update(s => { s.rules = { difficulty: 'normal' }; });
   });
 });

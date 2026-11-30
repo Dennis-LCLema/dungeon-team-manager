@@ -21,7 +21,8 @@ export function diceFor(power: number | null, cls: MoveClass) {
 export function ppFor(pp: number | null, power: number | null) {
   if (pp == null) return 3;
   if (pp >= 25 && (power || 0) <= 60) return null;
-  if (pp >= 20) return 6; if (pp >= 15) return 5; if (pp >= 10) return 3; return 1;
+  // Uses per battle (PP refills when a battle ends). Moves with 5 PP in the games, like Hyper Beam, work once a battle.
+  if (pp >= 20) return 8; if (pp >= 15) return 6; if (pp >= 10) return 4; return 1;
 }
 export function toTableMove(m: Omit<Move, 'dice' | 'ppMax' | 'ppCur'>): Move {
   const ppMax = ppFor(m.gamePP, m.power);
@@ -231,10 +232,13 @@ export function migrateChars() {
       c.hpv = 2;
     }
     grantMoves(c);
+    // PP is now per battle: bring stored moves up to the current table.
+    c.moves.forEach(m => { if (stalePP(m)) { m.ppMax = ppFor(m.gamePP, m.power); m.ppCur = m.ppMax ?? m.ppCur; } });
   });
 }
+const stalePP = (m: Move) => !m.custom && typeof m.gamePP === 'number' && m.ppMax !== ppFor(m.gamePP, m.power);
 export const needsMigration = (chars: Char[]) =>
-  chars.some(c => c.hpv !== 2 || owedMoves(c).length > 0 || (c.tree && (['ability', 'special', 'physical'] as const).some(b => (c.tree[b]?.nodes?.length ?? 10) < 10)));
+  chars.some(c => c.hpv !== 2 || owedMoves(c).length > 0 || c.moves.some(stalePP) || (c.tree && (['ability', 'special', 'physical'] as const).some(b => (c.tree[b]?.nodes?.length ?? 10) < 10)));
 
 /* ---------- Creating and growing characters ---------- */
 export function createChar(species: string, nick: string, player: string, level: number): Char {
@@ -376,7 +380,7 @@ export const shortRestHeal = (c: Char) => Math.max(1, Math.floor(hitDie(c) / 2) 
 
 export function rollMoveOutside(c: Char, mv: Move) {
   if (mv.ppMax != null) {
-    if (mv.ppCur <= 0) return toast(`${T(mv.name)} is out of PP. Take a long rest to restore it.`, 'bad');
+    if (mv.ppCur <= 0) return toast(`${T(mv.name)} is out of PP. It refills after a battle or a long rest.`, 'bad');
     mv.ppCur--;
   }
   const who = nameOf(c);
@@ -460,8 +464,16 @@ export function evoTargetFor(c: Char, def: ItemDef) {
 }
 export const lootTeam = () => { const t = activeTeam(), p = t.filter(c => c.player); return p.length ? p : t; };
 export const avgLevel = () => { const p = lootTeam(); return p.length ? Math.max(1, Math.round(p.reduce((s, c) => s + c.level, 0) / p.length)) : 1; };
+/** Items that do something in a battle: healing, curing, PP, revives, thrown seeds and orbs, scents. Held items, weapons,
+    gear and dungeon-only items (escape, maps, level-ups, TMs) stay in the bag. */
+export const battleItem = (d: ItemDef) => {
+  const f = d.fx || {};
+  if (slotOf(d) || f.autoRevive || f.keep) return false;
+  return !!(f.heal || f.cure || f.pp || f.revive || f.throw || f.save || f.heart || f.purify) || (d.cat === 'orb' && !Object.keys(f).length);
+};
+/** The bag items usable on a battle turn. An item the app doesn't know (one the DM made up) stays usable. */
 export const usableBag = (c: Char) =>
-  (c.items || []).map((it, i) => [it, i] as const).filter(([it]) => { const d0 = defOf(it); return !d0 || (!slotOf(d0) && !d0.fx.autoRevive && !d0.fx.keep); });
+  (c.items || []).map((it, i) => [it, i] as const).filter(([it]) => { const d0 = defOf(it); return !d0 || battleItem(d0); });
 
 // Who should get this item? Returns { to: character id or 'storage', why }.
 export function suggestFor(def: ItemDef): { to: string; why: string } {

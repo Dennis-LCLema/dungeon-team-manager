@@ -3,7 +3,7 @@ import { Avatar, HpBar, TypeChip, Types, run } from '../components/common';
 import { Die, stillMotion } from '../components/Dice';
 import { sfx } from '../lib/sfx';
 import { CAST, FIELD_KINDS, FIELD_PRESETS, STATUS, SURPRISE, TCOL } from '../game/data';
-import { STAGE_NAME, STUNTS, guessStat, pendingFx, moveHelp, moveTraits, quickDice, traitLabels, abilityInfo, callAssist, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
+import { STAGE_NAME, STUNTS, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, quickDice, traitLabels, abilityInfo, callAssist, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
 import { sceneUrl } from '../components/mapDecor';
 import { M, MAX_LEVEL, abilityFxText, lootTeam, applyItem, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
 import { G, addLog, announce, ask, isDM, owns, setUi, toast, update, useGame, useUi } from '../game/store';
@@ -134,13 +134,57 @@ function InitRoll({ o, delay, quiet }: { o: OrderEntry; delay: number; quiet?: b
   );
 }
 
+/** A hero whose initiative is hidden until its player chooses: the app's roll, or real dice the DM types in. */
+function InitWait({ o, x, rules }: { o: OrderEntry; x: Char; rules: Shared['rules'] }) {
+  const pref = rules.ownDice ? true : rules.dice?.[String(x.player || '').toLowerCase()];
+  if (!owns(x)) return <span className="small muted initwait">🎲 Waiting for {x.player || 'the DM'}'s roll</span>;
+  if (pref === undefined) return (
+    <span className="row initwait" style={{ gap: 6 }}>
+      <button className="btn sm primary" onClick={() => update(() => chooseInit(o.id, false))}>🎲 Roll for me</button>
+      <button className="btn sm" onClick={() => update(() => chooseInit(o.id, true))}>I'll roll my own</button>
+    </span>
+  );
+  return (
+    <span className="small initwait">🎲 Roll a d20 and tell Dennis.{rules.ownDice ? null : <> <button className="btn sm ghost" onClick={() => update(d => { const k = String(x.player).toLowerCase(); if (d.rules.dice) delete d.rules.dice[k]; chooseInit(o.id, false); })}>Let the app roll</button></>}</span>
+  );
+}
+
+/** Everyone's place in the turn order, starting with whoever is acting, so players can plan ahead. */
+function TurnOrder({ b }: { b: Battle }) {
+  if (b.result || b.phase === 'intro') return null;
+  const seq = b.order.slice(b.turn).concat(b.order.slice(0, b.turn));
+  let pos = 0;
+  return (
+    <section className="card">
+      <div className="row between"><h2 style={{ margin: 0 }}>Turn order</h2><span className="small muted">Round {b.round}</span></div>
+      <ol className="turnorder">
+        {seq.map(o => {
+          const x = bGet(o);
+          if (!x) return null;
+          const out = isOut(x), when = out ? 'Out' : pos === 0 ? 'Now' : pos === 1 ? 'Next' : `In ${pos}`;
+          if (!out) pos++;
+          return (
+            <li key={o.id} className={`${when === 'Now' ? 'now' : ''} ${out ? 'out' : ''} ${sideOf(o) === 'enemy' ? 'foe' : ''} ${o.ref === 'pc' && owns(x as Char) ? 'me' : ''}`}>
+              <span className="when">{when}</span><Avatar c={x} size={26} />
+              <span className="grow nm">{nameOf(x)}</span>
+              <span className="small mono">{x.hpCur}/{hpMaxOf(x)}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 function Intro({ b }: { b: Battle }) {
-  const dm = isDM();
+  const dm = isDM(), rules = useGame().rules;
   const mine = b.order.map((o, i) => [o, i] as const).filter(([o]) => o.ref === 'pc' && owns(bGet(o) as Char));
+  const shown = mine.filter(([o]) => !o.wait);
   useEffect(() => { sfx('dice'); }, []);
   // A player first watches their own dice thrown and landing, big. Then the full turn order appears with everyone's numbers.
-  const [stage, setStage] = useState<'roll' | 'land' | 'list'>(() => (mine.length && !dm && !stillMotion() ? 'roll' : 'list'));
-  const [sawOwn] = useState(stage !== 'list'); // their rows then show the numbers without rolling a second time
+  const [stage, setStage] = useState<'roll' | 'land' | 'list'>(() => (shown.length && !dm && !stillMotion() ? 'roll' : 'list'));
+  // Rows the player just watched land show their numbers without rolling a second time.
+  const [showcased] = useState(() => new Set(stage === 'list' ? [] : shown.map(([o]) => o.id)));
   useEffect(() => {
     if (stage === 'list') return;
     const t = setTimeout(() => setStage(stage === 'roll' ? 'land' : 'list'), stage === 'roll' ? 1200 : 1700);
@@ -150,7 +194,7 @@ function Intro({ b }: { b: Battle }) {
     <button type="button" className="card callout intro myrolls" aria-label="Your initiative roll. Tap to skip." onClick={() => setStage('list')}>
       <h2 style={{ margin: 0 }}>Roll for initiative!</h2>
       <div className="myrolls-row">
-        {mine.map(([o]) => {
+        {shown.map(([o]) => {
           const x = bGet(o)!;
           return (
             <div key={o.id} className="myroll">
@@ -178,7 +222,7 @@ function Intro({ b }: { b: Battle }) {
       {b.surprise !== 'normal' ? (
         <div className={`surprise s-${b.surprise}`}><b>{SURPRISE[b.surprise].n}</b> {SURPRISE[b.surprise].d}{b.why ? <div className="small" style={{ marginTop: 4 }}>{b.why}</div> : null}</div>
       ) : b.why ? <p className="small muted">{b.why} No one was caught off guard.</p> : null}
-      {mine.length ? <p className="mypos">{mine.map(([o, i]) => <span key={o.id}><b>{nameOf(bGet(o)!)}</b> goes <b>{ord(i + 1)}</b> of {b.order.length}<br /></span>)}</p> : null}
+      {mine.length ? <p className="mypos">{mine.map(([o, i]) => <span key={o.id}><b>{nameOf(bGet(o)!)}</b> {o.wait ? 'is waiting for its roll' : <>goes <b>{ord(i + 1)}</b> of {b.order.length}</>}<br /></span>)}</p> : null}
       <ol className="initlist">
         {b.order.map((o, i) => {
           const x = bGet(o);
@@ -187,9 +231,9 @@ function Intro({ b }: { b: Battle }) {
             <li key={o.id} className={`${sideOf(o) === 'enemy' ? 'foe' : ''} ${o.ref === 'pc' && owns(x as Char) ? 'me' : ''}`} style={{ '--d': i * 0.18 + 's' } as React.CSSProperties}>
               <span className="ipos">{i + 1}</span><Avatar c={x} size={30} />
               <span className="grow"><b>{nameOf(x)}</b> <span className="small muted">{sideOf(o) === 'enemy' ? 'Foe' : 'Team'}</span></span>
-              <InitRoll key={`${o.r1}:${o.r2}`} o={o} delay={i * 180} quiet={sawOwn} />
+              {o.wait ? <InitWait o={o} x={x as Char} rules={rules} /> : <InitRoll key={`${o.r1}:${o.r2}`} o={o} delay={i * 180} quiet={showcased.has(o.id)} />}
               {dm ? (
-                <input type="number" min={1} max={20} className="initedit" key={o.r1} defaultValue={o.r1} title="Type the d20 they rolled with their own dice" aria-label={`d20 that ${nameOf(x)} rolled`}
+                <input type="number" min={1} max={20} className="initedit" key={o.r1 + (o.wait ? 'w' : '')} defaultValue={o.wait ? '' : o.r1} placeholder="d20" title="Type the d20 they rolled with their own dice" aria-label={`d20 that ${nameOf(x)} rolled`}
                   onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                   onBlur={e => { const v = Math.round(+e.target.value); if (v >= 1 && v <= 20 && v !== o.r1) update(() => setInitRoll(o.id, v)); else e.target.value = String(o.r1); }} />
               ) : null}
@@ -199,13 +243,7 @@ function Intro({ b }: { b: Battle }) {
       </ol>
       {dm ? (
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn primary" onClick={() => update(d => {
-            const bb = d.game.battle;
-            if (!bb || bb.phase !== 'intro') return;
-            bb.phase = 'fight';
-            blog('The battle begins!');
-            if (isOut(bGet(bb.order[bb.turn]))) nextTurn();
-          })}>Begin battle</button>
+          <button className="btn primary" onClick={() => update(() => beginBattle())}>Begin battle{b.order.some(o => o.wait) ? ` (${b.order.filter(o => o.wait).length} still rolling)` : ''}</button>
           <span className="small muted">Someone re-rolled with their own dice? Type their d20 in the box next to their name.</span>
         </div>
       ) : <p className="small muted" style={{ margin: '10px 0 0' }}>Plan your moves. Dennis will start the fight.</p>}
@@ -430,7 +468,7 @@ function TurnPanel({ b }: { b: Battle }) {
             <li>Roll a <b>d20</b> and tell Dennis the number on the die.</li>
             {b.ask.move === -1 ? <li>The app adds your <b>{fmt(heartBonus)}</b>. You need 12 or more.</li> : <>
               <li>The app adds your <b>{askMv && tgt ? fmt(toHit(actor, askMv, tgt).bonus) : '+0'}</b> to hit and shows hit or miss.</li>
-              <li>If it hits, roll <b>{askMv ? diceOf(askMv) : ''}</b> for damage and tell Dennis the total. The app adds your bonuses.</li>
+              <li>If it hits, roll <b>{askMv ? diceOf(askMv) : ''}</b> for damage and tell Dennis the total. The app adds your bonuses{askMv && moveTraits(askMv).hits ? ' and rolls the extra hits' : ''}.</li>
             </>}
           </ol>
           <div className="row" style={{ marginTop: 8 }}><button className="btn sm" onClick={dropAsk}>Pick something else</button></div>
@@ -661,7 +699,7 @@ function Stage({ b }: { b: Battle }) {
     const anim = !last ? '' : isActor && attack ? (foe ? 'lunge-l' : 'lunge-r')
       : isTarget ? (!attack ? 'buff' : !last.hit ? 'dodge' : last.dmg ? 'shake' : '') : isActor ? 'buff' : '';
     const float = !last || !isTarget ? '' : last.heal ? `+${last.heal}`
-      : !attack ? '' : last.hit ? (last.dmg ? `−${last.dmg}` : 'No effect') : last.d20 == null ? 'Blocked' : 'Miss';
+      : !attack ? '' : last.hit ? (last.dmg ? `−${last.dmg}${(last.hits?.length || 0) > 1 ? ` ×${last.hits!.length}` : ''}` : 'No effect') : last.d20 == null ? 'Blocked' : 'Miss';
     const sel = picked === o.id && !isOut(x) && !b.result;
     return (
       <button type="button" key={o.id + (anim || float ? last!.id : '')} style={tc} disabled={isOut(x) || !!b.result} aria-pressed={sel} aria-label={`Target ${n}, ${x.hpCur} of ${hpMaxOf(x)} HP`}
@@ -768,6 +806,7 @@ export default function BattleView() {
             <div className="log">{b.log.slice(logShown.length).map((l, i) => <p key={i}>{l}</p>)}</div></details>
         ) : null}
       </section>
+      <TurnOrder b={b} />
     </>
   );
 }

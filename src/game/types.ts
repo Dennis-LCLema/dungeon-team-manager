@@ -68,7 +68,8 @@ export interface Enemy extends Mon {
 }
 export type Fighter = Char | Enemy;
 
-export interface OrderEntry { ref: 'pc' | 'enemy'; id: string; init: number; r1: number; r2: number | null; mod: number }
+/** `wait`: this hero's initiative is hidden until its player picks the app's roll or rolls real dice for the DM to type in. */
+export interface OrderEntry { ref: 'pc' | 'enemy'; id: string; init: number; r1: number; r2: number | null; mod: number; wait?: boolean }
 export interface AttackResult {
   id: string; actor: string; actorSide: 'team' | 'enemy'; target: string; move: string; moveType: string;
   status?: boolean; dc?: number; d20?: number; bonus?: number; total?: number; def?: number; defName?: string;
@@ -80,6 +81,8 @@ export interface AttackResult {
   ability?: boolean;
   /** A stunt the DM ruled on. */
   stunt?: boolean;
+  /** Damage of each hit of a multi-hit move, before the type matchup. */
+  hits?: number[];
   /** Physical moves slash across the battle scene; special moves fly across it. */
   cls?: MoveClass;
   /** HP restored, for the green number on the battle scene. */

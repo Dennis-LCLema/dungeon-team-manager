@@ -32,6 +32,8 @@ let sending = false;              // a battle commit is on its way
 let batch: { writes: Write[]; before: Record<string, string | undefined> } | null = null; // that commit, or one waiting to be retried
 let held: GameDoc | null = null;  // a battle that arrived while a commit was on its way
 let offline = false;
+// A battle send that hasn't finished by then counts as failed and is tried again; before this, one stalled send froze the device.
+const COMMIT_WAIT = 8000;
 const mark = (key: string, j: string | undefined) => { if (j === undefined) delete known[key]; else known[key] = j; };
 /** Count a commit's documents as not sent, unless something newer has arrived for them since. */
 const unsend = (b: NonNullable<typeof batch>) => b.writes.forEach(w => { if (known[w.key] === w.j) mark(w.key, b.before[w.key]); });
@@ -89,7 +91,8 @@ function flush() {
   const mine = { writes, before }, rev = baseRev;
   batch = mine;
   sending = true;
-  db.commit(writes.map((w, i) => ({ path: w.path, body: bodies[i] })), { path: DOCS.game, rev }).then((theirs: GameDoc | null) => {
+  const stalled = new Promise<never>((_, fail) => setTimeout(() => fail(new Error('timeout')), COMMIT_WAIT));
+  Promise.race([db.commit(writes.map((w, i) => ({ path: w.path, body: bodies[i] })), { path: DOCS.game, rev }), stalled]).then((theirs: GameDoc | null) => {
     sending = false;
     if (offline) { offline = false; toast('Back online. Your change was sent.'); }
     if (!theirs) { batch = null; baseRev = Math.max(baseRev, rev + 1); }
@@ -177,14 +180,21 @@ function watchDoc(k: SharedDocKey, path: string) {
     else if (k === 'world') { replaceFromRemote({ ...s, world: mergeWorld(s.world, d, getUi().meName) }); scheduleFlush(); }
     // shortcut: other documents are last-writer-wins; fine while one person acts at a time (turns, DM-only screens).
     else scheduleFlush();
-  }, () => {});
+  }, () => setTimeout(() => watchDoc(k, path), 3000)); // an errored listener stops for good: listen again
 }
 
 /** Connect the store to a database (the Claude one, the Firebase wrapper, or a test double). */
 export function startSync(database: any) {
   db = database;
   setLocalChangeHandler(scheduleFlush);
+  watchChars();
+  (Object.entries(DOCS) as [SharedDocKey, string][]).forEach(([k, p]) => watchDoc(k, p));
+}
+
+let lost = false;
+function watchChars() {
   db.collection('chars').onSnapshot((snap: any) => {
+    if (lost) { lost = false; setRemote({ live: true }); toast('Reconnected to the shared team.'); }
     const remoteChars: Char[] = snap.docs.filter((d: any) => d.exists).map((d: any) => clone(d.data()));
     const s = G();
     if (!ready.chars) {
@@ -209,8 +219,10 @@ export function startSync(database: any) {
     Object.keys(known).forEach(k => { if (k.startsWith('c:') && !remoteIds.has(k.slice(2))) delete known[k]; });
     if (changed) replaceFromRemote({ ...s, chars: next.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)) });
     else scheduleFlush();
-  }, () => { setRemote({ live: false }); toast('Lost the connection to the shared team. Reload to reconnect.', 'bad'); });
-  (Object.entries(DOCS) as [SharedDocKey, string][]).forEach(([k, p]) => watchDoc(k, p));
+  }, () => {
+    if (!lost) { lost = true; setRemote({ live: false }); toast('Lost the connection to the shared team. Reconnecting…', 'bad'); }
+    setTimeout(watchChars, 3000);
+  });
 }
 
 export async function initSync() {

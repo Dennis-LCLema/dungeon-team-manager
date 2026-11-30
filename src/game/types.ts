@@ -83,6 +83,10 @@ export interface AttackResult {
   stunt?: boolean;
   /** Damage of each hit of a multi-hit move, before the type matchup. */
   hits?: number[];
+  /** An area move: who it caught, the damage each took, and one line per target (its DEX save). */
+  area?: 'foes' | 'all'; each?: Record<string, number>; lines?: string[];
+  /** A one-hit KO move (Fissure, Guillotine…). */
+  ohko?: boolean;
   /** Physical moves slash across the battle scene; special moves fly across it. */
   cls?: MoveClass;
   /** HP restored, for the green number on the battle scene. */
@@ -99,6 +103,14 @@ export interface Battle {
   /** Per-battle ability state, by fighter id (e.g. Sturdy used, Flash Fire powered up). */
   flags?: Record<string, Record<string, boolean>>;
   fx?: FieldFx[];
+  /** Two-turn moves (Dig, Fly, Solar Beam) waiting to strike, by fighter id. */
+  charge?: Record<string, { move: string; target: string }>;
+  /** Moves that lock their user in (Outrage, Rollout, Uproar): turns left after this one, by fighter id. */
+  lock?: Record<string, { move: string; left: number; kind: 'roll' | 'rage' | 'uproar' }>;
+  /** Hits in a row with the same growing move (Rollout, Fury Cutter, Echoed Voice), by fighter id. */
+  chain?: Record<string, { move: string; n: number }>;
+  /** Fighters held by Wrap, Fire Spin and the like: they take 1d6 at the start of each of their turns. */
+  bound?: Record<string, { move: string; left: number }>;
   /** Times each hero has triggered its ability this battle. */
   uses?: Record<string, number>;
   /** A stunt a player described, waiting for the DM to say how hard it is. `stat` is the ability it rolls. */

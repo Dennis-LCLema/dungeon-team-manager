@@ -6,7 +6,7 @@ import { G, addLog, canEdit, isDM, owns } from './store';
 import type { AttackResult, Battle, Char, Enemy, Fighter, Move, OrderEntry, Shared, Status } from './types';
 import {
   AC, M, SAC, SHADOW_RUSH, abilityOf, XP_FINISH, addLoot, clampHP, critOn, customMove, diff, effectiveness, enemyXP, gameLvl, heldDmg, heldFx,
-  hpMaxOf, maxHP, nameOf, processLevelUps, prof, rolledEdge, rollChest, rollDrop, toTableMove, treeFx, typesOf, tryReviver, weaponHit,
+  hpMaxOf, maxHP, nameOf, processLevelUps, prof, rolledEdge, score, rollChest, rollDrop, toTableMove, treeFx, typesOf, tryReviver, weaponHit,
 } from './rules';
 
 export const BT = () => G().game.battle;
@@ -207,6 +207,15 @@ export function nextTurn(depth = 0) {
     x.hpCur = Math.min(hpMaxOf(x), x.hpCur + f.regen);
     blog(`${nameOf(x)} restored a little HP with its Leftovers.`);
   }
+  const bd = x && b.bound?.[x.id];
+  if (x && bd && !isOut(x)) {
+    const d = roll(6);
+    x.hpCur = Math.max(0, x.hpCur - d);
+    bd.left--;
+    blog(`${nameOf(x)} is hurt by ${T(bd.move)} (−${d} HP).${bd.left > 0 ? '' : ' It breaks free.'}`);
+    if (bd.left <= 0) delete b.bound![x.id];
+    if (x.hpCur <= 0) { knockout(x, null); checkEnd(); if (!b.result && depth < b.order.length * 2) nextTurn(depth + 1); return; }
+  }
   // A status can cost this fighter its turn; move on, but never loop forever.
   if (x && !isOut(x) && statusTick(x)) { checkEnd(); if (depth < b.order.length * 2) nextTurn(depth + 1); }
 }
@@ -299,8 +308,39 @@ export function toHit(actor: Fighter, mv: Move, target: Fighter) {
 /** Resolve one move and record the result on the battle so every screen can show the hit/miss popup.
     `manual` holds a player's own dice: the d20 they rolled, and their damage dice total if it hits. */
 export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: number; dmg?: number }, bonus?: boolean): AttackResult | null {
-  const who = nameOf(actor), tn = nameOf(target), bt = BT();
-  if (mv.ppMax != null) { if (mv.ppCur <= 0) return null; mv.ppCur--; }
+  const bt = BT(), tr = moveTraits(mv), locked = bt?.lock?.[actor.id];
+  const res = resolveCore(actor, mv, target, manual, bonus);
+  if (!res || !bt || (res.status && !res.ohko)) return res;
+  const who = nameOf(actor), add = (t: string) => { res.extra = `${res.extra || ''} ${t}`.trim(); blog(t); };
+  // A streak with a growing move (Rollout, Fury Cutter): a hit extends it; a miss or any other move ends it.
+  const ch = (bt.chain ||= {})[actor.id];
+  if (tr.rise && res.hit) bt.chain[actor.id] = { move: mv.name, n: ch?.move === mv.name ? ch.n + 1 : 1 };
+  else delete bt.chain[actor.id];
+  // Locked-in moves: Outrage 2-3 turns then confused, Uproar 3 turns, Rollout up to 5 (a miss ends it).
+  if (tr.lock && !isOut(actor)) {
+    const L = (bt.lock ||= {});
+    if (locked?.move === mv.name) locked.left--;
+    else { const [lo, hi] = tr.lock.turns; L[actor.id] = { move: mv.name, kind: tr.lock.kind, left: lo + roll(hi - lo + 1) - 2 }; }
+    const now = L[actor.id];
+    if (now.left <= 0 || (now.kind === 'roll' && !res.hit)) {
+      delete L[actor.id];
+      if (now.kind === 'rage') add(`${who} is worn out from the rampage. ${setStatus(actor, 'confusion')}`);
+      else if (now.kind === 'roll' && !res.hit) add(`${who}'s ${T(mv.name)} comes to a stop.`);
+    }
+  }
+  if (tr.bind && res.hit && !isOut(target) && target.hpCur > 0) {
+    (bt.bound ||= {})[target.id] = { move: mv.name, left: 3 };
+    add(`${nameOf(target)} is bound by ${T(mv.name)} for 3 turns.`);
+  }
+  return res;
+}
+
+function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: number; dmg?: number }, bonus?: boolean): AttackResult | null {
+  const who = nameOf(actor), tn = nameOf(target), bt = BT(), tr0 = moveTraits(mv);
+  // The second turn of a two-turn move: PP was spent on the first.
+  const striking = !!bt?.charge?.[actor.id] && bt.charge[actor.id].move === mv.name;
+  const going = bt?.lock?.[actor.id]?.move === mv.name;
+  if (!striking && !going && mv.ppMax != null) { if (mv.ppCur <= 0) return null; mv.ppCur--; }
   const aTeam = onTeam(actor), fld = fieldFor(bt, aTeam);
   const res: AttackResult = { id: uid(), actor: who, actorSide: aTeam ? 'team' : 'enemy', target: tn, move: T(mv.name), moveType: mv.type, cls: mv.cls, manual: !!manual };
   const record = () => { if (bt) bt.last = res; return res; };
@@ -308,18 +348,37 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
   if (mv.cls === 'status' || !mv.dice) {
     res.status = true;
     res.dc = 8 + prof(actor.level) + M(actor, 'spa') + (ab === 'prankster' ? 2 : 0);
-    const st = STATUS_MOVES[mv.name];
-    if (st && onTeam(actor) !== onTeam(target) && !isOut(target)) {
-      res.save = saveVs(target, st, res.dc);
-      blog(`${who} used ${T(mv.name)} on ${tn}. ${res.save}`);
-      return record();
+    const d = mv.desc || '', st = statusOf(mv), area = statusArea(d), changes = statChanges(d);
+    const others = (all: boolean) => (bt ? bt.order.map(o => bGet(o)).filter((x): x is Fighter => !!x && x.id !== actor.id && !isOut(x) && (all || onTeam(x) !== aTeam)) : []);
+    // Thunder Wave, Sleep Powder, Swagger…: each target rolls a save against the move DC; a failed save applies the status.
+    if (st) {
+      const aim = area ? others(area === 'all') : onTeam(actor) !== onTeam(target) && !isOut(target) ? [target] : [];
+      if (aim.length) {
+        const lines = aim.map(x => {
+          let l = saveVs(x, st, res.dc!);
+          changes.filter(c => c.who !== 'self').forEach(c => { l += ' ' + shiftStages(x, c); }); // Swagger also raises the target's Attack
+          return area ? `${nameOf(x)}: ${l}` : l;
+        });
+        res.save = lines.join(' ');
+        if (area) res.target = aim.map(nameOf).join(', ');
+        blog(`${who} used ${T(mv.name)} on ${res.target}. ${res.save}`);
+        return record();
+      }
     }
-    const sf = stageFx(mv.desc);
-    if (sf && bt) {
-      const aim = sf.who === 'self' ? [actor] : sf.who === 'target' ? [target]
-        : bt.order.map(o => bGet(o)).filter((x): x is Fighter => !!x && !isOut(x) && onTeam(x) !== aTeam);
-      res.save = aim.map(x => shiftStages(x, sf)).join(' ');
-      if (sf.who !== 'target' && aim.length) res.target = aim.map(nameOf).join(', ');
+    // Swords Dance, Double Team, Growl, Shell Smash…: every stat change in the move's text, with any HP it costs.
+    if (changes.length && bt && mv.name !== 'strength-sap' && !(mv.name === 'curse' && typesOf(actor).includes('ghost'))) {
+      const cost = hpCost(d), need = Math.ceil(hpMaxOf(actor) * cost);
+      if (cost && actor.hpCur <= need) { res.save = `${who} doesn't have enough HP to use it.`; blog(`${who} tried ${T(mv.name)}, but ${res.save}`); return record(); }
+      const out: string[] = [];
+      if (cost) { actor.hpCur -= need; out.push(`${who} pays ${need} HP.`); }
+      const hit: Fighter[] = [];
+      changes.forEach(c => {
+        const aim = c.who === 'self' ? [actor] : c.who === 'target' ? [target] : others(false);
+        aim.forEach(x => { if (!isOut(x)) { out.push(shiftStages(x, c)); if (!hit.includes(x)) hit.push(x); } });
+      });
+      if (/User faints/.test(d)) { actor.hpCur = 0; out.push(`${who} faints.`); knockout(actor, null); }
+      res.save = out.join(' ');
+      if (hit.length) res.target = hit.map(nameOf).join(', ');
       blog(`${who} used ${T(mv.name)}. ${res.save}`);
       return record();
     }
@@ -331,6 +390,23 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
     blog(`${who} used ${T(mv.name)} on ${tn}. ${mv.desc || ''} (Save DC ${res.dc})`);
     return record();
   }
+  // Turn 1 of Dig, Fly, Solar Beam and the like.
+  if (tr0.charge && bt && !striking) {
+    (bt.charge ||= {})[actor.id] = { move: mv.name, target: target.id };
+    if (tr0.charge === 'vanish') flag(actor.id).vanish = true;
+    res.status = true;
+    res.save = tr0.charge === 'vanish' ? `${who} is out of reach until its next turn, when it strikes ${tn}.` : `${who} is charging up. It fires at ${tn} on its next turn.`;
+    blog(`${who} used ${T(mv.name)}. ${res.save}`);
+    return record();
+  }
+  if (striking && bt) { delete bt.charge![actor.id]; flag(actor.id).vanish = false; return resolveArea(actor, mv, tr0, res, fld, manual, record, target); }
+  if (tr0.area && bt) return resolveArea(actor, mv, tr0, res, fld, manual, record);
+  if (tr0.ohko) return resolveOhko(actor, mv, target, res, record);
+  if (bt?.flags?.[target.id]?.vanish) {
+    Object.assign(res, { hit: false, extra: `${tn} is out of reach!` });
+    blog(`${who} used ${T(mv.name)} on ${tn}, but ${tn} is out of reach!`);
+    return record();
+  }
   if (bt?.flags?.[target.id]?.protect) {
     flag(target.id).protect = false;
     Object.assign(res, { hit: false, extra: `${tn} protected itself!` });
@@ -338,6 +414,11 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
     return record();
   }
   const key = mv.cls === 'physical' ? 'atk' : 'spa', tr = moveTraits(mv), asBonus = !!bonus && !!tr.quick;
+  if (tr.firstRound && bt && bt.round > 1) {
+    Object.assign(res, { hit: false, extra: `${T(mv.name)} only works in the first round.` });
+    blog(`${who} used ${T(mv.name)}, but it only works in the first round.`);
+    return record();
+  }
   if (asBonus) flag(actor.id).quickUsed = true;
   const { bonus: hitBonus, def, defName } = toHit(actor, mv, target);
   if (ab === 'steadfast') flag(actor.id).steady = false;
@@ -345,12 +426,13 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
   // Advantage and disadvantage cancel out, as in tabletop rules.
   // One-shot edges from abilities and support moves: this attack uses them up, hit or miss.
   const mine = bt?.flags?.[actor.id] || {}, wild = !!mine.wild, pow = !!mine.power || wild, edge = !!mine.edge, off = !!mine.off;
-  if (pow || edge || off) Object.assign(flag(actor.id), { power: false, wild: false, edge: false, off: false });
+  const laser = !!mine.laser;
+  if (pow || edge || off || laser) Object.assign(flag(actor.id), { power: false, wild: false, edge: false, off: false, laser: false });
   const insp = !manual && actor.kind !== 'enemy' && !!actor.inspired; // earned by staying in character
   if (insp) (actor as Char).inspired = false;
   const up = surpriseAdv || fld.adv || pow || edge || insp, down = fld.dis || off, adv = !manual && up && !down, dis = !manual && down && !up;
   const d20 = manual ? manual.d20 : adv ? Math.max(roll(20), roll(20)) : dis ? Math.min(roll(20), roll(20)) : roll(20), total = d20 + hitBonus, bonusTxt = fmt(hitBonus);
-  const crit = d20 >= critOn(actor) - (tr.crit19 ? 1 : 0) || (!!tr.sureCrit && d20 !== 1);
+  const crit = d20 >= critOn(actor) - (tr.crit19 ? 1 : 0) - (mine.critUp ? 1 : 0) || ((!!tr.sureCrit || laser) && d20 !== 1);
   Object.assign(res, { d20, bonus: hitBonus, total, def, defName, adv, dis, crit, fx: fld.names.join(', ') || undefined });
   const tag = manual ? ' (own dice)' : '';
   if (d20 === 1 || (!crit && !tr.sure && total < def)) {
@@ -362,7 +444,7 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
   }
   let extra = '';
   const stab = typesOf(actor).includes(mv.type);
-  const dice = manual?.dmg != null ? manual.dmg : rollDice(asBonus ? quickDice(mv) : mv.dice, crit);
+  const dice = manual?.dmg != null ? manual.dmg : rollDice(moveDice(actor, mv, target, asBonus), crit);
   // A quick move thrown in as a bonus action is a jab: its smaller dice, with no ability modifier or same-type bonus.
   let dmg = dice + (asBonus ? 0 : M(actor, key) + (stab ? prof(actor.level) : 0)) + heldDmg(actor, mv);
   if (ab === 'rock-head' && mv.cls === 'physical') dmg += 2;
@@ -382,6 +464,13 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
   if (tab === 'flash-fire' && mv.type === 'fire') { eff = 0; flag(target.id).flash = true; extra += ` ${tn}'s Flash Fire soaks up the flames and powers up!`; }
   if (ab === 'mold-breaker' && eff === 0.5) { eff = 1; extra += ' Mold Breaker ignores the resistance!'; }
   dmg = eff === 0 ? 0 : Math.max(1, Math.floor(dmg * eff));
+  if (tr.fixed && eff !== 0) {
+    dmg = tr.fixed === 'level' ? 2 * actor.level : tr.fixed === 'psywave' ? roll(3 * actor.level) : tr.fixed === 'half' ? Math.max(1, Math.floor(target.hpCur / 2)) : Math.max(1, actor.hpCur);
+    extra = ` ${tr.fixed === 'half' ? 'It halves the target’s HP' : 'Set damage'}: ${dmg}.` + extra;
+  }
+  // The condition that doubled the dice ends: a sleeper wakes, paralysis is cured.
+  if (tr.dbl === 'tsleep' && target.status === 'sleep') { target.status = null; extra += ` ${tn} wakes up!`; }
+  if (tr.dbl === 'tpara' && target.status === 'paralysis') { target.status = null; extra += ` ${tn} is cured of paralysis.`; }
   if (hitTxt && eff !== 0) extra = ` ${hitTxt}${eff !== 1 ? `, then ×${eff} for the type matchup` : ''}.` + extra;
   if (dmg > 0 && !aTeam && target.kind !== 'enemy') dmg = Math.max(1, Math.round(dmg * diff().dmg));
   if (dmg > 0 && bt?.flags?.[target.id]?.guard) { dmg = Math.max(1, Math.floor(dmg / 2)); flag(target.id).guard = false; extra += ` ${tn}'s ability halves the hit!`; }
@@ -394,7 +483,8 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
   if (dmg > 0 && tab === 'steadfast') flag(target.id).steady = true;
   // The move's own status chance (Ember 10% burn), rolled here so nobody has to remember it.
   const side = dmg > 0 && target.hpCur > 0 && !target.status ? sideStatus(mv.desc) : null;
-  if (side && roll(100) <= side.pct) { const msg = setStatus(target, side.st); if (target.status === side.st) extra += ' ' + msg; }
+  // The move's status chance comes up: the target rolls a save against the move DC, and a fail applies the status.
+  if (side && roll(100) <= side.pct) extra += ` ${tn}: ${saveVs(target, side.st, 8 + prof(actor.level) + M(actor, key))}`;
   if (dmg > 0) {
     if (tr.drain && actor.hpCur > 0) { const heal = Math.min(hpMaxOf(actor) - actor.hpCur, Math.max(1, Math.floor(dmg * tr.drain))); if (heal > 0) { actor.hpCur += heal; extra += ` ${who} drained ${heal} HP.`; } }
     if (tr.recoil && ab !== 'rock-head') { const rc = Math.max(1, Math.floor(dmg * tr.recoil)); actor.hpCur = Math.max(0, actor.hpCur - rc); extra += ` ${who} took ${rc} recoil.`; }
@@ -406,6 +496,7 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
   if (tab === 'flame-body' && mv.cls === 'physical' && dmg > 0) { const fb = roll(4); actor.hpCur = Math.max(0, actor.hpCur - fb); extra += ` ${tn}'s Flame Body burns ${who} for ${fb}.`; }
   const effTxt = eff === 0 ? " It doesn't affect them." : eff > 1 ? " It's super effective!" : eff < 1 ? " It's not very effective." : '';
   blog(`${who} used ${T(mv.name)}${asBonus ? ' as a bonus action' : ''} on ${tn}: ${d20}${bonusTxt} = ${total} vs ${def}${adv ? ' (advantage)' : dis ? ' (disadvantage)' : ''}${fld.names.length ? ' [' + fld.names.join(', ') + ']' : ''}${tag}.${crit ? ' Critical hit!' : ''} ${dmg} damage.${effTxt}${extra}`);
+  if (tr.selfKo && actor.hpCur > 0) { actor.hpCur = 0; extra += ` ${who} faints.`; }
   Object.assign(res, { hit: true, dmg, eff, extra: extra.trim() });
   knockout(target, actor);
   if (target.kind === 'enemy' && target.outReason === '✨ Purified') res.extra = `${res.extra || ''} ✨ ${tn} was purified${actor.kind !== 'enemy' ? ` and joins ${who} as an Assist` : ''}!`.trim();
@@ -433,7 +524,7 @@ export function sideStatus(desc: string | undefined): { pct: number; st: Status 
 
 /** Names for stat changes. Speed counts as Dodge at half strength, since turn order is fixed once a fight starts. */
 export const STAGE_NAME: Record<string, string> = { atk: 'Attack', def: 'Guard', spa: 'Sp. Atk', spd: 'Sp. Guard', spe: 'Speed', acc: 'Aim', eva: 'Dodge' };
-const STAGE_WORDS: [RegExp, string][] = [[/Sp\. ?Atk/, 'spa'], [/Sp\. ?Def/, 'spd'], [/Attack|Atk/, 'atk'], [/Defense|Def/, 'def'], [/Speed/, 'spe'], [/accuracy/, 'acc'], [/evasi/, 'eva']];
+const STAGE_WORDS: [RegExp, string][] = [[/Sp\. ?Atk|\bSpA\b/, 'spa'], [/Sp\. ?Def|\bSpD\b/, 'spd'], [/Attack|Atk/, 'atk'], [/Defense|Def/, 'def'], [/Speed|\bSpe\b/, 'spe'], [/accuracy/, 'acc'], [/evasi/, 'eva']];
 /** The stats named in a piece of move text, e.g. "the user's Attack and Sp. Def" gives ['spd', 'atk']. */
 function stageKeys(text: string) {
   if (/all stats/i.test(text)) return ['atk', 'def', 'spa', 'spd', 'spe'];
@@ -454,6 +545,17 @@ export interface MoveTraits {
   /** Share of the damage dealt that the user takes, or heals. */ recoil?: number; drain?: number;
   /** % chance the target flinches: disadvantage on its next attack. */ flinch?: number;
   /** The user loses its next turn. */ recharge?: boolean;
+  /** Hits several targets: every foe, or everyone but the user (allies included). Each one makes a DEX save. */ area?: 'foes' | 'all';
+  /** One-hit KO: the target makes a CON save or faints. */ ohko?: boolean;
+  /** Two turns: 'vanish' hides the user on turn 1 (Dig, Fly), 'ready' just charges (Solar Beam). */ charge?: 'vanish' | 'ready';
+  /** Locks the user in for some turns (Outrage 2-3, Uproar 3, Rollout up to 5). */ lock?: { kind: 'roll' | 'rage' | 'uproar'; turns: [number, number] };
+  /** Each hit in a row with this move adds a damage die, up to this many (Fury Cutter, Echoed Voice). */ rise?: number;
+  /** Double damage dice when this holds (Hex: the target has a status). */ dbl?: 'tstatus' | 'tpoison' | 'tsleep' | 'tpara' | 'thalf' | 'ustatus' | 'noitem';
+  /** Set damage instead of dice (Seismic Toss: twice your level; Super Fang: half the target's HP). */ fixed?: 'level' | 'psywave' | 'half' | 'gambit';
+  /** More dice the healthier the user is (Eruption), the more hurt it is (Flail), or the healthier the target is (Crush Grip). */ hpScale?: 'user-high' | 'user-low' | 'target-high';
+  /** Binds the target: 1d6 at the start of each of its turns for 3 turns (Wrap, Fire Spin). */ bind?: boolean;
+  /** Only works in the first round (Fake Out). */ firstRound?: boolean;
+  /** The user faints after it (Misty Explosion, Final Gambit). */ selfKo?: boolean;
   stat?: { pct: number; who: 'self' | 'target'; by: number; stats: string[] };
 }
 const RECOIL: Record<string, number> = { '33%': 1 / 3, '1/3': 1 / 3, '1/4': 0.25, '1/2': 0.5, '50%': 0.5 };
@@ -471,9 +573,33 @@ export function moveTraits(mv: Pick<Move, 'desc' | 'cls' | 'dice'>): MoveTraits 
   if (rc) t.recoil = RECOIL[rc[1]];
   const dr = /recovers (\d+)% of the damage/i.exec(d);
   if (dr) t.drain = +dr[1] / 100;
-  const fl = /(\d+)% chance to (?:make the target )?flinch/i.exec(d);
+  const fl = /(\d+)% (?:chance to (?:make the (?:target|foe\(s\)) )?flinch|flinch)/i.exec(d);
   if (fl) t.flinch = +fl[1];
   if (/cannot move next turn/i.test(d)) t.recharge = true;
+  if (/adjacent Pok[eé]mon|adjacent Pkmn/i.test(d)) t.area = 'all';
+  else if (/\bfoes\b|foe\(s\)/i.test(d)) t.area = 'foes';
+  if (/OHKO/.test(d)) t.ohko = true;
+  if (/Repeats for 5 turns/i.test(d)) { t.lock = { kind: 'roll', turns: [5, 5] }; t.rise = 4; }
+  else if (/Lasts 2-3 turns\. Confuses the user/i.test(d)) t.lock = { kind: 'rage', turns: [2, 3] };
+  else if (/Lasts 3 turns/i.test(d)) t.lock = { kind: 'uproar', turns: [3, 3] };
+  if (/Power doubles with each hit, up to/i.test(d)) t.rise = 2;
+  else if (/consecutive turns/i.test(d)) t.rise = 4;
+  t.dbl = /already poisoned|target is poisoned/i.test(d) ? 'tpoison' : /target has a status|target is already statused/i.test(d) ? 'tstatus'
+    : /target is asleep/i.test(d) ? 'tsleep' : /target is paralyzed/i.test(d) ? 'tpara' : /HP is 50% or less/i.test(d) ? 'thalf'
+    : /user is burn\/poison\/paralyzed/i.test(d) ? 'ustatus' : /user has no held item/i.test(d) ? 'noitem' : undefined;
+  if (!t.dbl) delete t.dbl;
+  if (/Random damage equal to 0\.5x-1\.5x user's level/i.test(d)) t.fixed = 'psywave';
+  else if (/damage equal to the user's level/i.test(d)) t.fixed = 'level';
+  else if (/equal to 1\/2 target's current HP/i.test(d)) t.fixed = 'half';
+  else if (/damage equal to the user's HP/i.test(d)) t.fixed = 'gambit';
+  if (/Less power as user's HP decreases/i.test(d)) t.hpScale = 'user-high';
+  else if (/More power the less HP the user has/i.test(d)) t.hpScale = 'user-low';
+  else if (/More power the more HP the target has/i.test(d)) t.hpScale = 'target-high';
+  if (/Traps and damages the target/i.test(d)) t.bind = true;
+  if (/First turn out only/i.test(d)) t.firstRound = true;
+  if (/User faints/.test(d) && !/adjacent/i.test(d)) t.selfKo = true;
+  if (/Digs underground|Dives underwater|Flies up|Bounces turn 1|Disappears turn 1|fly up turn 1/i.test(d)) t.charge = 'vanish';
+  else if (/turn 2\b/i.test(d)) t.charge = 'ready';
   const chance = /(\d+)% chance to (lower|raise) (.+?) by (\d)/i.exec(d), after = /^(Lowers|Raises) the user's (.+?) by (\d)/i.exec(d);
   if (chance && stageKeys(chance[3]).length) t.stat = { pct: +chance[1], who: /user|all stats/i.test(chance[3]) ? 'self' : 'target', by: (/raise/i.test(chance[2]) ? 1 : -1) * +chance[4], stats: stageKeys(chance[3]) };
   else if (after && stageKeys(after[2]).length) t.stat = { pct: 100, who: 'self', by: (after[1] === 'Raises' ? 1 : -1) * +after[3], stats: stageKeys(after[2]) };
@@ -481,12 +607,44 @@ export function moveTraits(mv: Pick<Move, 'desc' | 'cls' | 'dice'>): MoveTraits 
 }
 /** Damage dice for a quick move used as a bonus action: smaller than its normal dice, and it adds no ability modifier. */
 export const quickDice = (mv: Pick<Move, 'power'>) => ((mv.power || 40) <= 40 ? '1d4' : (mv.power || 0) <= 80 ? '1d8' : '2d6');
+const DBL_TXT = { tstatus: 'the target has a status condition', tpoison: 'the target is poisoned', tsleep: 'the target is asleep (it wakes up)', tpara: 'the target is paralyzed (it is cured)',
+  thalf: 'the target is at half HP or less', ustatus: 'you are burned, poisoned or paralyzed', noitem: 'you hold no item' } as const;
+const dblMet = (k: NonNullable<MoveTraits['dbl']>, a: Fighter, t: Fighter) => ({
+  tstatus: !!t.status, tpoison: t.status === 'poison', tsleep: t.status === 'sleep', tpara: t.status === 'paralysis',
+  thalf: t.hpCur <= hpMaxOf(t) / 2, ustatus: !!a.status && ['burn', 'poison', 'paralysis'].includes(a.status), noitem: !a.held,
+})[k];
+/** The damage dice this move rolls right now: grown by a streak, doubled by a condition, or scaled by HP. */
+export function moveDice(actor: Fighter, mv: Move, target: Fighter | null, bonus = false) {
+  const tr = moveTraits(mv), base = bonus && tr.quick ? quickDice(mv) : mv.dice, m = /^(\d+)d(\d+)(.*)$/.exec(base || '');
+  if (!m) return base;
+  let n = +m[1];
+  const ch = BT()?.chain?.[actor.id];
+  if (tr.rise && ch?.move === mv.name) n += Math.min(ch.n, tr.rise);
+  const hp = (x: Fighter) => x.hpCur / Math.max(1, hpMaxOf(x));
+  if (tr.hpScale === 'user-high') n = Math.max(1, Math.round(n * hp(actor)));
+  else if (tr.hpScale === 'user-low') n = Math.max(1, Math.round(n * (1 + 3 * (1 - hp(actor)))));
+  else if (tr.hpScale === 'target-high' && target) n = Math.max(1, Math.round(n * 2 * hp(target)));
+  if (tr.dbl && target && dblMet(tr.dbl, actor, target)) n *= 2;
+  return `${n}d${m[2]}${m[3]}`;
+}
+
 /** Short labels for a move's traits, for move buttons and the sheet. */
 export function traitLabels(mv: Move): string[] {
   const t = moveTraits(mv), out: string[] = [];
   if (t.quick) out.push(`⚡ Bonus action (${quickDice(mv)})`);
   if (t.sureCrit) out.push('🎯 Always crits'); else if (t.crit19) out.push('🎯 Crits on 19–20');
-  if (t.sure) out.push('✓ Never misses');
+  if (t.ohko) out.push('☠ One-hit KO (CON save)');
+  if (t.lock) out.push(t.lock.kind === 'roll' ? '🔒 Locked in up to 5 turns, grows each hit' : `🔒 Locked in ${t.lock.turns[0] === t.lock.turns[1] ? t.lock.turns[0] : '2–3'} turns${t.lock.kind === 'rage' ? ', then confused' : ''}`);
+  else if (t.rise) out.push(`📈 +1 die each hit in a row (max +${t.rise})`);
+  if (t.dbl) out.push(`✖2 dice if ${DBL_TXT[t.dbl]}`);
+  if (t.fixed) out.push(t.fixed === 'half' ? '½ Halves the target’s HP' : t.fixed === 'gambit' ? '💀 Damage = your HP, then you faint' : '🎯 Set damage from your level');
+  if (t.hpScale) out.push(t.hpScale === 'user-high' ? '❤ Stronger at high HP' : t.hpScale === 'user-low' ? '❤ Stronger at low HP' : '❤ Stronger vs healthy foes');
+  if (t.bind) out.push('⛓ Binds 3 turns (1d6 a turn)');
+  if (t.firstRound) out.push('⏱ First round only');
+  if (t.selfKo && !t.fixed) out.push('💀 You faint after');
+  if (t.area) out.push(t.area === 'all' ? '💥 Hits everyone, allies too (DEX save)' : '💥 Hits every foe (DEX save)');
+  if (t.charge) out.push(t.charge === 'vanish' ? '🕳 Two turns, out of reach on the first' : '⏳ Two turns');
+  if (t.sure && !t.area) out.push('✓ Never misses');
   if (t.hits) out.push(`🔁 ${t.hits[0] === t.hits[1] ? t.hits[0] : `${t.hits[0]}–${t.hits[1]}`} hits`);
   if (t.recoil) out.push('💢 Recoil');
   if (t.drain) out.push('🩸 Drains HP');
@@ -512,7 +670,7 @@ function shiftStages(x: Fighter, sf: { by: number; stats: string[] }) {
     s[key] = clampN(old + by, -3, 3);
     return s[key] !== old;
   });
-  return moved.length ? `${nameOf(x)}'s ${moved.map(k => STAGE_NAME[k]).join(' and ')} ${sf.by > 0 ? 'rose' : 'fell'}: ${stageHelp(moved, sf.by)}.` : `${nameOf(x)}'s stats can't go any ${sf.by > 0 ? 'higher' : 'lower'}.`;
+  return moved.length ? `${nameOf(x)}'s ${moved.map(k => STAGE_NAME[k]).join(' and ')} ${sf.by > 0 ? 'rose' : 'fell'}: ${stageHelp(moved, Math.sign(sf.by) * Math.min(3, Math.abs(sf.by)))}.` : `${nameOf(x)}'s stats can't go any ${sf.by > 0 ? 'higher' : 'lower'}.`;
 }
 
 const STAGE_MEANS: Record<string, string> = {
@@ -525,10 +683,25 @@ const stageHelp = (stats: string[], by: number) => stats.map(k => `${by > 0 ? '+
 export function moveHelp(mv: Move): string {
   const d = mv.desc || '';
   if (mv.cls !== 'status' && mv.dice) {
-    const t = moveTraits(mv), out = [`Deals ${mv.dice} ${T(mv.type)} damage, plus your ${mv.cls === 'physical' ? 'Attack' : 'Sp. Atk'} modifier (${mv.cls === 'physical' ? 'Attack against Guard' : 'Sp. Atk against Sp. Guard'}).`];
+    const t = moveTraits(mv), stat = mv.cls === 'physical' ? 'Attack' : 'Sp. Atk', guard = mv.cls === 'physical' ? 'Guard' : 'Sp. Guard';
+    const dmgTxt = `${mv.dice} ${T(mv.type)} damage + your ${stat} modifier (+ your proficiency if the move matches one of your types)`;
+    const out = [t.ohko
+      ? `No attack roll. The target makes a CON saving throw against your move DC (8 + proficiency + ${stat} modifier). Fail: it faints; a boss or Gatekeeper loses half its HP instead. It doesn't work on a higher-level target${/non-Ice/i.test(d) ? ', an Ice type,' : ''} or a Sturdy one.`
+      : t.area
+        ? `No attack roll. ${t.area === 'all' ? 'Every other Pokémon in the battle, your allies too,' : 'Every foe'} makes a DEX saving throw against your move DC (8 + proficiency + ${stat} modifier). Fail: ${dmgTxt}. Success: half damage. Extra effects only land on a failed save.`
+        : `Attack roll: d20 + proficiency + ${stat} modifier against the target's ${guard} (its AC). Hit: ${dmgTxt}.`];
+    if (t.charge) out.push(`Takes two turns. Turn 1: ${t.charge === 'vanish' ? 'you vanish (underground, up high or underwater) and attacks can’t reach you' : 'you charge up'}. Your next turn: it always lands, no attack roll; the target makes a DEX save for half damage. Type matchups still apply, so a super-effective strike deals double, or normal damage on a successful save.`);
+    if (t.lock) out.push(t.lock.kind === 'roll' ? 'Locks you in for up to 5 turns: you must keep using it. Each hit in a row adds a damage die; a miss ends it.' : `Locks you in for ${t.lock.turns[0] === t.lock.turns[1] ? t.lock.turns[0] : '2–3'} turns: you must keep using it and can’t do anything else${t.lock.kind === 'rage' ? ', then you’re confused' : ''}. PP is spent only on the first turn.`);
+    else if (t.rise) out.push(`Each hit in a row with this move adds a damage die (up to +${t.rise}). Missing or using another move resets it.`);
+    if (t.dbl) out.push(`Roll double the damage dice if ${DBL_TXT[t.dbl]}.`);
+    if (t.fixed) out.push(t.fixed === 'level' ? 'No damage dice: a hit deals twice your level, ignoring modifiers and type matchups (except immunity).' : t.fixed === 'psywave' ? 'No damage dice: a hit deals a random 1 to 3 times your level.' : t.fixed === 'half' ? 'No damage dice: a hit takes away half the target’s current HP.' : 'No damage dice: a hit deals damage equal to your current HP, and then you faint.');
+    if (t.hpScale) out.push(t.hpScale === 'user-high' ? 'Fewer damage dice the more HP you’ve lost.' : t.hpScale === 'user-low' ? 'More damage dice the more HP you’ve lost (up to 4×).' : 'More damage dice the healthier the target is (up to 2×).');
+    if (t.bind) out.push('A hit binds the target: it takes 1d6 at the start of each of its turns for 3 turns.');
+    if (t.firstRound) out.push('Only works in the first round of a battle.');
+    if (t.selfKo && !t.fixed) out.push('You faint after using it.');
     if (t.quick) out.push(`Bonus action: once a turn you can throw it in for ${quickDice(mv)} damage with no modifier, and still take your turn.`);
     if (t.sureCrit) out.push('Every hit is a critical hit.'); else if (t.crit19) out.push('Crits on a 19 or 20.');
-    if (t.sure) out.push('Never misses, except on a natural 1.');
+    if (t.sure && !t.area) out.push('Never misses, except on a natural 1.');
     if (t.hits) out.push(`Hits ${t.hits[0] === t.hits[1] ? t.hits[0] : `${t.hits[0]} to ${t.hits[1]}`} times: the first hit does the full damage, and each hit after it adds 1d4.`);
     if (t.recoil) out.push(`You take ${Math.round(t.recoil * 100)}% of the damage you deal as recoil.`);
     if (t.drain) out.push(`You heal ${Math.round(t.drain * 100)}% of the damage you deal.`);
@@ -540,10 +713,15 @@ export function moveHelp(mv: Move): string {
     if (out.length === 1) out.push('No extra effect: a plain, reliable hit.');
     return out.join(' ');
   }
-  const st = STATUS_MOVES[mv.name];
+  const st = statusOf(mv), area = statusArea(d), changes = statChanges(d), cost = hpCost(d);
+  if (st) return `${area === 'all' ? 'Every other Pokémon in the battle, your allies too, rolls' : area === 'foes' ? 'Every foe rolls' : 'The target rolls'} a ${({ def: 'CON', spe: 'DEX', spd: 'WIS' })[STATUS_SAVE[st]]} saving throw against your move DC (8 + proficiency + Sp. Atk modifier). On a fail it is ${STATUS[st].n.toLowerCase()}, applied automatically: ${STATUS[st].d.charAt(0).toLowerCase()}${STATUS[st].d.slice(1)}${changes.some(c => c.who !== 'self') ? ` It also gets ${changes.filter(c => c.who !== 'self').map(c => stageHelp(c.stats, c.by)).join('; ')}, save or not.` : ''}`;
+  if (changes.length) return `${cost ? `Costs ${Math.round(cost * 100)}% of your max HP. ` : ''}${changes.map(c => `${c.who === 'self' ? 'You get' : c.who === 'foes' ? 'Every foe gets' : 'The target gets'} ${stageHelp(c.stats, Math.max(-3, Math.min(3, c.by)))}`).join('. ')}. No save: it always works. Lasts until the battle ends; changes stack up to 3.${/User faints/.test(d) ? ' Then you faint.' : ''}`;
+  if (mv.name === 'focus-energy') return 'You crit on a 19 or 20 for the rest of the battle.';
+  if (mv.name === 'laser-focus') return 'Your next attack is a critical hit.';
+  if (mv.name === 'curse') return 'Ghost types: pay half your max HP; the target takes 1d6 at the start of each of its turns for 3 turns. Anyone else: −1 Dodge (half strength), +1 Attack and +1 Guard for you.';
+  if (mv.name === 'strength-sap') return 'You heal HP equal to the target’s Attack score, and its Attack drops by 1.';
+  if (mv.name === 'acupressure') return 'You or an ally gets +2 to a random stat.';
   if (st) return `The target rolls a ${({ def: 'CON', spe: 'DEX', spd: 'WIS' })[STATUS_SAVE[st]]} save against your DC. If it fails it is ${STATUS[st].n.toLowerCase()}: ${STATUS[st].d.charAt(0).toLowerCase()}${STATUS[st].d.slice(1)}`;
-  const sf = stageFx(d);
-  if (sf) return `${sf.who === 'self' ? 'You get' : sf.who === 'foes' ? 'Every foe gets' : 'The target gets'} ${stageHelp(sf.stats, sf.by)}. Lasts until the battle ends; changes stack up to 3.`;
   if (mv.name === 'rest') return 'You heal to full HP, then fall asleep.';
   if (/\b(heals?|healed|restores|recovers)\b/i.test(d) && !/per turn|every turn|item|Stockpile|faint|Next turn/i.test(d)) {
     const all = /allies/i.test(d);
@@ -562,6 +740,39 @@ function supportMove(actor: Fighter, mv: Move, target: Fighter, res: AttackResul
   const ally = !isOut(target) && onTeam(target) === aTeam ? target : actor;
   const names = (xs: Fighter[]) => (res.target = xs.map(nameOf).join(', '));
   const heal = (x: Fighter, frac: number) => { const before = x.hpCur; x.hpCur = Math.min(hpMaxOf(x), x.hpCur + Math.max(1, Math.floor(hpMaxOf(x) * frac))); return x.hpCur - before; };
+  if (mv.name === 'focus-energy') { flag(actor.id).critUp = true; names([actor]); return `${who} focuses: it crits on a 19 or 20 for the rest of the battle.`; }
+  if (mv.name === 'laser-focus') { flag(actor.id).laser = true; names([actor]); return `${who} takes aim: its next attack is a critical hit.`; }
+  if (mv.name === 'acupressure') {
+    const k = ['atk', 'def', 'spa', 'spd', 'spe', 'acc', 'eva'][roll(7) - 1];
+    names([ally]);
+    return shiftStages(ally, { by: 2, stats: [k] });
+  }
+  if (mv.name === 'curse' && typesOf(actor).includes('ghost')) {
+    const cost = Math.ceil(hpMaxOf(actor) / 2);
+    actor.hpCur = Math.max(0, actor.hpCur - cost);
+    if (!isOut(target) && onTeam(target) !== aTeam) (BT()!.bound ||= {})[target.id] = { move: 'curse', left: 3 };
+    names([target]);
+    knockout(actor, null);
+    return `${who} pays ${cost} HP to lay a curse on ${nameOf(target)}: 1d6 at the start of each of its turns for 3 turns.`;
+  }
+  if (mv.name === 'strength-sap' && !isOut(target) && onTeam(target) !== aTeam) {
+    const amt = Math.max(1, score(target, 'atk')), before = actor.hpCur;
+    actor.hpCur = Math.min(hpMaxOf(actor), actor.hpCur + amt);
+    res.heal = actor.hpCur - before;
+    names([target]);
+    return `${who} heals ${res.heal} HP from ${nameOf(target)}'s strength. ${shiftStages(target, { by: -1, stats: ['atk'] })}`;
+  }
+  if (/User faints\. Next hurt/i.test(d)) {
+    const hurt = team().filter(x => x.id !== actor.id).sort((p, q) => p.hpCur / hpMaxOf(p) - q.hpCur / hpMaxOf(q))[0];
+    actor.hpCur = 0;
+    knockout(actor, null);
+    if (!hurt) return `${who} faints, but there's no ally to heal.`;
+    res.heal = hpMaxOf(hurt) - hurt.hpCur;
+    hurt.hpCur = hpMaxOf(hurt);
+    hurt.status = null;
+    names([hurt]);
+    return `${who} faints, and ${nameOf(hurt)} is fully healed.`;
+  }
   if (mv.name === 'rest') { res.heal = heal(actor, 1); actor.status = 'sleep'; names([actor]); return `${who} heals ${res.heal} HP and falls asleep. 💤`; }
   if (/\b(heals?|healed|restores|recovers)\b/i.test(d) && !/per turn|every turn|item|Stockpile|faint|Next turn/i.test(d)) {
     const all = /allies/i.test(d), aim = all ? team() : [/target/i.test(d) ? ally : actor], got = aim.map(x => heal(x, all || /1\/4/.test(d) ? 0.25 : 0.5));
@@ -652,7 +863,47 @@ export function pendingFx(x: Fighter): { t: string; good: boolean }[] {
   if (f.guard) out.push({ t: 'Next hit on it is halved', good: true });
   if (f.flash) out.push({ t: 'Fire moves +1d6', good: true });
   if (f.recharge) out.push({ t: 'Loses its next turn', good: false });
+  if (f.laser) out.push({ t: 'Next attack crits', good: true });
+  if (f.critUp) out.push({ t: 'Crits on 19–20', good: true });
   return out;
+}
+
+/** The status a status move inflicts, from its name or its text (Thunder Wave: paralysis). Not hazards like Toxic Spikes. */
+export function statusOf(mv: Pick<Move, 'name' | 'desc'>): Status | null {
+  const known = STATUS_MOVES[mv.name];
+  if (known) return known;
+  const d = mv.desc || '';
+  if (/switch-in|User sleeps/i.test(d)) return null;
+  return /^Paralyzes/i.test(d) ? 'paralysis' : /^(Badly )?Poisons/i.test(d) ? 'poison' : /^Burns/i.test(d) ? 'burn'
+    : /fall asleep|to sleep/i.test(d) ? 'sleep' : /^Confuses|confuses it|become confused/i.test(d) ? 'confusion' : null;
+}
+/** Who a status move reaches: every other Pokémon ("adjacent Pokemon"), every foe ("foe(s)"), or just its target. */
+const statusArea = (d: string): 'all' | 'foes' | undefined => (/adjacent Pok[eé]mon|adjacent Pkmn/i.test(d) ? 'all' : /\bfoes\b|foe\(s\)/i.test(d) ? 'foes' : undefined);
+/** Share of max HP a move costs its user (Belly Drum 50%, Clangorous Soul 33%, Fillet Away 1/2). */
+const hpCost = (d: string) => { const m = /loses (\d+)% (?:of its )?max HP/i.exec(d); return m ? +m[1] / 100 : /for 1\/2 user's max HP/i.test(d) ? 0.5 : 0; };
+/** Every stat change a status move's text describes. "Lowers Def, SpD by 1; raises Atk, SpA, Spe by 2." (Shell Smash) gives two;
+    "-1 Spe, +1 Atk, +1 Def" (Curse) three; "Maximizes Attack" (Belly Drum) +3. A change with no one named goes to the user when
+    the text names no target or foe; otherwise a drop goes to the target. */
+export function statChanges(d: string): { who: 'self' | 'foes' | 'target'; by: number; stats: string[] }[] {
+  d = d.replace(/Sp\. ?Atk/g, 'SpA').replace(/Sp\. ?Def/g, 'SpD'); // the period in "Sp." would end a sentence
+  const out: { who: 'self' | 'foes' | 'target'; by: number; stats: string[] }[] = [], aimed = /target|foe/i.test(d);
+  const whoOf = (seg: string, by: number) => (/user/i.test(seg) ? 'self' : /foe\(s\)|foes/i.test(seg) ? 'foes' : /target/i.test(seg) ? 'target' : by < 0 && aimed ? 'target' : 'self') as 'self' | 'foes' | 'target';
+  // "Raises the user's Attack and Speed by 1", "Lowers Def, SpD by 1; raises Atk, SpA, Spe by 2"
+  for (const m of d.matchAll(/(Raises|Lowers)\b([^.;]*?) by (\d)/gi)) {
+    const by = (/raise/i.test(m[1]) ? 1 : -1) * +m[3], stats = stageKeys(m[2]);
+    if (stats.length) out.push({ who: whoOf(m[2] || d, by), by, stats });
+  }
+  // "+1 to all stats", "-1 Spe, +1 Atk, +1 Def", "+2 Attack, Sp. Atk, Speed", "User +1 Atk, Spe", "Def +2"
+  if (!out.length) {
+    const STAT = '(?:Attack|Atk|Defense|Def|Sp\\. ?Atk|Sp\\. ?Def|SpA|SpD|Speed|Spe|accuracy|evasion)';
+    for (const m of d.matchAll(new RegExp(`([+-])(\\d) (to all stats|${STAT}(?:(?:, | and )${STAT}(?![+-]))*)`, 'gi'))) {
+      const by = (m[1] === '+' ? 1 : -1) * +m[2], stats = stageKeys(m[3]);
+      if (stats.length) out.push({ who: whoOf(d.slice(0, m.index), by) === 'target' ? 'target' : 'self', by, stats });
+    }
+    for (const m of d.matchAll(new RegExp(`(${STAT}) ([+-])(\\d)`, 'gi'))) out.push({ who: 'self', by: (m[2] === '+' ? 1 : -1) * +m[3], stats: stageKeys(m[1]) });
+  }
+  if (/Maximizes Attack/i.test(d)) out.push({ who: 'self', by: 6, stats: ['atk'] });
+  return out.filter(c => c.stats.length);
 }
 
 /* ---------- Abilities a player triggers ---------- */
@@ -696,6 +947,75 @@ export function triggerAbility(actor: Fighter, target: Fighter | null) {
 /** The move of last resort, as in the games: for a fighter with no damaging move that has PP left. */
 export const struggle = () => customMove('struggle', 'typeless', 'physical', '1d8', null, 'Used when no other move can hit.');
 
+/** An area move (Earthquake, Surf, Rock Slide), D&D style: no attack roll; everyone caught makes a DEX save against the
+    move's DC. Fail: full damage and the move's extra effects; success: half. Damage is rolled once for everyone. */
+function resolveArea(actor: Fighter, mv: Move, tr: MoveTraits, res: AttackResult, fld: ReturnType<typeof fieldFor>, manual: { d20: number; dmg?: number } | undefined, record: () => AttackResult, only?: Fighter) {
+  const bt = BT()!, who = nameOf(actor), aTeam = onTeam(actor), key = mv.cls === 'physical' ? 'atk' : 'spa', ab = abilityOf(actor);
+  const dc = 8 + prof(actor.level) + M(actor, key), stab = typesOf(actor).includes(mv.type);
+  let base = (manual?.dmg != null ? manual.dmg : rollDice(moveDice(actor, mv, only || null))) + M(actor, key) + (stab ? prof(actor.level) : 0) + heldDmg(actor, mv) + fld.dmg + stageOf(actor, key) + treeFx(actor, 'dmg');
+  if (ab === 'rock-head' && mv.cls === 'physical') base += 2;
+  base = Math.max(1, base);
+  // `only`: the second turn of a two-turn move, which always lands on its one target (a DEX save halves it).
+  const caught = only ? [only].filter(x => !isOut(x)) : bt.order.map(o => bGet(o)).filter((x): x is Fighter => !!x && x.id !== actor.id && !isOut(x) && (tr.area === 'all' || onTeam(x) !== aTeam));
+  const each: Record<string, number> = {}, lines: string[] = [];
+  caught.forEach(t => {
+    const tn = nameOf(t), tab = abilityOf(t), f = bt.flags?.[t.id] || {};
+    if (f.vanish) { lines.push(`${tn} is out of reach.`); return; }
+    if (f.protect) { flag(t.id).protect = false; lines.push(`${tn} protected itself.`); return; }
+    let eff = effectiveness(mv.type, t);
+    if (tab === 'flash-fire' && mv.type === 'fire') { eff = 0; flag(t.id).flash = true; }
+    if (ab === 'mold-breaker' && eff === 0.5) eff = 1;
+    if (eff === 0) { each[tn] = 0; lines.push(`${tn} isn't affected.`); return; }
+    const r = roll(20), m = M(t, 'spe'), saved = r + m >= dc;
+    let dmg = eff === 0 ? 0 : Math.max(1, Math.floor((saved ? Math.floor(base / 2) : base) * eff));
+    if (dmg > 0 && !aTeam && t.kind !== 'enemy') dmg = Math.max(1, Math.round(dmg * diff().dmg));
+    if (dmg > 0 && f.guard) { dmg = Math.max(1, Math.floor(dmg / 2)); flag(t.id).guard = false; }
+    if (dmg >= t.hpCur && t.hpCur > 1 && tab === 'sturdy' && !flag(t.id).sturdy) { dmg = t.hpCur - 1; flag(t.id).sturdy = true; }
+    t.hpCur = Math.max(0, t.hpCur - dmg);
+    let note = '';
+    if (dmg > 0 && !saved && t.hpCur > 0) {
+      const side = !t.status ? sideStatus(mv.desc) : null;
+      if (side && roll(100) <= side.pct) note += ' ' + saveVs(t, side.st, dc);
+      if (tr.stat && tr.stat.who === 'target' && roll(100) <= tr.stat.pct) note += ' ' + shiftStages(t, tr.stat);
+      if (tr.flinch && roll(100) <= tr.flinch) { flag(t.id).off = true; note += ` ${tn} flinched: disadvantage on its next attack.`; }
+    }
+    if (dmg > 0 && mv.type === 'fire' && t.status === 'freeze') t.status = null;
+    each[tn] = dmg;
+    lines.push(`${tn}: DEX save ${r}${fmt(m)} = ${r + m}, ${saved ? 'saved, half damage' : 'failed'}: ${eff === 0 ? 'no effect' : `−${dmg}`}${eff > 1 ? ', super effective' : eff > 0 && eff < 1 ? ', not very effective' : ''}.${note}`);
+    knockout(t, actor);
+  });
+  if (tr.stat && tr.stat.who === 'self' && roll(100) <= tr.stat.pct) lines.push(shiftStages(actor, tr.stat));
+  if (/The user faints/i.test(mv.desc)) { actor.hpCur = 0; lines.push(`${who} faints from the blast.`); knockout(actor, null); }
+  else if (/User loses 50% max HP/i.test(mv.desc)) { const l = Math.ceil(hpMaxOf(actor) / 2); actor.hpCur = Math.max(0, actor.hpCur - l); lines.push(`${who} loses ${l} HP.`); knockout(actor, null); }
+  const hitNames = Object.keys(each);
+  Object.assign(res, { hit: true, area: tr.area, dc, each, lines, dmg: hitNames.reduce((a, n) => a + each[n], 0), target: hitNames.join(', ') || res.target, ko: caught.some(isOut) });
+  blog(`${who} used ${T(mv.name)} on ${only ? nameOf(only) : tr.area === 'all' ? 'everyone around it' : 'every foe'} (DEX save DC ${dc}). ${lines.join(' ')}`);
+  return record();
+}
+
+/** A one-hit KO move (Fissure, Guillotine, Horn Drill, Sheer Cold), D&D style: the target makes a CON save or faints.
+    A boss or Gatekeeper that fails loses half its HP instead. Fails on a higher-level target, a Sturdy one, and (Sheer Cold) Ice types. */
+function resolveOhko(actor: Fighter, mv: Move, target: Fighter, res: AttackResult, record: () => AttackResult) {
+  const who = nameOf(actor), tn = nameOf(target), bt = BT(), dc = 8 + prof(actor.level) + M(actor, mv.cls === 'physical' ? 'atk' : 'spa');
+  Object.assign(res, { status: true, ohko: true, dc, hit: false });
+  const no = target.level > actor.level ? `${tn} is a higher level` : /non-Ice/i.test(mv.desc) && typesOf(target).includes('ice') ? `${tn} is an Ice type`
+    : abilityOf(target) === 'sturdy' ? `${tn} is Sturdy` : effectiveness(mv.type, target) === 0 ? `${T(mv.type)} moves don't affect ${tn}`
+    : bt?.flags?.[target.id]?.vanish ? `${tn} is out of reach` : '';
+  if (no) res.save = `It fails: ${no}.`;
+  else if (bt?.flags?.[target.id]?.protect) { flag(target.id).protect = false; res.save = `${tn} protected itself.`; }
+  else {
+    const r = roll(20), m = M(target, 'def'), saved = r + m >= dc, big = target.kind === 'enemy' && (target.boss || target.gatekeeper);
+    let out = `CON save ${r}${fmt(m)} = ${r + m} vs DC ${dc}: `;
+    if (saved) out += `saved. ${tn} holds on.`;
+    else if (big) { const d = Math.ceil(target.hpCur / 2); target.hpCur -= d; Object.assign(res, { hit: true, dmg: d }); out += `failed. ${tn} is too strong to fall in one blow and loses ${d} HP.`; }
+    else { Object.assign(res, { hit: true, dmg: target.hpCur }); target.hpCur = 0; out += `failed. ${tn} is knocked out in one blow!`; knockout(target, actor); }
+    res.save = out;
+  }
+  Object.assign(res, { ko: target.hpCur <= 0, hpLeft: target.hpCur, hpMax: hpMaxOf(target) });
+  blog(`${who} used ${T(mv.name)} on ${tn}. ${res.save}`);
+  return record();
+}
+
 /** Enemy or NPC picks a target and a move on its own: usually the best type match, sometimes random. */
 export function autoTurn() {
   const b = BT();
@@ -705,6 +1025,15 @@ export function autoTurn() {
   if (!actor || isOut(actor)) { nextTurn(); return; }
   const side = sideOf(cur), targets = b.order.filter(o => sideOf(o) !== side && !isOut(bGet(o))).map(o => bGet(o)!) as Fighter[];
   if (!targets.length) { checkEnd(); return; }
+  // Turn 2 of Dig, Fly, Solar Beam: strike the same target (or any foe still standing).
+  const ch = b.charge?.[actor.id], chMv = ch && actor.moves.find(m => m.name === ch.move), lk = b.lock?.[actor.id], lkMv = lk && actor.moves.find(m => m.name === lk.move);
+  if (ch && chMv) {
+    const was = bGet(b.order.find(o => o.id === ch.target));
+    resolveMove(actor, chMv, was && !isOut(was) ? was : targets[0]);
+    checkEnd();
+    nextTurn();
+    return;
+  }
   const smart = actor.kind === 'enemy' && !!actor.rival;
   // How hard this fighter's best damaging move hits a target (Flash Fire soaks up Fire).
   const punch = (x: Fighter) => Math.max(0, ...actor.moves.filter(m => m.dice && (m.ppMax == null || m.ppCur > 0))
@@ -720,9 +1049,9 @@ export function autoTurn() {
   // The most effective type first; between equally effective moves, the one that hits hardest (dice, plus same-type bonus).
   const eff = (m: Move) => (m.type === 'fire' && abilityOf(t) === 'flash-fire' ? 0 : effectiveness(m.type, t));
   const avg = (m: Move) => { const dm = /^(\d+)d(\d+)/.exec(m.dice || ''); return (dm ? (+dm[1] * (+dm[2] + 1)) / 2 : 0) + (typesOf(actor).includes(m.type) ? prof(actor.level) : 0); };
-  let mv = pool.slice().sort((p, q) => eff(q) - eff(p) || avg(q) - avg(p))[0];
+  let mv = lkMv || pool.slice().sort((p, q) => eff(q) - eff(p) || avg(q) - avg(p))[0];
   // Nothing it knows can touch this target: Struggle too.
-  if (pool.every(m => effectiveness(m.type, t) === 0)) mv = struggle();
+  if (!lkMv && pool.every(m => effectiveness(m.type, t) === 0)) mv = struggle();
   resolveMove(actor, mv, t);
   checkEnd();
   nextTurn();

@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rollDice } from '../lib/util';
-import { autoTurn, beginBattle, buildRivals, checkEnd, chooseInit, grownSpecies, abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
+import { moveDice, autoTurn, beginBattle, buildRivals, checkEnd, chooseInit, grownSpecies, abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
 import { setDex } from './dex';
 import { musicFor } from './music';
 import { AC, M, usableBag, grantMoves, owedMoves, needsMigration, MAX_TEAM, activeTeam, lootTeam, setReserve, realDice, cleanChar, forgetMove, learnMove, longRest, toTableMove, changeLevel, createChar, effectiveness, equippedOf, haggleOff, healPrice, lockScores, maxHP, quizResult, score } from './rules';
 import { G, LOG_KEEP, addLog, logKind, setUi, update } from './store';
 import { getMove } from './dex';
-import type { AttackResult, Char, Enemy } from './types';
+import type { AttackResult, Char, Enemy, Move } from './types';
 
 beforeAll(() => { setDex(JSON.parse(readFileSync('public/dex.json', 'utf8'))); });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -456,11 +456,19 @@ describe('automatic move effects', () => {
     both((hero, foe) => { resolveMove(hero, mv({ desc: "Raises the user's Attack by 2." }), foe); expect(toHit(hero, tackle, foe).bonus).toBe(base + 3); });
   });
 
-  it('a hit rolls the move’s own status chance', () => {
+  it('a hit rolls the move’s own status chance, and the target gets a saving throw', () => {
     duel();
     vi.spyOn(Math, 'random').mockReturnValue(0.5); // d20 11 hits; d100 51 is within 100%
-    both((hero, foe) => { foe.hpCur = foe.hpMax = 500; resolveMove(hero, mv({ cls: 'physical', dice: '1d8', desc: '100% chance to paralyze the target.' }), foe); });
+    let r: AttackResult | null = null;
+    // A weak CON: it fails its save and is paralyzed.
+    both((hero, foe) => { foe.hpCur = foe.hpMax = 500; foe.bonus = { def: -8 }; r = resolveMove(hero, mv({ cls: 'physical', dice: '1d8', desc: '100% chance to paralyze the target.' }), foe); });
+    expect(r!.extra).toMatch(/CON save .* failed\. .*paralyzed/);
     expect(G().game.battle!.enemies[0].status).toBe('paralysis');
+    // A good roll: it saves and shrugs it off.
+    vi.spyOn(Math, 'random').mockReturnValue(0.999); // a natural 20 lands, and the save rolls a 20 too
+    both((hero, foe) => { foe.status = null; foe.bonus = {}; r = resolveMove(hero, mv({ cls: 'physical', dice: '1d8', desc: '100% chance to paralyze the target.' }), foe); });
+    expect(r!.extra).toMatch(/saved/);
+    expect(G().game.battle!.enemies[0].status).toBeNull();
   });
 
   it('a homebrew ability resolves itself once per battle', () => {
@@ -699,7 +707,8 @@ describe('move traits', () => {
     expect(quickDice(mk('Quick Attack'))).toBe('1d4');
     expect(quickDice(mk('Extreme Speed'))).toBe('1d8');
     expect(moveTraits(mk('Slash'))).toEqual({ crit19: true });
-    expect(moveTraits(mk('Swift'))).toEqual({ sure: true });
+    expect(moveTraits(mk('Aerial Ace'))).toEqual({ sure: true });
+    expect(moveTraits(mk('Swift'))).toEqual({ sure: true, area: 'foes' });
     expect(moveTraits(mk('Fury Swipes')).hits).toEqual([2, 5]);
     expect(moveTraits(mk('Double Kick')).hits).toEqual([2, 2]);
     expect(moveTraits(mk('Take Down')).recoil).toBe(0.25);
@@ -727,8 +736,8 @@ describe('move traits', () => {
     expect(G().game.battle!.flags![G().chars[0].id].quickUsed).toBe(true);
     expect(use('Slash', 19).crit).toBe(true);
     expect(use('Tackle', 19).crit).toBe(false);
-    expect(use('Swift', 2).hit).toBe(true);   // never misses…
-    expect(use('Swift', 1).hit).toBe(false);  // …except on a natural 1
+    expect(use('Aerial Ace', 2).hit).toBe(true);   // never misses…
+    expect(use('Aerial Ace', 1).hit).toBe(false);  // …except on a natural 1
     expect(use('Double Kick', 15).extra).toMatch(/Hit 2 times/);
     const drain = use('Absorb', 15);
     expect(drain.extra).toMatch(/drained/);
@@ -773,7 +782,7 @@ describe('moves without a Learn step, and a description for every move', () => {
     expect(help('Quick Attack')).toMatch(/Bonus action.*1d4/);
     expect(help('Swords Dance')).toMatch(/You get \+2 to hit and damage with physical moves/);
     expect(help('Growl')).toMatch(/Every foe gets −1 to hit and damage with physical moves/);
-    expect(help('Thunder Wave')).toMatch(/CON save.*paralyzed/);
+    expect(help('Thunder Wave')).toMatch(/CON saving throw.*paralyzed, applied automatically/);
     expect(help('Recover')).toMatch(/You heal half of max HP/);
     expect(help('Protect')).toMatch(/Blocks the next attack/);
     expect(help('Ember')).toMatch(/10% chance to leave the target burned/);
@@ -868,5 +877,277 @@ describe('per-battle PP, multi-hit, battle items, rivals and auto turns', () => 
     expect(entry().wait).toBeUndefined();
     expect(G().game.battle!.phase).toBe('fight');
     update(s => { s.rules = { difficulty: 'normal' }; });
+  });
+});
+
+describe('area, one-hit KO and two-turn moves', () => {
+  const mk = (name: string) => ({ ...toTableMove(getMove(name)), ppMax: null });
+  /** A level 5 hero with an ally, against two foes. */
+  function squad() {
+    const hero = createChar('Riolu', 'Hero', 'Luis', 5), pal = createChar('Aron', 'Pal', 'Juan', 5);
+    update(s => {
+      s.chars = [hero, pal];
+      startBattle([hero.id, pal.id], [buildEnemy('Zubat', 5, false, 'enemy'), buildEnemy('Geodude', 5, false, 'enemy')], null, 'normal');
+      const b = s.game.battle!;
+      b.phase = 'fight';
+      b.enemies.forEach(e => { e.hpCur = e.hpMax = 300; });
+      s.chars.forEach(c => { c.hpCur = 200; });
+    });
+    return { hero: hero.id, pal: pal.id };
+  }
+  const fighter = (id: string) => { const b = G().game.battle!; return bGet(b.order.find(o => o.id === id)!)!; };
+
+  it('reads the right traits from the move text', () => {
+    expect(moveTraits(mk('Earthquake'))).toMatchObject({ area: 'all' });
+    expect(moveTraits(mk('Rock Slide'))).toMatchObject({ area: 'foes', flinch: 30 });
+    expect(moveTraits(mk('Fissure'))).toMatchObject({ ohko: true });
+    expect(moveTraits(mk('Dig'))).toMatchObject({ charge: 'vanish' });
+    expect(moveTraits(mk('Fly'))).toMatchObject({ charge: 'vanish' });
+    expect(moveTraits(mk('Solar Beam'))).toMatchObject({ charge: 'ready' });
+    expect(moveTraits(mk('Tackle'))).toEqual({});
+    expect(moveHelp(mk('Earthquake'))).toMatch(/your allies too.*DEX saving throw/);
+    expect(moveHelp(mk('Tackle'))).toMatch(/^Attack roll: d20 \+ proficiency \+ Attack modifier against the target's Guard \(its AC\)/);
+  });
+
+  it('Earthquake: every other Pokémon, allies included, rolls a DEX save; foe-only moves spare the team', () => {
+    const { hero, pal } = squad();
+    let r: AttackResult | null = null;
+    update(s => { r = resolveMove(fighter(hero), mk('Earthquake'), s.game.battle!.enemies[0]); });
+    expect(r!.area).toBe('all');
+    expect(r!.lines!.length).toBe(3); // two foes and the ally, not the user
+    expect(Object.keys(r!.each!)).toEqual(expect.arrayContaining(['Pal']));
+    expect(r!.lines!.every(l => /DEX save|isn't affected/.test(l))).toBe(true);
+    expect(r!.lines!.find(l => l.startsWith('Zubat'))).toMatch(/isn't affected/); // Ground can't touch a Flying type: no save to roll
+    expect(fighter(pal).hpCur).toBeLessThan(200);
+    update(s => { r = resolveMove(fighter(hero), mk('Rock Slide'), s.game.battle!.enemies[0]); });
+    expect(Object.keys(r!.each!)).not.toContain('Pal');
+    expect(Object.keys(r!.each!).length).toBe(2);
+  });
+
+  it('a failed DEX save takes full damage, a success half', () => {
+    const { hero } = squad();
+    vi.spyOn(Math, 'random').mockReturnValue(0); // every save rolls a 1, damage dice their lowest
+    let r: AttackResult | null = null;
+    update(s => { r = resolveMove(fighter(hero), mk('Rock Slide'), s.game.battle!.enemies[0]); });
+    const fail = r!.each!;
+    vi.spyOn(Math, 'random').mockReturnValue(0.999); // every save a 20, damage dice their highest
+    update(s => { r = resolveMove(fighter(hero), mk('Rock Slide'), s.game.battle!.enemies[0]); });
+    expect(r!.lines!.every(l => /saved, half damage/.test(l))).toBe(true);
+    expect(Object.values(fail).every(d => d > 0)).toBe(true);
+  });
+
+  it('one-hit KO: a failed CON save faints the target, a boss only loses half, a higher level is immune', () => {
+    const { hero } = squad();
+    vi.spyOn(Math, 'random').mockReturnValue(0); // the target fails its save
+    let r: AttackResult | null = null;
+    update(s => { r = resolveMove(fighter(hero), mk('Fissure'), s.game.battle!.enemies[0]); });
+    expect(r!.save).toMatch(/don't affect/); // Ground can't touch a Flying type
+    update(s => { r = resolveMove(fighter(hero), mk('Guillotine'), s.game.battle!.enemies[0]); });
+    expect(r).toMatchObject({ ohko: true, ko: true });
+    expect(G().game.battle!.enemies[0].hpCur).toBe(0);
+    update(s => { const e = s.game.battle!.enemies[1]; e.boss = true; r = resolveMove(fighter(hero), mk('Guillotine'), e); });
+    expect(G().game.battle!.enemies[1].hpCur).toBe(150);
+    update(s => { const e = s.game.battle!.enemies[1]; e.level = 9; r = resolveMove(fighter(hero), mk('Guillotine'), e); });
+    expect(r!.save).toMatch(/higher level/);
+  });
+
+  it('Dig: out of reach on turn 1, lands on its next turn without spending PP twice', () => {
+    const { hero } = squad();
+    const dig = { ...toTableMove(getMove('Dig')) }, pp = dig.ppMax!;
+    let r: AttackResult | null = null;
+    update(s => { const h = s.chars.find(c => c.id === hero)!; h.moves.push(dig); r = resolveMove(h, h.moves.at(-1)!, s.game.battle!.enemies[0]); });
+    expect(r!.save).toMatch(/out of reach/);
+    expect(G().game.battle!.charge![hero].move).toBe('dig');
+    update(s => { r = resolveMove(s.game.battle!.enemies[0], mk('Tackle'), fighter(hero)); });
+    expect(r!.extra).toMatch(/out of reach/); // attacks can't reach it
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    update(s => { const h = s.chars.find(c => c.id === hero)!; r = resolveMove(h, h.moves.at(-1)!, s.game.battle!.enemies[0]); });
+    expect(r!.hit).toBe(true);
+    expect(G().game.battle!.charge![hero]).toBeUndefined();
+    expect(G().chars.find(c => c.id === hero)!.moves.at(-1)!.ppCur).toBe(pp - 1);
+  });
+});
+
+
+describe('special moves', () => {
+  const mk = (name: string) => toTableMove(getMove(name));
+  /** A level 5 hero against one big foe. */
+  function oneOnOne(species = 'Riolu') {
+    const hero = createChar(species, 'Hero', 'Luis', 5);
+    update(s => {
+      s.chars = [hero];
+      startBattle([hero.id], [buildEnemy('Snorlax', 5, false, 'enemy')], null, 'normal');
+      const b = s.game.battle!;
+      b.phase = 'fight';
+      b.enemies[0].hpCur = b.enemies[0].hpMax = 400;
+      s.chars[0].hpCur = 200;
+    });
+    return hero.id;
+  }
+  const use = (heroId: string, mv: Move, d20 = 15) => {
+    let r: AttackResult | null = null;
+    update(s => { const h = s.chars.find(c => c.id === heroId)!; if (!h.moves.some(m => m.name === mv.name)) h.moves.push(mv); r = resolveMove(h, h.moves.find(m => m.name === mv.name)!, s.game.battle!.enemies[0], { d20, dmg: undefined }); });
+    return r!;
+  };
+
+  it('the second turn of a two-turn move always lands: the target saves for half', () => {
+    const id = oneOnOne();
+    setUi({ meName: 'Dennis' });
+    use(id, mk('Solar Beam'));
+    const r = use(id, mk('Solar Beam'), 1); // a natural 1 would miss a normal attack
+    expect(r.hit).toBe(true);
+    expect(r.lines!.join(' ')).toMatch(/DEX save/);
+    expect(G().game.battle!.enemies[0].hpCur).toBeLessThan(400);
+  });
+
+  it('Outrage locks the user in for 2-3 turns, then confuses it; PP is paid once', () => {
+    const id = oneOnOne();
+    setUi({ meName: 'Dennis' });
+    vi.spyOn(Math, 'random').mockReturnValue(0.99); // 3 turns
+    const outrage = mk('Outrage'), pp = outrage.ppMax!;
+    use(id, outrage);
+    expect(G().game.battle!.lock![id]).toMatchObject({ move: 'outrage', left: 2 });
+    use(id, outrage);
+    const last = use(id, outrage);
+    expect(G().game.battle!.lock![id]).toBeUndefined();
+    expect(last.extra).toMatch(/worn out/);
+    expect(G().chars[0].status).toBe('confusion');
+    expect(G().chars[0].moves.find(m => m.name === 'outrage')!.ppCur).toBe(pp - 1);
+  });
+
+  it('Rollout grows a die with each hit and stops on a miss', () => {
+    const id = oneOnOne();
+    setUi({ meName: 'Dennis' });
+    const roll1 = mk('Rollout');
+    const dice = () => moveDice(G().chars[0], G().chars[0].moves.find(m => m.name === 'rollout') || roll1, G().game.battle!.enemies[0]);
+    use(id, roll1, 18);
+    expect(dice()).toBe('2d8');
+    use(id, roll1, 18);
+    expect(dice()).toBe('3d8');
+    const miss = use(id, roll1, 1);
+    expect(miss.extra).toMatch(/comes to a stop/);
+    expect(G().game.battle!.lock![id]).toBeUndefined();
+    expect(dice()).toBe('1d8');
+  });
+
+  it('Fury Cutter grows, capped at +2 dice', () => {
+    const id = oneOnOne();
+    setUi({ meName: 'Dennis' });
+    const fc = mk('Fury Cutter');
+    for (let i = 0; i < 4; i++) use(id, fc, 18);
+    expect(moveDice(G().chars[0], fc, G().game.battle!.enemies[0])).toBe('3d8');
+  });
+
+  it('Hex doubles its dice on a statused target; Wake-Up Slap wakes it', () => {
+    const id = oneOnOne();
+    const foe = () => G().game.battle!.enemies[0];
+    expect(moveDice(G().chars[0], mk('Hex'), foe())).toBe('2d8');
+    update(s => { s.game.battle!.enemies[0].status = 'sleep'; });
+    expect(moveDice(G().chars[0], mk('Hex'), foe())).toBe('4d8');
+    setUi({ meName: 'Dennis' });
+    const r = use(id, mk('Wake-Up Slap'), 18);
+    expect(r.extra).toMatch(/wakes up/);
+    expect(foe().status).toBeNull();
+  });
+
+  it('Seismic Toss deals twice the level; Super Fang halves the target', () => {
+    const id = oneOnOne();
+    setUi({ meName: 'Dennis' });
+    expect(use(id, mk('Seismic Toss'), 18).dmg).toBe(10);
+    update(s => { s.game.battle!.enemies[0].hpCur = 300; });
+    expect(use(id, mk('Super Fang'), 18).dmg).toBe(150);
+  });
+
+  it('Wrap binds the target: 1d6 at the start of its turns for 3 turns', () => {
+    const id = oneOnOne();
+    setUi({ meName: 'Dennis' });
+    use(id, mk('Wrap'), 18);
+    const foeId = G().game.battle!.enemies[0].id;
+    expect(G().game.battle!.bound![foeId]).toMatchObject({ left: 3 });
+    const hp = G().game.battle!.enemies[0].hpCur;
+    update(s => { const b = s.game.battle!; b.turn = (b.order.findIndex(o => o.id === foeId) - 1 + b.order.length) % b.order.length; nextTurn(); });
+    expect(G().game.battle!.enemies[0].hpCur).toBeLessThan(hp);
+    expect(G().game.battle!.bound![foeId].left).toBe(2);
+  });
+
+  it('Fake Out only works in the first round', () => {
+    const id = oneOnOne();
+    setUi({ meName: 'Dennis' });
+    update(s => { s.game.battle!.round = 2; });
+    expect(use(id, mk('Fake Out'), 18).extra).toMatch(/first round/);
+  });
+});
+
+describe('status and stat moves', () => {
+  const mk = (name: string) => ({ ...toTableMove(getMove(name)), ppMax: null });
+  function pair() {
+    const hero = createChar('Riolu', 'Hero', 'Luis', 5), pal = createChar('Aron', 'Pal', 'Juan', 5);
+    update(s => {
+      s.chars = [hero, pal];
+      startBattle([hero.id, pal.id], [buildEnemy('Snorlax', 5, false, 'enemy'), buildEnemy('Zubat', 5, false, 'enemy')], null, 'normal');
+      s.game.battle!.phase = 'fight';
+      s.chars.forEach(c => { c.hpCur = 100; });
+    });
+    return hero.id;
+  }
+  const use = (id: string, name: string, onFoe = true) => {
+    let r: AttackResult | null = null;
+    update(s => { const h = s.chars.find(c => c.id === id)!; r = resolveMove(h, mk(name), onFoe ? s.game.battle!.enemies[0] : h); });
+    return r!;
+  };
+  const stage = (id: string) => G().game.battle!.stage?.[id] || {};
+
+  it('stat moves change the right stats on the right Pokémon', () => {
+    const id = pair(), foe = () => G().game.battle!.enemies[0].id;
+    use(id, 'Swords Dance', false);
+    expect(stage(id)).toMatchObject({ atk: 2 });
+    use(id, 'Double Team', false);
+    expect(stage(id)).toMatchObject({ eva: 1 });
+    use(id, 'Nasty Plot', false);
+    expect(stage(id)).toMatchObject({ spa: 2 });
+    use(id, 'Growl');
+    expect(stage(foe())).toMatchObject({ atk: -1 });
+    use(id, 'No Retreat', false); // used to raise the foe's stats
+    expect(stage(id)).toMatchObject({ def: 1, spd: 1 });
+    expect(stage(foe()).def).toBeUndefined();
+  });
+
+  it('Shell Smash lowers and raises the user; Belly Drum costs half HP for +3 Attack', () => {
+    const id = pair();
+    use(id, 'Shell Smash', false);
+    expect(stage(id)).toMatchObject({ def: -1, spd: -1, atk: 2, spa: 2, eva: 1 });
+    const r = use(id, 'Belly Drum', false);
+    expect(stage(id).atk).toBe(3);
+    expect(G().chars[0].hpCur).toBeLessThan(100);
+    expect(r.save).toMatch(/\+3 to hit/);
+  });
+
+  it('Memento lowers the target and the user faints; Swagger confuses and raises Attack', () => {
+    const id = pair(), foe = () => G().game.battle!.enemies[0];
+    vi.spyOn(Math, 'random').mockReturnValue(0); // saves fail
+    use(id, 'Swagger');
+    expect(foe().status).toBe('confusion');
+    expect(stage(foe().id).atk).toBe(2);
+    use(id, 'Memento');
+    expect(stage(foe().id)).toMatchObject({ atk: 0, spa: -2 });
+    expect(G().chars[0].hpCur).toBe(0);
+  });
+
+  it('Teeter Dance makes everyone else save, allies included; Poison Gas only the foes', () => {
+    const id = pair();
+    let r = use(id, 'Teeter Dance');
+    expect(r.target.split(', ').sort()).toEqual(['Pal', 'Snorlax', 'Zubat']);
+    expect(r.save).toMatch(/WIS save/);
+    r = use(id, 'Poison Gas');
+    expect(r.target.split(', ').sort()).toEqual(['Snorlax', 'Zubat']);
+  });
+
+  it('Focus Energy widens the crit range; Laser Focus makes the next hit a crit', () => {
+    const id = pair();
+    use(id, 'Focus Energy', false);
+    vi.spyOn(Math, 'random').mockReturnValue(0.92); // a d20 of 19
+    let r: AttackResult | null = null;
+    update(s => { const h = s.chars.find(c => c.id === id)!; r = resolveMove(h, mk('Tackle'), s.game.battle!.enemies[0]); });
+    expect(r!.crit).toBe(true);
   });
 });

@@ -22,6 +22,7 @@ async function importJSON(text: string) {
 }
 
 const HOUSE_RULES = [
+  'A damaging move’s status chance (Ember 10% burn, Nuzzle 100% paralysis) is checked on every hit; when it comes up, the target rolls a saving throw against the move DC, and a fail applies the status automatically.',
   'Status moves like Thunder Wave, Will-O-Wisp, Toxic, Sleep Powder and Confuse Ray resolve themselves: the target saves (CON vs paralysis and poison, DEX vs burn, WIS vs sleep and confusion) against the move’s DC.',
   'Stat moves resolve themselves too: Growl, Leer, Swords Dance, Harden and the like change to-hit and damage (Attack, Sp. Atk) or Guard by 1 per stage, up to 3, until the battle ends. Speed changes count as Dodge at half strength.',
   'A damaging move with a status chance (Ember 10% burn, Body Slam 30% paralysis) rolls that chance itself on every hit.',
@@ -43,6 +44,13 @@ const HOUSE_RULES = [
   'Moves play differently, read from each move’s own text. “Goes first” moves (Quick Attack, Mach Punch) are a bonus action for heroes: a smaller hit (1d4 for the weakest) with no ability modifier, once a turn, and the turn carries on. “High critical hit ratio” crits on 19–20. “Does not check accuracy” only misses on a natural 1. Multi-hit moves add 1d4 per extra hit. Recoil and drain take or give back a share of the damage. A flinch gives the target disadvantage on its next attack. Stat changes on a hit apply themselves. Hyper Beam and the like cost the next turn.',
   'Move power → dice: ≤40 1d8, ≤60 2d6, ≤80 2d8, ≤100 3d8, ≤120 4d8, higher 5d8.',
   'PP is per battle and refills when the battle ends. Weak, high-PP moves are at-will; others get 4, 6 or 8 uses a battle, and the strongest (5 PP in the games, like Hyper Beam) work once a battle.',
+  'Area moves (Earthquake, Surf, Rock Slide, Discharge…) have no attack roll. Everyone caught makes a DEX save against the move DC (8 + proficiency + Attack or Sp. Atk modifier): fail takes full damage and any extra effect, success takes half. “Hits adjacent Pokémon” moves catch your own team too; “foes” moves only hit the other side.',
+  'One-hit KO moves (Fissure, Guillotine, Horn Drill, Sheer Cold): the target makes a CON save or faints. Bosses and Gatekeepers lose half their HP instead. They fail on a higher-level target or a Sturdy one, and work once a battle.',
+  'Two-turn moves: Dig, Fly, Dive, Bounce, Phantom Force and Shadow Force make the user unreachable until its next turn; Solar Beam, Skull Bash and Sky Attack charge up. On the next turn the move always lands: no attack roll, the target makes a DEX save for half damage. Type matchups still apply (super effective doubles it).',
+  'Locked-in moves: Outrage, Thrash, Petal Dance and Raging Fury last 2–3 turns, then the user is confused; Uproar lasts 3 turns; Rollout and Ice Ball last up to 5 turns, adding a damage die each hit, and end on a miss. The user can do nothing else meanwhile, and pays PP only once.',
+  'Growing moves: Fury Cutter (up to +2 dice) and Echoed Voice (up to +4) add a damage die for each hit in a row.',
+  'Binding moves (Wrap, Bind, Fire Spin, Whirlpool, Sand Tomb, Infestation…): a hit deals 1d6 at the start of each of the target’s turns for 3 turns.',
+  'Set-damage moves: Seismic Toss and Night Shade deal twice the user’s level; Super Fang, Nature’s Madness and Ruination take half the target’s HP; Final Gambit deals the user’s HP and the user faints.',
   'Multi-hit moves: the first hit does the full damage and each hit after it adds 1d4. 2–5 hits lean low (usually 2 or 3).',
   'Rivals grow with the team: Team Razorwind fights at the level of the hero each one chose, evolved as far as that level allows.',
   'Initiative: each player picks the app’s roll or real dice the first time, and the app remembers. Change it any time with “I’ll roll my own dice”.',

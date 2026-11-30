@@ -83,3 +83,17 @@ it('keeps a change while the connection is down and sends it when it is back', a
   await vi.advanceTimersByTimeAsync(2500);
   expect(db.docs['game/current']).toMatchObject({ rev: 7, bsetup: { pcs: ['later'] } });
 });
+
+it("doesn't freeze when a send stalls: other devices' turns still arrive, and the change is sent again", async () => {
+  // The connection hangs mid-send: the commit never answers.
+  const real = db.commit;
+  db.commit = () => new Promise(() => {});
+  update(s => { s.game.bsetup.pcs = ['stalled']; });
+  await settle();
+  // Another device's turn arrives while this one is stuck. Before the fix it was set aside until a refresh.
+  db.put('game/current', { battle: null, bsetup: { pcs: ['other device'], enemies: [] }, rev: 8, by: 'someone' });
+  db.commit = real;
+  await vi.advanceTimersByTimeAsync(8000 + 2500); // the stalled send gives up, then retries
+  expect(db.docs['game/current'].rev).toBe(8); // its stale change was based on rev 7, so it's refused, not forced through
+  expect(pcs()).toEqual(['other device']);
+});

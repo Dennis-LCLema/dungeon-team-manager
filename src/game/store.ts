@@ -64,6 +64,17 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 export const useGame = () => useSyncExternalStore(subscribe, () => current);
 
 let warnedLocal = false;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** Many quick changes in a row (a busy battle) are saved to this device together; the shared copy is unaffected. */
+function saveSoon() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = undefined; persist(); }, 500);
+}
+const saveNow = () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = undefined; persist(); } };
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', saveNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+}
 function persist() {
   if (!lsSet(LS_KEY, { ...current, tab: uiState.tab, activeId: uiState.activeId }) && !warnedLocal && !remote.live) {
     warnedLocal = true;
@@ -82,7 +93,7 @@ export function update(recipe: (s: Shared) => void) {
   undoStack.push(undoPatches);
   if (undoStack.length > 20) undoStack.shift();
   current = next;
-  persist();
+  saveSoon();
   onLocalChange?.();
   emit();
 }
@@ -129,7 +140,7 @@ export function replaceFromRemote(next: Shared) {
     try { navigator.vibrate?.([80, 40, 80, 40, 160]); } catch { /* not supported */ }
   }
   current = produce(next, normalize);
-  persist();
+  saveSoon();
   onLocalChange?.();
   emit();
 }

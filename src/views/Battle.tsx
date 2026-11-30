@@ -3,7 +3,7 @@ import { Avatar, HpBar, TypeChip, Types, run } from '../components/common';
 import { Die, stillMotion } from '../components/Dice';
 import { sfx } from '../lib/sfx';
 import { CAST, FIELD_KINDS, FIELD_PRESETS, STATUS, SURPRISE, TCOL } from '../game/data';
-import { STAGE_NAME, STUNTS, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, quickDice, traitLabels, abilityInfo, callAssist, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
+import { STAGE_NAME, STUNTS, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, callAssist, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
 import { sceneUrl } from '../components/mapDecor';
 import { M, MAX_LEVEL, abilityFxText, lootTeam, applyItem, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
 import { G, addLog, announce, ask, isDM, owns, setUi, toast, update, useGame, useUi } from '../game/store';
@@ -263,7 +263,8 @@ function TurnPanel({ b }: { b: Battle }) {
   const [ownMove, setOwnMove] = useState<number | null>(null);
   const [ownD20, setOwnD20] = useState('');
   const [ownDmg, setOwnDmg] = useState('');
-  const want = b.ask && ownMove == null ? b.ask.target : pick; // a player waiting on real dice already chose the target
+  const charging = b.charge?.[actor.id], locked = b.lock?.[actor.id], forced = charging?.move || locked?.move;
+  const want = charging ? charging.target : b.ask && ownMove == null ? b.ask.target : pick; // a player waiting on real dice already chose the target
   const tgtId = tgtList.some(o => o.id === want) ? want : tgtList[0]?.id;
   const tgtO = b.order.find(o => o.id === tgtId), tgt = tgtO ? bGet(tgtO) : null, tgtFoe = !!tgtO && sideOf(tgtO) !== mySide;
   const isPc = cur.ref === 'pc', hero = isPc ? (actor as Char) : null;
@@ -307,7 +308,8 @@ function TurnPanel({ b }: { b: Battle }) {
     nextTurn();
   });
   const pickMove = (i: number) => {
-    if (own && moves[i]?.dice && moves[i].cls !== 'status') {
+    const tm = moves[i] ? moveTraits(moves[i]) : {};
+    if (own && moves[i]?.dice && moves[i].cls !== 'status' && !tm.ohko && !(tm.charge && !charging)) {
       // Real dice: the DM types the numbers. A player's pick waits on every screen until the DM does.
       if (dm) { setOwnMove(i); setOwnD20(''); setOwnDmg(''); }
       else onTurn((bb, _c, a) => { bb.ask = { move: i, target: tgtId || '' }; blog(`${nameOf(a)} picks ${T(moves[i].name)} and rolls real dice.`); });
@@ -319,9 +321,13 @@ function TurnPanel({ b }: { b: Battle }) {
   const omIdx = ownMove ?? (dm && b.ask ? b.ask.move : null), om = omIdx != null ? moves[omIdx] : null, d20 = Math.round(+ownD20);
   const dropAsk = () => { setOwnMove(null); if (b.ask) update(d => { if (d.game.battle?.ask) { if (!isDM()) blog(`${nameOf(actor)} changed their mind before rolling.`); delete d.game.battle.ask; } }); };
   // What the dice are for this move right now: a quick move thrown in as a bonus action uses its smaller dice.
-  const diceOf = (m: Move) => (isPc && moveTraits(m).quick ? quickDice(m) : m.dice);
+  const diceOf = (m: Move) => moveDice(actor, m, tgt, isPc && !!moveTraits(m).quick);
+  // No attack roll for an area move or the second turn of a two-turn move: only damage is rolled.
+  const noRoll = (m: Move) => !!moveTraits(m).area || charging?.move === m.name;
   const quickUsed = !!b.flags?.[actor.id]?.quickUsed;
-  const ownCheck = om && tgt && d20 >= 1 && d20 <= 20 ? (() => {
+  const omArea = !!om && noRoll(om);
+  // An area move has no attack roll: the player only rolls damage.
+  const ownCheck = om && omArea ? { bonus: 0, def: 0, defName: '', crit: false, total: 0, hit: true } : om && tgt && d20 >= 1 && d20 <= 20 ? (() => {
     const { bonus, def, defName } = toHit(actor, om, tgt), crit = d20 >= critOn(actor);
     return { bonus, def, defName, crit, total: d20 + bonus, hit: d20 !== 1 && (crit || d20 + bonus >= def) };
   })() : null;
@@ -443,6 +449,8 @@ function TurnPanel({ b }: { b: Battle }) {
           )}
         </div>
       ) : null}
+      {charging ? <div className="banner">⏳ <b>{T(charging.move)}</b> lands now. Tap it to finish the move.</div>
+        : locked ? <div className="banner">🔒 <b>{T(locked.move)}</b> keeps going{locked.left > 0 ? `: ${locked.left} more turn${locked.left > 1 ? 's' : ''} after this one` : ''}. It's the only thing you can do.</div> : null}
       <label style={{ margin: '10px 0' }}>1. Pick a target <span className="small muted">(or tap one in the scene above)</span>
         <select value={tgtId} onChange={e => setPick(e.target.value)} title="You can also tap a Pokémon in the battle scene.">
           {tgtList.map(o => { const x = bGet(o)!; return <option key={o.id} value={o.id}>{sideOf(o) === mySide ? 'Ally: ' : ''}{nameOf(x)} ({x.hpCur}/{hpMaxOf(x)} HP)</option>; })}
@@ -465,8 +473,8 @@ function TurnPanel({ b }: { b: Battle }) {
         <div className="banner">
           <b>🎲 Roll your dice!</b> {b.ask.move === -1 ? <>Heart check{tgt ? <> on <b>{nameOf(tgt)}</b></> : null}.</> : <><b>{T(askMv?.name || 'Your move')}</b>{tgt ? <> on <b>{nameOf(tgt)}</b></> : null}.</>}
           <ol className="small" style={{ margin: '6px 0 0', paddingLeft: 20 }}>
-            <li>Roll a <b>d20</b> and tell Dennis the number on the die.</li>
-            {b.ask.move === -1 ? <li>The app adds your <b>{fmt(heartBonus)}</b>. You need 12 or more.</li> : <>
+            {askMv && noRoll(askMv) ? <li>No attack roll: roll <b>{diceOf(askMv)}</b> for damage and tell Dennis the total. {moveTraits(askMv).area ? 'Everyone caught makes' : 'The target makes'} a DEX save; the app rolls it.</li> : <li>Roll a <b>d20</b> and tell Dennis the number on the die.</li>}
+            {askMv && noRoll(askMv) ? null : b.ask.move === -1 ? <li>The app adds your <b>{fmt(heartBonus)}</b>. You need 12 or more.</li> : <>
               <li>The app adds your <b>{askMv && tgt ? fmt(toHit(actor, askMv, tgt).bonus) : '+0'}</b> to hit and shows hit or miss.</li>
               <li>If it hits, roll <b>{askMv ? diceOf(askMv) : ''}</b> for damage and tell Dennis the total. The app adds your bonuses{askMv && moveTraits(askMv).hits ? ' and rolls the extra hits' : ''}.</li>
             </>}
@@ -491,10 +499,10 @@ function TurnPanel({ b }: { b: Battle }) {
         <div className="loot" style={{ marginBottom: 10 }}>
           <b>{T(om.name)}</b> on <b>{tgt ? nameOf(tgt) : '?'}</b>
           <div className="row" style={{ marginTop: 8, alignItems: 'flex-end' }}>
-            <label style={{ width: 130 }}>Their d20 roll<input type="number" min={1} max={20} autoFocus value={ownD20} onChange={e => setOwnD20(e.target.value)} /></label>
+            {omArea ? null : <label style={{ width: 130 }}>Their d20 roll<input type="number" min={1} max={20} autoFocus value={ownD20} onChange={e => setOwnD20(e.target.value)} /></label>}
             {ownCheck?.hit ? <label style={{ flex: 1, minWidth: 160 }}>Their damage roll ({diceOf(om)}{ownCheck.crit ? ', roll it twice for the crit' : ''})<input type="number" min={0} value={ownDmg} onChange={e => setOwnDmg(e.target.value)} /></label> : null}
           </div>
-          {ownCheck ? (
+          {omArea ? <p className="small" style={{ margin: '8px 0' }}>No attack roll. {moveTraits(om).area ? 'Everyone caught makes' : 'The target makes'} a DEX save; the app rolls it.</p> : ownCheck ? (
             <p className="small" style={{ margin: '8px 0' }}>
               {d20}{fmt(ownCheck.bonus)} = <b>{ownCheck.total}</b> vs {ownCheck.defName} {ownCheck.def}: <b>{ownCheck.hit ? (ownCheck.crit ? 'Critical hit!' : 'Hit!') : 'Miss.'}</b>
               {ownCheck.hit ? ' The app adds their usual damage bonuses and type effectiveness.' : ''}
@@ -508,7 +516,8 @@ function TurnPanel({ b }: { b: Battle }) {
       ) : null}
       <div className="movegrid">
         {moves.length ? moves.map((m, i) => {
-          const out = m.ppMax != null && m.ppCur <= 0, traits = traitLabels(m), spent = isPc && !!moveTraits(m).quick && quickUsed;
+          if (forced && m.name !== forced) return null;
+          const out = m.ppMax != null && m.ppCur <= 0 && !forced, traits = traitLabels(m), spent = isPc && !!moveTraits(m).quick && quickUsed;
           return (
             <button key={m.name} className="mv" style={{ '--tc': TCOL[m.type] || '#888' } as React.CSSProperties} disabled={out || spent} title={moveHelp(m)} onClick={() => pickMove(i)}>
               <span className="mv-n">{T(m.name)}</span>
@@ -526,7 +535,7 @@ function TurnPanel({ b }: { b: Battle }) {
         </details>
       ) : null}
       {noPunch ? <div className="row" style={{ marginTop: 8 }}><button className="btn" onClick={doStruggle}>Struggle (1d8)</button><span className="small muted">No damaging move has PP left.</span></div> : null}
-      {bag.length || (mySide === 'team' && shadowFoes.length) || downed.length || readyAssists.length || canMega || abil || isPc || (!isPc && dm) ? <>
+      {(bag.length || (mySide === 'team' && shadowFoes.length) || downed.length || readyAssists.length || canMega || abil || isPc || (!isPc && dm)) && !forced ? <>
         <div className="small muted" style={{ margin: '12px 0 6px', fontWeight: 600 }}>Or do something else</div>
         <div className="row">
           {bag.length ? (
@@ -699,7 +708,8 @@ function Stage({ b }: { b: Battle }) {
     const anim = !last ? '' : isActor && attack ? (foe ? 'lunge-l' : 'lunge-r')
       : isTarget ? (!attack ? 'buff' : !last.hit ? 'dodge' : last.dmg ? 'shake' : '') : isActor ? 'buff' : '';
     const float = !last || !isTarget ? '' : last.heal ? `+${last.heal}`
-      : !attack ? '' : last.hit ? (last.dmg ? `−${last.dmg}${(last.hits?.length || 0) > 1 ? ` ×${last.hits!.length}` : ''}` : 'No effect') : last.d20 == null ? 'Blocked' : 'Miss';
+      : !attack ? '' : last.each ? (last.each[n] != null ? (last.each[n] ? `−${last.each[n]}` : 'No effect') : 'Miss')
+      : last.hit ? (last.dmg ? `−${last.dmg}${(last.hits?.length || 0) > 1 ? ` ×${last.hits!.length}` : ''}` : 'No effect') : last.d20 == null ? 'Blocked' : 'Miss';
     const sel = picked === o.id && !isOut(x) && !b.result;
     return (
       <button type="button" key={o.id + (anim || float ? last!.id : '')} style={tc} disabled={isOut(x) || !!b.result} aria-pressed={sel} aria-label={`Target ${n}, ${x.hpCur} of ${hpMaxOf(x)} HP`}

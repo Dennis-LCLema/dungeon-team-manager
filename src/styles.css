@@ -455,3 +455,9 @@ main{padding-bottom:84px}
 .turnorder li.out{opacity:.45}
 .turnorder .when{min-width:44px;font:700 12px var(--f-mono)}
 .turnorder .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Battle scene: each Pokémon sits in a ring of its own type colors (outer ring = second type). Gold = whose turn; white = your target. */
+.stage .avatar{background:radial-gradient(circle,color-mix(in srgb,var(--t1) 45%,transparent) 40%,color-mix(in srgb,var(--t2) 30%,transparent))!important;box-shadow:0 0 0 3px var(--t1),0 0 0 5px var(--t2)}
+.stage .avatar.is-mega{box-shadow:0 0 0 3px var(--t1),0 0 0 5px var(--t2),0 0 14px var(--gold)}
+.stage .fig.turn .avatar{box-shadow:0 0 0 3px var(--t1),0 0 0 5px var(--t2),0 0 0 8px var(--gold),0 0 18px var(--gold)}
+.stage .fig.sel .avatar{box-shadow:0 0 0 3px var(--t1),0 0 0 5px var(--t2),0 0 0 8px #fff,0 0 16px #fff}

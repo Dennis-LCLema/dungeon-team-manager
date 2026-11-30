@@ -31,7 +31,7 @@ export function Avatar({ c, size = 48 }: { c: Fighter; size?: number }) {
   if (own || px || hasSprite(c.species)) {
     return (
       <div className="avatar-w">{sh}
-        <div className={`avatar pic ${c.megaOn != null ? 'is-mega' : ''}`} style={{ width: size, height: size, background: `linear-gradient(135deg,${a}40,${b}40)` }}>
+        <div className={`avatar pic ${c.megaOn != null ? 'is-mega' : ''}`} style={{ width: size, height: size, background: `linear-gradient(135deg,${a}40,${b}40)`, '--t1': a, '--t2': b } as React.CSSProperties}>
           {own ? <img src={own} alt="" />
             : px ? <img className="px" src={px} alt="" onError={() => setBroken(px)} />
             : <Sprite species={c.species} size={Math.round(size * 0.86)} />}
@@ -42,7 +42,7 @@ export function Avatar({ c, size = 48 }: { c: Fighter; size?: number }) {
   return (
     <div className="avatar-w">{sh}
       <div className={`avatar ${c.shiny ? 'is-shiny' : ''} ${c.megaOn != null ? 'is-mega' : ''}`}
-        style={{ width: size, height: size, fontSize: Math.round(size * 0.42), background: `linear-gradient(135deg,${a},${b})` }}>
+        style={{ width: size, height: size, fontSize: Math.round(size * 0.42), background: `linear-gradient(135deg,${a},${b})`, '--t1': a, '--t2': b } as React.CSSProperties}>
         {(nameOf(c)[0] || '?').toUpperCase()}
       </div>
     </div>

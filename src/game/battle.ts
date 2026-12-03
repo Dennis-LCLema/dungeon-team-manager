@@ -270,6 +270,9 @@ export function handleKO(target: Fighter, actor: Fighter | null) {
         target.name = was.replace(/^Shadow /, '');
         blog(`${was}'s heart opens! The shadow lifts, and it is ${target.name} again.${pc ? ` When the battle ends, it leaves ${nameOf(pc)} a Friend Charm.` : ''}`);
         addLog(`${was} was purified${pc ? ' by ' + nameOf(pc) : ''}.`);
+        // Everyone sees it, full screen: purifying is the big moment of a Shadow fight.
+        G().world.announce = { id: uid(), title: `✨ ${target.name.toUpperCase()} WAS PURIFIED`, tone: 'gold',
+          sub: `The shadow is gone and ${target.name} is itself again.${pc ? ` When this battle ends, ${nameOf(pc)} gets a ${T(target.species)} Charm to call it into a later fight.` : ''}` };
       } else {
         target.outReason = 'Fled (heart still closed)';
         blog(`${target.name} breaks away and flees into the dungeon. It will return stronger.`);
@@ -816,9 +819,10 @@ export function giveCharms(b: Battle) {
     if (!pc) return;
     delete e.purifier;
     const sp = T(e.species), name = `${sp} Charm`;
-    addItemTo(pc.items, { n: name, id: 'friendcharm', fx: {} }, 1, `Use in battle: ${sp} joins the fight on your side until the battle ends. One use.`);
+    addItemTo(pc.items, { n: name, id: 'friendcharm', fx: {} }, 1);
     const it = pc.items.find(i => i.name === name)!;
     it.summon = { species: e.species, level: Math.max(e.level, it.summon?.level || 0) };
+    it.note = `Calls ${sp} (level ${it.summon.level}), the Pokémon ${nameOf(pc)} purified, into a battle. It fights on your side until that battle ends. One use: the charm is gone after.`;
     addLog(`${sp} left ${nameOf(pc)} a ${name}. Use it in a battle to call ${sp} in.`, 'item');
   });
 }

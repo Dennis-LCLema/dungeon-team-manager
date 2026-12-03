@@ -381,7 +381,13 @@ function TurnPanel({ b }: { b: Battle }) {
     setStuntD20('');
   });
   const STATS6: [string, string][] = [['atk', 'STR'], ['spe', 'DEX'], ['def', 'CON'], ['spa', 'INT'], ['spd', 'WIS'], ['heart', 'CHA']];
-  const doItem = () => onTurn((_bb, _c, a) => {
+  const doItem = () => run(async () => {
+    // A Friend Charm works once, so a slip of the thumb mustn't spend it.
+    const sm = bag[itemSel]?.[0].summon;
+    if (sm && !(await ask(`Call ${T(sm.species)} (level ${sm.level}) into this battle? The ${bag[itemSel][0].name} only works once, and it uses this turn.`, `Call ${T(sm.species)}`))) return;
+    spendItem();
+  });
+  const spendItem = () => onTurn((_bb, _c, a) => {
     const sel = bag[itemSel];
     if (sel && defOf(sel[0])?.fx.summon) { summonFriend(a as Char, sel[1]); nextTurn(); return; }
     const r = applyItem(a as Char, bag[itemSel]?.[1] ?? -1, target(G()) || a, true);
@@ -543,7 +549,7 @@ function TurnPanel({ b }: { b: Battle }) {
           {bag.length ? (
             <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
               <select style={{ width: 'auto', maxWidth: '60vw' }} aria-label="Item" value={itemSel} onChange={e => setItemSel(+e.target.value)}>
-                {bag.map(([it], i) => <option key={it.name} value={i}>{it.name} ×{it.qty}</option>)}
+                {bag.map(([it], i) => <option key={it.name} value={i}>{it.name} ×{it.qty}{it.summon ? ` (calls ${T(it.summon.species)}, level ${it.summon.level})` : ''}</option>)}
               </select>
               <button className="btn" onClick={doItem}>Use item</button>
             </span>

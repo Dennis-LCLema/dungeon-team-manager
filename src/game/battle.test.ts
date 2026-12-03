@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rollDice } from '../lib/util';
-import { moveDice, autoTurn, beginBattle, buildRivals, checkEnd, chooseInit, grownSpecies, abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
+import { controls, sideOf, summonFriend, moveDice, autoTurn, beginBattle, buildRivals, checkEnd, chooseInit, grownSpecies, abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
 import { setDex } from './dex';
 import { musicFor } from './music';
 import { AC, M, usableBag, grantMoves, owedMoves, needsMigration, MAX_TEAM, activeTeam, lootTeam, setReserve, realDice, cleanChar, forgetMove, learnMove, longRest, toTableMove, changeLevel, createChar, effectiveness, equippedOf, haggleOff, healPrice, lockScores, maxHP, quizResult, score } from './rules';
@@ -642,7 +642,35 @@ describe('DM shops and chosen encounters', () => {
       e.heartGauge = 20; e.purifier = hero.id; e.hpCur = 0;
       handleKO(e, null); // fainted from a burn
       expect(e.outReason).toMatch(/Purified/);
-      expect(hero.assists.map(a => a.name)).toEqual(['Zubat']);
+      expect(e.name).toBe('Zubat'); // the shadow lifts
+      expect(hero.items).toHaveLength(0); // the charm comes when the battle ends
+      checkEnd();
+      expect(hero.items[0]).toMatchObject({ name: 'Zubat Charm', qty: 1, summon: { species: e.species, level: 5 } });
+    });
+  });
+
+  it('a Friend Charm calls the purified Pokemon into a later battle for its player, once', () => {
+    const hero = createChar('Charmander', 'Blaze', 'Luis', 5);
+    hero.items = [{ name: 'Zubat Charm', qty: 1, note: '', itemId: 'friendcharm', tm: '', summon: { species: 'zubat', level: 5 } }];
+    update(s => {
+      s.users.list = [{ name: 'Dennis', role: 'dm' }, { name: 'Luis', role: 'player' }, { name: 'Alfred', role: 'player' }, { name: 'Juan', role: 'player' }, { name: 'Christian', role: 'player' }];
+      s.chars = [hero];
+      startBattle([hero.id], [buildEnemy('Snorlax', 5, false, 'enemy')], null, 'normal');
+      const bt = s.game.battle!;
+      bt.phase = 'fight';
+      const cur = bt.order[bt.turn].id;
+      summonFriend(s.chars[0], 0);
+      expect(s.chars[0].items).toHaveLength(0);
+      expect(bt.order[bt.turn].id).toBe(cur); // still the same fighter's turn
+      const friend = bt.enemies.find(x => x.owner === 'Luis')!;
+      expect(friend).toMatchObject({ name: 'Zubat', side: 'npc', shadow: false, level: 5 });
+      const o = bt.order.find(x => x.id === friend.id)!;
+      expect(sideOf(o)).toBe('team');
+      setUi({ meName: 'Luis' });
+      expect(controls(o)).toBe(true);
+      setUi({ meName: 'Alfred' });
+      expect(controls(o)).toBe(false);
+      setUi({ meName: 'Dennis' });
     });
   });
 });

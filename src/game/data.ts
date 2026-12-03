@@ -6,7 +6,7 @@ export interface Fx {
   heal?: string; cure?: string; pp?: number | string; autoRevive?: boolean; throw?: string; save?: string; revealTraps?: boolean;
   levelUp?: number; escape?: boolean; reveal?: boolean; stat?: Partial<Record<StatKey | 'heart', number>>; init?: number; crit?: number;
   regen?: number; sash?: boolean; lifeOrb?: boolean; friend?: boolean; noEvo?: boolean; typeDmg?: string; evo?: string; evoTrade?: boolean;
-  purify?: number; heart?: number; teamHeal?: string; keep?: boolean; revealStairs?: boolean; box?: boolean; revive?: number; tm?: string;
+  purify?: number; heart?: number; summon?: boolean; teamHeal?: string; keep?: boolean; revealStairs?: boolean; box?: boolean; revive?: number; tm?: string;
   /** Weapon: to-hit and damage bonuses (wDie rolled each hit), only for moves of class wCls when set. Armor: Guard and Sp. Guard. */
   wHit?: number; wDmg?: number; wDie?: string; wCls?: 'physical' | 'special'; guard?: number; spguard?: number;
 }
@@ -141,6 +141,7 @@ export const ITEMS: ItemDef[] = [
   It('excitescent', 'Excite Scent', 'shadow', 'u', 300, 'Use on a Shadow Pokémon in battle: its Heart Gauge drops by 20.', { heart:20 }),
   It('vividscent', 'Vivid Scent', 'shadow', 'r', 600, 'Use on a Shadow Pokémon in battle: its Heart Gauge drops by 30.', { heart:30 }),
   It('timeflute', 'Time Flute', 'shadow', 'l', 8000, 'Play it in battle: one Shadow Pokémon has its Heart Gauge drop to 0.', { heart:100 }),
+  It('friendcharm', 'Friend Charm', 'shadow', 'r', 0, 'Left by a Pokémon you purified. Use in battle: it joins the fight on your side, under your control, until the battle ends. One use.', { summon:true }, { noDrop:true }),
   It('shadowshard', 'Shadow Shard', 'shadow', 'c', 60, 'A dark crystal left by a Shadow Pokémon. Sell it, or trade 5 at the Guild for a Purify Charm.', {}, { noDrop:true }),
 
   It('apple', 'Apple', 'gear', 'c', 15, 'Eat a meal: heal 1d4 HP. Counts as a day of rations.', { heal:'1d4' }),

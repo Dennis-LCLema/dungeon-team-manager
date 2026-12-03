@@ -2,11 +2,11 @@
 import { T, clampN, fmt, roll, rollDice, uid } from '../lib/util';
 import { ABILITY_RULES, CAST, LAYERS, STATUS, STATUS_MOVES, STATUS_SAVE, SURPRISE } from './data';
 import { getEvos, getMove, getPokemonAny, prevoOf } from './dex';
-import { G, addLog, canEdit, isDM, owns } from './store';
+import { G, addLog, canEdit, isDM, me, owns } from './store';
 import type { AttackResult, Battle, Char, Enemy, Fighter, Move, OrderEntry, Shared, Status } from './types';
 import {
   AC, M, SAC, SHADOW_RUSH, abilityOf, XP_FINISH, addLoot, clampHP, critOn, customMove, diff, effectiveness, enemyXP, gameLvl, heldDmg, heldFx,
-  hpMaxOf, maxHP, nameOf, processLevelUps, prof, rolledEdge, score, rollChest, rollDrop, toTableMove, treeFx, typesOf, tryReviver, weaponHit,
+  addItemTo, takeOne, hpMaxOf, maxHP, nameOf, processLevelUps, prof, rolledEdge, score, rollChest, rollDrop, toTableMove, treeFx, typesOf, tryReviver, weaponHit,
 } from './rules';
 
 export const BT = () => G().game.battle;
@@ -16,7 +16,12 @@ export const bGet = (o: OrderEntry | undefined): Fighter | null => {
 };
 export const isOut = (x: Fighter | null | undefined) => !x || x.hpCur <= 0 || !!(x.kind === 'enemy' && x.outReason);
 export const sideOf = (o: OrderEntry): 'team' | 'enemy' => (o.ref === 'pc' ? 'team' : (bGet(o) as Enemy | null)?.side === 'npc' ? 'team' : 'enemy');
-export const controls = (o: OrderEntry) => (o.ref === 'pc' ? canEdit(bGet(o) as Char) : isDM());
+/** Heroes: their player or the DM. Everyone else: the DM, plus the player who called a friend in with a Friend Charm. */
+export const controls = (o: OrderEntry) => {
+  if (o.ref === 'pc') return canEdit(bGet(o) as Char);
+  const own = (bGet(o) as Enemy | null)?.owner;
+  return isDM() || (!!own && own.toLowerCase() === me()?.name.toLowerCase());
+};
 /** The hero whose turn it is, if this person controls it. */
 export function myTurnChar(): Char | null {
   const b = BT();
@@ -138,6 +143,7 @@ export function checkEnd() {
   if (!foes) { b.result = 'win'; blog('All enemies are down. Victory!'); addLog('The team won a battle!'); onBattleWon(b); }
   else if (!team) { b.result = 'lose'; blog('Every team member has fainted.'); addLog('The team fainted in battle.'); }
   if (b.result) {
+    giveCharms(b);
     G().chars.forEach(x => { x.status = null; if (x.megaOn != null) { x.megaOn = null; clampHP(x); } });
     // PP is per battle: every hero who fought gets it back.
     b.order.filter(o => o.ref === 'pc').forEach(o => bGet(o)?.moves.forEach(m => { if (m.ppMax != null) m.ppCur = m.ppMax; }));
@@ -257,12 +263,13 @@ export function handleKO(target: Fighter, actor: Fighter | null) {
     if (target.shadow) {
       if (target.heartGauge <= 30) {
         target.outReason = '✨ Purified';
-        // The Assist goes to whoever landed the final blow; if nobody did (a burn, say), to the hero who last reached out.
+        // Its Friend Charm goes to whoever landed the final blow; if nobody did (a burn, say), to the hero who last reached out.
         const pc = actor && actor.kind !== 'enemy' ? actor : G().chars.find(c => c.id === target.purifier) || null;
-        const mv = target.moves.find(m => m.type !== 'shadow' && m.dice) || target.moves[0];
-        if (pc) pc.assists.push({ name: T(target.species), move: T(mv.name), note: 'Purified in battle', used: true });
-        blog(`${target.name}'s heart opens! It is purified${pc ? ' and becomes an Assist for ' + nameOf(pc) : ''}.`);
-        addLog(`${target.name} was purified${pc ? ' by ' + nameOf(pc) : ''}.`);
+        const was = target.name;
+        target.purifier = pc?.id;
+        target.name = was.replace(/^Shadow /, '');
+        blog(`${was}'s heart opens! The shadow lifts, and it is ${target.name} again.${pc ? ` When the battle ends, it leaves ${nameOf(pc)} a Friend Charm.` : ''}`);
+        addLog(`${was} was purified${pc ? ' by ' + nameOf(pc) : ''}.`);
       } else {
         target.outReason = 'Fled (heart still closed)';
         blog(`${target.name} breaks away and flees into the dungeon. It will return stronger.`);
@@ -499,7 +506,7 @@ function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: 
   if (tr.selfKo && actor.hpCur > 0) { actor.hpCur = 0; extra += ` ${who} faints.`; }
   Object.assign(res, { hit: true, dmg, eff, extra: extra.trim() });
   knockout(target, actor);
-  if (target.kind === 'enemy' && target.outReason === '✨ Purified') res.extra = `${res.extra || ''} ✨ ${tn} was purified${actor.kind !== 'enemy' ? ` and joins ${who} as an Assist` : ''}!`.trim();
+  if (target.kind === 'enemy' && target.outReason === '✨ Purified') res.extra = `${res.extra || ''} ✨ ${tn} was purified${actor.kind !== 'enemy' ? ` and will leave ${who} a Friend Charm` : ''}!`.trim();
   if (actor.hpCur <= 0) knockout(actor, null);
   res.ko = target.hpCur <= 0 || (target.kind === 'enemy' && !!target.outReason);
   res.hpLeft = target.hpCur;
@@ -800,6 +807,46 @@ function supportMove(actor: Fighter, mv: Move, target: Fighter, res: AttackResul
   const t = selfOnly ? actor : ally;
   flag(t.id).edge = true;
   return `${d} ${names([t])} is set up: advantage on its next attack.`;
+}
+
+/** When a battle ends (however it ends), each purified Pokémon leaves a Friend Charm in the bag of the hero who purified it. */
+export function giveCharms(b: Battle) {
+  b.enemies.forEach(e => {
+    const pc = e.purifier && /Purified/.test(e.outReason || '') ? G().chars.find(c => c.id === e.purifier) : null;
+    if (!pc) return;
+    delete e.purifier;
+    const sp = T(e.species), name = `${sp} Charm`;
+    addItemTo(pc.items, { n: name, id: 'friendcharm', fx: {} }, 1, `Use in battle: ${sp} joins the fight on your side until the battle ends. One use.`);
+    const it = pc.items.find(i => i.name === name)!;
+    it.summon = { species: e.species, level: Math.max(e.level, it.summon?.level || 0) };
+    addLog(`${sp} left ${nameOf(pc)} a ${name}. Use it in a battle to call ${sp} in.`, 'item');
+  });
+}
+
+/** Someone joins a battle that is already going (the DM adds them, or a Friend Charm calls them): they roll initiative
+    and slot into the turn order without changing whose turn it is. */
+export function joinBattle(e: Enemy) {
+  const b = BT();
+  if (!b || b.result) return;
+  const cur = b.order[b.turn];
+  const o: OrderEntry = Object.assign({ ref: 'enemy' as const, id: e.id }, initRoll(e, e.side === 'npc', 'normal'));
+  b.enemies.push(e);
+  b.order.push(o);
+  b.order.sort(byInit);
+  b.turn = b.phase === 'intro' ? 0 : Math.max(0, b.order.indexOf(cur));
+  blog(`${e.name} joins the battle${e.side === 'npc' ? " on the team's side" : ''}! Initiative ${o.init}.`);
+}
+
+/** Use a Friend Charm: the purified Pokémon fights for the rest of this battle, and the hero's player takes its turns. */
+export function summonFriend(user: Char, idx: number) {
+  const it = user.items[idx], sm = it?.summon;
+  if (!it || !sm) throw new Error('This charm is empty. Only a Pokémon you purified fills one.');
+  const e = buildEnemy(sm.species, sm.level, false, 'npc');
+  e.name = T(e.species);
+  if (user.player) e.owner = user.player;
+  takeOne(user.items, it.name);
+  blog(`${nameOf(user)} holds up the ${it.name}!`);
+  joinBattle(e);
 }
 
 /** A purified friend jumps in and uses its move with the caller's stats. Doesn't use the turn. */

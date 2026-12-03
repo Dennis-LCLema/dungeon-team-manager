@@ -3,9 +3,9 @@ import { Avatar, HpBar, TypeChip, Types, run } from '../components/common';
 import { Die, stillMotion } from '../components/Dice';
 import { sfx } from '../lib/sfx';
 import { CAST, FIELD_KINDS, FIELD_PRESETS, STATUS, SURPRISE, TCOL } from '../game/data';
-import { STAGE_NAME, STUNTS, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, callAssist, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
+import { STAGE_NAME, STUNTS, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, callAssist, giveCharms, joinBattle, summonFriend, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
 import { sceneUrl } from '../components/mapDecor';
-import { M, MAX_LEVEL, abilityFxText, lootTeam, applyItem, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
+import { M, MAX_LEVEL, defOf, abilityFxText, lootTeam, applyItem, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
 import { G, addLog, announce, ask, isDM, owns, setUi, toast, update, useGame, useUi } from '../game/store';
 import type { Battle, Char, Enemy, FieldFx, Fighter, Move, OrderEntry, Shared, Status } from '../game/types';
 import { T, fmt, roll, slug, uid } from '../lib/util';
@@ -382,6 +382,8 @@ function TurnPanel({ b }: { b: Battle }) {
   });
   const STATS6: [string, string][] = [['atk', 'STR'], ['spe', 'DEX'], ['def', 'CON'], ['spa', 'INT'], ['spd', 'WIS'], ['heart', 'CHA']];
   const doItem = () => onTurn((_bb, _c, a) => {
+    const sel = bag[itemSel];
+    if (sel && defOf(sel[0])?.fx.summon) { summonFriend(a as Char, sel[1]); nextTurn(); return; }
     const r = applyItem(a as Char, bag[itemSel]?.[1] ?? -1, target(G()) || a, true);
     if (!r) return;
     if (!r.ok) { toast(r.msg, 'bad'); return; }
@@ -626,12 +628,46 @@ function FieldCard({ b }: { b: Battle }) {
   );
 }
 
+/** For when the players do something nobody planned: call the fight for the team, or bring someone new into it. */
+function DmBattleTools() {
+  const [e, setE] = useState({ species: '', level: 1, side: 'enemy' as 'enemy' | 'npc', shadow: false });
+  const add = () => run(() => {
+    if (!e.species.trim()) throw new Error('Type a species.');
+    update(() => joinBattle(buildEnemy(e.species, Math.max(1, Math.min(MAX_LEVEL, e.level || 1)), e.shadow, e.side)));
+    setE({ ...e, species: '' });
+  });
+  const win = () => run(async () => {
+    if (!(await ask('End the battle as a win? Foes still standing give up, and the team gets XP for them.', 'Team wins'))) return;
+    update(d => {
+      const bb = d.game.battle;
+      if (!bb || bb.result) return;
+      bb.enemies.forEach(x => { if (x.side !== 'npc' && !isOut(x)) x.outReason = 'Fled (gave up)'; });
+      blog('The fight is over: the foes give up!');
+      checkEnd();
+    });
+  });
+  return (
+    <details className="card">
+      <summary>🛠️ DM battle tools</summary>
+      <p className="small muted tip" style={{ marginTop: 0 }}>For when the players do something wild. Call the fight for the team, bring someone new in, or change HP, status and who is still fighting on any card above. "End battle" below stops the fight with no XP.</p>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <label style={{ flex: '2 1 150px' }}>Add a Pokémon<input list="speciesList" placeholder="Species" value={e.species} onChange={ev => setE({ ...e, species: ev.target.value })} /></label>
+        <label style={{ width: 70 }}>Level<input type="number" min={1} max={MAX_LEVEL} value={e.level} onChange={ev => setE({ ...e, level: +ev.target.value })} /></label>
+        <label style={{ flex: '1 1 110px' }}>Side<select value={e.side} onChange={ev => setE({ ...e, side: ev.target.value as 'enemy' | 'npc' })}><option value="enemy">Foe</option><option value="npc">Ally</option></select></label>
+        {e.side === 'enemy' ? <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={e.shadow} onChange={ev => setE({ ...e, shadow: ev.target.checked })} /> Shadow</label> : null}
+        <button className="btn" onClick={add}>Add to battle</button>
+      </div>
+      <div style={{ marginTop: 10 }}><button className="btn gold" onClick={win}>🏆 Team wins now</button></div>
+    </details>
+  );
+}
+
 function Combatant({ b, o, k }: { b: Battle; o: OrderEntry; k: number }) {
   const dm = isDM(), x = bGet(o);
   if (!x) return null;
   const e = x.kind === 'enemy' ? x : null;
   const status = e?.outReason || (x.hpCur <= 0 ? 'Fainted' : '');
-  const label = o.ref === 'pc' ? (x as Char).player || 'DM' : e?.side === 'npc' ? 'Ally NPC' : e?.boss ? 'Boss' : e?.minion ? 'Minion' : 'Enemy';
+  const label = o.ref === 'pc' ? (x as Char).player || 'DM' : e?.side === 'npc' ? (e.owner ? `${e.owner}'s friend` : 'Ally NPC') : e?.boss ? 'Boss' : e?.minion ? 'Minion' : 'Enemy';
   const acting = k === b.turn && !b.result;
   const hit = b.last && b.last.hit && b.last.target === nameOf(x);
   const hp = (d: number) => update(s => {
@@ -658,6 +694,11 @@ function Combatant({ b, o, k }: { b: Battle; o: OrderEntry; k: number }) {
         {dm ? <>
           <button className="btn sm" aria-label={`5 damage to ${nameOf(x)}`} onClick={() => hp(-5)}>−5</button>
           <button className="btn sm" aria-label={`Heal ${nameOf(x)} 5`} onClick={() => hp(5)}>+5</button>
+          {e && !isOut(e) && !b.result ? <button className="btn sm ghost" title="Take out of the battle" aria-label={`Take ${e.name} out of the battle`} onClick={() => update(s => {
+            const xx = bGet(s.game.battle!.order[k]);
+            if (!xx || xx.kind !== 'enemy') return;
+            xx.outReason = 'Left the battle'; blog(`${xx.name} leaves the battle.`); checkEnd();
+          })}>✕</button> : null}
         </> : null}
       </div>
       {e?.shadow && !e.outReason ? (
@@ -667,8 +708,13 @@ function Combatant({ b, o, k }: { b: Battle; o: OrderEntry; k: number }) {
       ) : null}
       {e?.shadow && !e.outReason ? (
         <div className="small" style={{ marginTop: 4 }}>
-          {e.heartGauge <= 30 ? <><b>💜 Heart is open.</b> Knock it out now to purify it. It joins whoever lands the final blow as an Assist.</>
-            : <><b>💜 To purify:</b> use Purify on your turn until Heart is 30 or less, then knock it out. Knocked out sooner, it flees.</>}
+          {e.heartGauge <= 30 ? <><b>💜 Heart is open: it can be purified now.</b> Knock it out and the shadow lifts. Whoever lands the final blow gets its Friend Charm when the battle ends: one use, to call it into a later battle as their own fighter.</>
+            : <><b>💜 Can't be purified yet.</b> Heart is {e.heartGauge} and must be 30 or less.
+              <ol style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                <li>On your turn, tap <b>Purify</b>: d20 + your Heart bonus. 12 or more lowers Heart by 20 or more. Scents lower it too.</li>
+                <li>When Heart is 30 or less, knock it out.</li>
+                <li>Knocked out sooner, it flees and nobody gets a charm.</li>
+              </ol></>}
         </div>
       ) : null}
       {status ? <div className="small" style={{ marginTop: 4, fontWeight: 700 }}>{status}</div> : null}
@@ -751,6 +797,7 @@ export default function BattleView() {
     const room = G().game.battle?.room;
     update(d => {
       d.chars.forEach(x => { if (x.megaOn != null) { x.megaOn = null; clampHP(x); } });
+      if (d.game.battle) giveCharms(d.game.battle);
       d.game.battle = null;
       d.game.bsetup.enemies = [];
     });
@@ -808,6 +855,7 @@ export default function BattleView() {
         {idx.filter(([o]) => sideOf(o) === 'enemy').map(([o, k]) => <Combatant key={o.id} b={b} o={o} k={k} />)}
       </details>
       <details className="card" open={dm}><summary>Team</summary>{idx.filter(([o]) => sideOf(o) === 'team').map(([o, k]) => <Combatant key={o.id} b={b} o={o} k={k} />)}</details>
+      {dm && !b.result ? <DmBattleTools /> : null}
       <section className="card">
         <div className="row between"><h2 style={{ margin: 0 }}>Battle log</h2>{dm ? <button className="btn sm danger" onClick={end}>End battle</button> : null}</div>
         <div className="log" style={{ marginTop: 8 }}>{logShown.map((l, i) => <p key={i}>{l}</p>)}</div>

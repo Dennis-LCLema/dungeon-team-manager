@@ -469,7 +469,7 @@ export const avgLevel = () => { const p = lootTeam(); return p.length ? Math.max
 export const battleItem = (d: ItemDef) => {
   const f = d.fx || {};
   if (slotOf(d) || f.autoRevive || f.keep) return false;
-  return !!(f.heal || f.cure || f.pp || f.revive || f.throw || f.save || f.heart || f.purify) || (d.cat === 'orb' && !Object.keys(f).length);
+  return !!(f.heal || f.cure || f.pp || f.revive || f.throw || f.save || f.heart || f.purify || f.summon) || (d.cat === 'orb' && !Object.keys(f).length);
 };
 /** The bag items usable on a battle turn. An item the app doesn't know (one the DM made up) stays usable. */
 export const usableBag = (c: Char) =>
@@ -606,6 +606,7 @@ export function applyItem(user: Char, idx: number, target0: Fighter | null, inBa
   const take = () => takeOne(user.items, it.name);
   if (slotOf(def)) return { ok: false, msg: `${def.n} works when equipped. Tap ${def.cat === 'held' ? 'Hold' : 'Equip'} in the bag.` };
   if (fx.autoRevive) return { ok: false, msg: 'A Reviver Seed works on its own when you faint. Keep it in your bag.' };
+  if (fx.summon) return { ok: false, msg: `Use the ${it.name} on your turn in a battle.` };
   if (fx.heart || fx.purify) {
     if (!inBattle) return { ok: false, msg: `Use ${def.n} during a battle with a Shadow Pokémon.` };
     if (fx.heart) {

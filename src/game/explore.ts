@@ -220,7 +220,7 @@ export function rollDmShop(kind: string, k: number) {
     for (let i = 0; i < 30 && out.length < 6; i++) { const tm = randomTM(tier); if (tm && !seen.has(tm.n)) { seen.add(tm.n); out.push(shopLine(tm)); } }
     return out;
   }
-  return ITEMS.filter(i => cats.includes(i.cat) && 'curvl'.indexOf(i.r) <= tier + 1).sort(() => Math.random() - 0.5).slice(0, 8).map(d => shopLine(d));
+  return ITEMS.filter(i => cats.includes(i.cat) && !i.fx.summon && 'curvl'.indexOf(i.r) <= tier + 1).sort(() => Math.random() - 0.5).slice(0, 8).map(d => shopLine(d));
 }
 /** Set a shop's discount (0 to 100%), always from each item's first price, so changing it twice doesn't stack. */
 export function setShopOff(sh: { stock: LootLine[]; off?: number }, off: number) {

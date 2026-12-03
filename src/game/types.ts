@@ -7,7 +7,9 @@ export interface Move {
   name: string; type: string; cls: MoveClass; power: number | null; gamePP: number | null; desc: string;
   dice: string; ppMax: number | null; ppCur: number; custom?: boolean;
 }
-export interface BagItem { name: string; qty: number; note: string; itemId: string; tm: string }
+export interface BagItem { name: string; qty: number; note: string; itemId: string; tm: string;
+  /** A Friend Charm: the purified Pokémon it calls into a battle. */
+  summon?: { species: string; level: number } }
 export interface Held { itemId: string; name: string }
 export interface EvoTarget { name: string; minLevel: number | null; how: string }
 /** `fx` is a bonus the engine applies while the entry is unlocked (see TREE_FX). `prop` is a player's own entry, waiting for the DM. */
@@ -61,6 +63,8 @@ export interface Enemy extends Mon {
   boss?: boolean; gatekeeper?: boolean; rift?: boolean; minion?: boolean; outReason?: string; killer?: string; overworld?: boolean;
   /** The hero who last reached out to this Shadow Pokémon. It becomes their Assist if nobody lands the final blow (a burn, say). */
   purifier?: string;
+  /** A friend called in with a Friend Charm: the player (by name) who takes its turns. */
+  owner?: string;
   /** Id of the team member this foe goes after first (a rival). */
   focus?: string;
   /** A Team Razorwind rival: hero-grade HP and smart move choices. */

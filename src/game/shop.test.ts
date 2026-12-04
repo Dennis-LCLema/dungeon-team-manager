@@ -139,6 +139,8 @@ it('a TM sells from a bag for less than it is worth, guild gear stays in the gui
   expect(walletOf(G(), 'Luis')).toBe(tmPrice(tm.v));
   expect(tmPrice(tm.v)).toBeLessThan(tm.v / 2);
 
+  const { isGuild } = await import('./explore');
+  expect(layerNodes(0).filter(isGuild).map(n => n.n)).toEqual(["Explorers' Guild"]);
   const guild = rollGuildShop().map(l => l.itemId);
   expect(guild.length).toBeGreaterThan(4);
   const elsewhere = [...shopCatalog(8).map(i => i.id), ...['held', 'weapon', 'armor', 'med', 'gear'].flatMap(k => rollDmShop(k, 8).map(l => l.itemId))];

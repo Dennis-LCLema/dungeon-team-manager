@@ -165,7 +165,7 @@ export function layerNodes(k: number): WorldNode[] {
   const L = LAYERS[k], out: WorldNode[] = [];
   out.push({ id: k + ':waystone', kind: 'waystone', n: k ? `${L.n} Waystone` : 'Waystone of Beginnings', d: 'An ancient ring of stone humming with Unown script. Touch it to teleport to any Waystone you have reached.', pos: NODE_POS.waystone });
   L.havens.forEach((h, i) => out.push({ id: `${k}:h-${h.k}`, kind: 'haven', t: h.t, n: h.n, d: h.d, pos: NODE_POS['h' + i] }));
-  L.wilds.forEach((x, i) => out.push({ id: `${k}:w-${x.k}`, kind: 'wild', n: x.n, d: x.d, pos: L.wilds.length === 1 ? [500, 430] : NODE_POS['w' + i] }));
+  L.wilds.forEach((x, i) => out.push({ id: `${k}:w-${x.k}`, kind: 'wild', n: x.n, d: x.d, pos: L.wilds.length === 1 ? [500, L.havens.length > 2 ? 430 : 390] : NODE_POS['w' + i] }));
   L.rifts.forEach((x, i) => out.push({ id: `${k}:r-${x.k}`, kind: 'rift', n: x.n, d: x.d, pos: NODE_POS['r' + i] }));
   if (k < LAYERS.length - 1) {
     out.push({ id: k + ':stairs', kind: 'stairs', n: k ? `Descent to Floor ${5 * k + 1}` : 'The Labyrinth Gate',
@@ -174,6 +174,8 @@ export function layerNodes(k: number): WorldNode[] {
   }
   return out;
 }
+/** The Explorers' Guild is the one Safe Zone that isn't a street of shops. */
+export const isGuild = (n: { id: string }) => n.id.endsWith(':h-guild');
 export const nodeById = (id: string) => { const k = +String(id).split(':')[0]; return LAYERS[k] ? layerNodes(k).find(n => n.id === id) || null : null; };
 export function announce(title: string, sub: string, tone?: string) { G().world.announce = { id: uid(), title, sub, tone: tone || 'blue' }; }
 

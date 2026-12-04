@@ -249,7 +249,7 @@ LAYERS.forEach((L, i) => { L.types = L.havens.map(h => h.t).filter((t): t is str
 export const LAB_FLOORS = 40;
 export const layerLvl = (k: number) => k ? Math.min(20, Math.ceil(5 * k / 2)) : 1;
 export const labLvl = (f: number) => Math.min(20, Math.max(1, Math.ceil(f / 2)));
-export const NODE_POS: Record<string, [number, number]> = { waystone:[500, 92], h0:[195, 218], h1:[805, 218], h2:[500, 300], w0:[250, 430], w1:[750, 430], r0:[150, 548], r1:[850, 548], stairs:[500, 560] };
+export const NODE_POS: Record<string, [number, number]> = { waystone:[500, 92], h0:[195, 218], h1:[805, 218], h2:[500, 300], w0:[250, 430], w1:[750, 430], r0:[150, 548], r1:[850, 548], stairs:[500, 540] };
 export const RING: Record<string, string> = { dark:'#c2a58f', ghost:'#b7a0e6', dragon:'#a98bff', fighting:'#ff7d75', poison:'#de8be0', normal:'#e2dfb8', rock:'#d6c46a', ground:'#ecd08a' };
 export const ringOf = (t: string) => RING[t] || TCOL[t];
 export const KIND: Record<string, { n: string; g: string; c: string }> = { waystone:{ n:'Waystone', g:'✧', c:'#d8b8ff' }, haven:{ n:'Safe Zone', g:'⌂', c:'#ffd37a' }, wild:{ n:'Wild area', g:'❖', c:'#8ef0a7' }, rift:{ n:'Red Rift', g:'◈', c:'#ff4d6d' }, stairs:{ n:'Labyrinth', g:'▼', c:'#8fb2ff' } };

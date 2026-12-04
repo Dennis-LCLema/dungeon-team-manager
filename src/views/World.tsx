@@ -4,7 +4,7 @@ import { mapDecor } from '../components/mapDecor';
 import { SellList, ShopDm, ShopList, sellTM, tmPrice } from '../components/Shop';
 import { CAST, RAR, ITEM_BY_ID, KIND, STARTER_QUESTS, TEAMS, TYPES, type CastMember, LAB_FLOORS, LAYERS, TCOL, labLvl, layerLvl, ringOf } from '../game/data';
 import { rollSurprise, startBattle, startRivalSpar } from '../game/battle';
-import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById, prepRun, rollHavenShop, rollDmShop, rollGuildShop, questEvent, setShopOff, type QuestPlan, type WorldNode } from '../game/explore';
+import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById, prepRun, rollHavenShop, rollDmShop, rollGuildShop, isGuild, questEvent, setShopOff, type QuestPlan, type WorldNode } from '../game/explore';
 import { addItemTo, addLoot, addWallet, chargeTeam, completeQuest, defOf, looseDef, takeOne, defByName, gachaChances, gachaPrice, nameOf, payTeam, pullTM, walletOf, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
 import { G, addLog, ask, isDM, me, owns, setUi, toast, update, useGame } from '../game/store';
 import { growFarm } from '../game/farm';
@@ -22,12 +22,20 @@ export function EnemyList({ list }: { list: Enemy[] | undefined }) {
   ))}</>;
 }
 
+/** Each kind of place gets its own picture and a line saying what you do there, so no two look alike. */
+function look(n: WorldNode) {
+  if (isGuild(n)) return { g: '🏅', sub: 'Quests · Free beds · Guild gear' };
+  if (n.id.endsWith(':h-market')) return { g: '🛒', sub: 'Shops · TM Gacha · TM trader' };
+  return { g: KIND[n.kind].g, sub: { waystone: 'Teleport', haven: 'Rest · Shops', wild: 'Explore · Quests', rift: 'High risk, high reward', stairs: 'Dungeon floors' }[n.kind] };
+}
+
 function WorldMap({ k, nodes, sel, onSel }: { k: number; nodes: WorldNode[]; sel: string; onSel: (id: string) => void }) {
   const w = useGame().world, L = LAYERS[k], P = L.pal, here = w.at;
   const way = nodes.find(n => n.kind === 'waystone')!, stairs = nodes.find(n => n.kind === 'stairs');
   const curve = (a: WorldNode, b: WorldNode) => {
     const mx = (a.pos[0] + b.pos[0]) / 2, my = (a.pos[1] + b.pos[1]) / 2 - 40;
-    return <path key={a.id + b.id} d={`M${a.pos[0]} ${a.pos[1]} Q ${mx} ${my} ${b.pos[0]} ${b.pos[1]}`} stroke={P.glow} strokeOpacity=".35" strokeWidth="3" strokeDasharray="2 10" strokeLinecap="round" fill="none" />;
+    const d = `M${a.pos[0]} ${a.pos[1]} Q ${mx} ${my} ${b.pos[0]} ${b.pos[1]}`;
+    return <g key={a.id + b.id} fill="none" strokeLinecap="round"><path d={d} stroke="#0a0f1e" strokeOpacity=".45" strokeWidth="13" /><path d={d} stroke={P.glow} strokeOpacity=".65" strokeWidth="4" strokeDasharray="3 11" /></g>;
   };
   const votes: Record<string, string[]> = {};
   Object.entries(w.votes || {}).forEach(([p, id]) => { (votes[id] ||= []).push(p); });
@@ -52,10 +60,12 @@ function WorldMap({ k, nodes, sel, onSel }: { k: number; nodes: WorldNode[]; sel
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }}>
             <circle cx={x} cy={y} r="46" fill={ring} opacity=".22" filter="url(#wglow)" />
             <circle cx={x} cy={y} r="32" fill="#0a0f1e" fillOpacity=".86" stroke={cleared ? '#8a8f9c' : ring} strokeWidth={n.id === here ? 6 : 4} />
-            <text x={x} y={y + 10} textAnchor="middle" fontSize="28" fill={cleared ? '#8a8f9c' : ring}>{K.g}</text>
+            <text x={x} y={y + 11} textAnchor="middle" fontSize="30" fill={cleared ? '#8a8f9c' : ring}>{look(n).g}</text>
             <text className="wlabel" x={x} y={y + 62} textAnchor="middle">{n.n}{cleared ? ' (sealed)' : ''}</text>
+            <text className="wsub" x={x} y={y + 84} textAnchor="middle">{look(n).sub}</text>
+            {n.id === here ? <g className="youhere"><rect x={x - 62} y={y - 68} width="124" height="24" rx="12" fill={P.glow} /><text x={x} y={y - 51} textAnchor="middle" fontSize="15" fontWeight="800" fill="#0a0f1e">TEAM IS HERE</text></g> : null}
             {n.id === here ? <g className="party"><circle cx={x + 30} cy={y - 30} r="15" fill={P.glow} stroke="#0a0f1e" strokeWidth="3" /><text x={x + 30} y={y - 24} textAnchor="middle" fontSize="16" fontWeight="700" fill="#0a0f1e">{lootTeam().length}</text></g> : null}
-            {v.length ? <g><rect x={x - 70} y={y - 56} rx="11" width={Math.min(150, 64 + v.length * 18)} height="22" fill="#0a0f1e" stroke={P.glow} /><text x={x - 60} y={y - 40} fontSize="15" fill="#fff">Vote {v.map(p => p[0]).join(' ')}</text></g> : null}
+            {v.length ? <g><rect x={x - 70} y={n.id === here ? y - 96 : y - 62} rx="11" width={Math.min(150, 64 + v.length * 18)} height="22" fill="#0a0f1e" stroke={P.glow} /><text x={x - 60} y={n.id === here ? y - 80 : y - 46} fontSize="15" fill="#fff">Vote {v.map(p => p[0]).join(' ')}</text></g> : null}
           </g>
         );
       })}
@@ -236,11 +246,12 @@ function TmTrader() {
 
 /** Every Safe Zone is a street of stores. Each phone picks its own; the stock is shared and renews when the team arrives. */
 function Stores({ n, k }: { n: WorldNode; k: number }) {
-  const s = useGame(), dm = isDM(), who = me(), guild = n.id.endsWith(':guild');
+  const s = useGame(), dm = isDM(), who = me(), guild = isGuild(n);
   const list: [string, string][] = [
-    ...(guild ? [['guild', '🏅 Guild store'], ['quests', '📜 Quest board']] as [string, string][] : []),
-    ['main', '🛒 General'], ['berry', '🍓 Berries'], ['med', '🧪 Potions'], ['seed', '🌱 Seeds and orbs'], ['gear', '🎒 Outfitter'],
-    ['weapon', '⚔️ Weapons'], ['armor', '🛡️ Armor'], ['held', '💍 Held items'], ['evo', '💎 Evolution'], ['gacha', '🎰 TM Gacha'], ['trader', '💿 TM trader'],
+    ...(guild ? [['quests', '📜 Quest board'], ['guild', '🏅 Guild store']] : [
+      ['main', '🛒 General'], ['berry', '🍓 Berries'], ['med', '🧪 Potions'], ['seed', '🌱 Seeds and orbs'], ['gear', '🎒 Outfitter'],
+      ['weapon', '⚔️ Weapons'], ['armor', '🛡️ Armor'], ['held', '💍 Held items'], ['evo', '💎 Evolution'], ['gacha', '🎰 TM Gacha'], ['trader', '💿 TM trader'],
+    ]) as [string, string][],
   ];
   const [pick, setPick] = useState('');
   const cur = list.some(x => x[0] === pick) ? pick : list[0][0];
@@ -257,7 +268,8 @@ function Stores({ n, k }: { n: WorldNode; k: number }) {
   return (
     <>
       {guild && who && !dm ? <div className="row" style={{ margin: '8px 0', gap: 8, flexWrap: 'wrap' }}><button className="btn primary" disabled={busy || !s.chars.some(owns)} onClick={rest}>🛏️ Sleep at the Guild (free)</button><span className="small muted">Guild members lodge here for free.</span></div> : null}
-      <h3>Stores</h3>
+      <h3>{guild ? 'Guild hall' : 'Stores'}</h3>
+      {guild ? <p className="small muted" style={{ marginTop: 0 }}>Take jobs, buy guild-only gear and sleep for free. Everyday shops and TMs are at the market.</p> : null}
       <div className="row" role="tablist" aria-label="Stores" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
         {list.map(([c, label]) => <button key={c} role="tab" aria-selected={cur === c} className={`btn sm ${cur === c ? 'primary' : ''}`} onClick={() => go(c)}>{label}</button>)}
       </div>
@@ -265,11 +277,11 @@ function Stores({ n, k }: { n: WorldNode; k: number }) {
       {stocked ? <>
         {cur === 'guild' ? <p className="small muted" style={{ marginTop: 0 }}>Guild-only gear. You won't find it in any market.</p> : null}
         {shop?.off ? <p className="small" style={{ margin: '0 0 8px' }}><b>{shop.off}% off this visit.</b></p> : null}
-        {shop && shop.off == null && dm ? <Haggle key={key} id={key} k={k} /> : null}
-        {shop && dm ? <ShopDm key={key} find={d => d.world.shop[key]} /> : null}
-        {shop ? <ShopList key={key} find={d => d.world.shop[key]} />
+        {shop && shop.off == null && dm ? <Haggle key={'h' + key} id={key} k={k} /> : null}
+        {shop && dm ? <ShopDm key={'d' + key} find={d => d.world.shop[key]} /> : null}
+        {shop ? <ShopList key={'l' + key} find={d => d.world.shop[key]} />
           : <button className="btn" onClick={() => update(d => { d.world.shop[key] ||= { stock: stockFor(cur) }; })}>Walk in</button>}
-        <SellList />
+        {guild ? null : <SellList />}
       </> : null}
     </>
   );
@@ -644,7 +656,7 @@ export default function WorldView() {
     const n = nodeById(id);
     if (!n) return;
     d.world.at = n.id; d.world.votes = {};
-    if (n.kind === 'haven') { Object.keys(d.world.shop).forEach(x => { if (x.startsWith(n.id + '/')) delete d.world.shop[x]; }); d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) }; }
+    if (n.kind === 'haven') { Object.keys(d.world.shop).forEach(x => { if (x.startsWith(n.id + '/')) delete d.world.shop[x]; }); if (isGuild(n)) d.world.shop[n.id + '/guild'] = { stock: rollGuildShop() }; else d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) }; }
     if (n.kind === 'wild') delete d.world.area[n.id];
     addLog(`The team traveled to ${n.n}.`);
   });

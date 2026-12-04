@@ -248,8 +248,10 @@ fieldset[disabled] .filebtn{opacity:.45}
 .wnode:focus-visible circle:nth-child(2),.wnode.sel circle:nth-child(2){stroke:#fff}
 .wnode:hover circle:nth-child(2){stroke-width:6}
 .wlabel{font:700 24px var(--f-display);fill:#fff;paint-order:stroke;stroke:#0a0f1e;stroke-width:6px;stroke-linejoin:round}
-@media (max-width:620px){.wlabel{display:none}.wnode.here .wlabel,.wnode.sel .wlabel{display:block;font-size:34px}}
-.wnode.here .party{animation:bob 1.8s ease-in-out infinite}
+@media (max-width:620px){.wsub{display:none}.wlabel{font-size:30px;stroke-width:8px}}
+.wsub{font:600 16px var(--f-display);fill:#e8e6f5;paint-order:stroke;stroke:#0a0f1e;stroke-width:5px;stroke-linejoin:round}
+.wnode.here .party,.wnode.here .youhere{animation:bob 1.8s ease-in-out infinite}
+.wnode:hover circle:nth-child(1){opacity:.55}
 .wnode.k-rift circle:first-child{animation:throb 2.4s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-6px)}}
 @keyframes throb{50%{opacity:.45}}

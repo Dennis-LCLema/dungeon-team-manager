@@ -12,7 +12,7 @@ import { activeChar, addLog, ask, canEdit, exportFile, isDM, me, players, setUi,
 import type { AbilityFx, Branch, Char, Move, MoveClass, Shared, StatKey } from '../game/types';
 import { T, setPath, slug, toID, fmt, readImage, roll } from '../lib/util';
 import { moveHelp, traitLabels } from '../game/battle';
-import { reviewIdea, type Review } from '../game/ai';
+import { aiReady, reviewIdea, type Review } from '../game/ai';
 
 const DM_FIELD = /^(shiny|player|evoChoice|evoLevel|bonus\.|heart|types\.|awakenedType|base\.|abilitiesText|nickname|tree\..*\.(label|name|desc)$)/;
 
@@ -702,6 +702,7 @@ const VERDICT = { fair: '✅ Fair as written', strong: '⚠️ Too strong as wri
 function BalanceCheck({ check, onUse, options = {} }: { check: () => Promise<Review>; onUse: (r: Review) => void; options?: Record<string, string> }) {
   const [busy, setBusy] = useState(false), [r, setR] = useState<Review | null>(null);
   const go = () => { setBusy(true); setR(null); check().then(setR).catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false)); };
+  if (!aiReady()) return null;
   return (
     <div style={{ marginTop: 6 }}>
       <button className="btn sm" disabled={busy} onClick={go}>{busy ? <><span className="spin" /> Checking the balance…</> : '🤖 Check balance with AI'}</button>

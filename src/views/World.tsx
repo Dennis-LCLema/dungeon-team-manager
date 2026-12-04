@@ -8,7 +8,7 @@ import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById
 import { addItemTo, addLoot, addWallet, chargeTeam, defByName, gachaChances, gachaPrice, nameOf, payTeam, pullTM, walletOf, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
 import { G, addLog, ask, isDM, me, owns, setUi, toast, update, useGame } from '../game/store';
 import { growFarm } from '../game/farm';
-import { themedShop } from '../game/ai';
+import { aiReady, themedShop } from '../game/ai';
 import type { Enemy, Fighter, World } from '../game/types';
 import { getPokemonAny } from '../game/dex';
 import { T, money, uid } from '../lib/util';
@@ -147,10 +147,10 @@ function DmShop() {
         <label style={{ flex: '1 1 180px' }}>Name (optional)<input value={name} maxLength={40} placeholder={SHOP_KINDS[kind].n} onChange={e => setName(e.target.value)} /></label>
         <button className="btn primary" onClick={open}>Open it</button>
       </div>
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 10 }}>
+      {aiReady() ? <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 10 }}>
         <label style={{ flex: '1 1 240px' }}>Or describe one and let the AI stock it<input value={theme} maxLength={300} placeholder="e.g. a sleepy ghost who sells candles and charms" onChange={e => setTheme(e.target.value)} /></label>
         <button className="btn" disabled={busy || theme.trim().length < 3} onClick={aiOpen}>{busy ? <><span className="spin" /> Stocking the shelves…</> : '🤖 Create with AI'}</button>
-      </div>
+      </div> : null}
       <p className="small muted" style={{ margin: '6px 0 0' }}>You can still change prices, add items or close it afterwards.</p>
     </details>
   );

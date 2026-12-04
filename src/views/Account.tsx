@@ -109,7 +109,7 @@ export default function Account() {
     toast(`${n} added. Their password is "${n.toLowerCase()}".`);
   };
   const resetAll = () => run(async () => {
-    if (!(await ask('Delete every character, battle and stored item for everyone?', 'Delete everything'))) return;
+    if (!(await ask('Reset the whole game for everyone? This deletes every Pokémon, battle, item, money, quest, the map progress and the log. Only the player logins are kept. It cannot be undone, so download a backup first if you want one.', 'Reset the game'))) return;
     update(st => { const keep = st.users; Object.assign(st, blankShared(), { users: keep }); });
     setUi({ activeId: null, tab: 'account' });
   });
@@ -191,7 +191,7 @@ export default function Account() {
             <h2>House rules used by this app</h2>
             <ul className="small" style={{ paddingLeft: 18, margin: 0 }}>{HOUSE_RULES.map(r => <li key={r}>{r}</li>)}</ul>
           </section>
-          <section className="card"><h2>Reset</h2><button className="btn danger" onClick={resetAll}>Delete all characters and battles</button></section>
+          <section className="card"><h2>Reset the game</h2><p className="small muted" style={{ margin: '0 0 8px' }}>Start fresh before a new campaign: wipes every Pokémon, battle, item, money, quest, the map and the log for everyone. Player logins are kept. It asks you to confirm first.</p><button className="btn danger" onClick={resetAll}>Reset the whole game</button></section>
         </>
       ) : null}
     </>

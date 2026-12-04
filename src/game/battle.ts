@@ -868,12 +868,16 @@ export function callAssist(actor: Char, i: number, target: Fighter | null) {
 }
 
 /* ---------- Stunts: anything a player dreams up ---------- */
+/** In plain words, for players who don't know the dice terms. */
+const ADV = 'rolls the d20 twice and keeps the higher number (advantage)';
 /** How hard the DM says a stunt is, and what pulling it off is worth on the next attack. Failing gives disadvantage. */
-export const STUNTS: Record<string, { n: string; dc: number; flag: string; win: string }> = {
-  easy: { n: 'Easy', dc: 10, flag: 'edge', win: 'advantage' },
-  tricky: { n: 'Tricky', dc: 13, flag: 'power', win: 'advantage and +1d6 damage' },
-  wild: { n: 'Wild', dc: 16, flag: 'wild', win: 'advantage and +2d6 damage' },
+export const STUNTS: Record<string, { n: string; dc: number; flag: string; win: string; plain: string }> = {
+  easy: { n: 'Easy', dc: 10, flag: 'edge', win: 'advantage', plain: `${ADV}` },
+  tricky: { n: 'Tricky', dc: 13, flag: 'power', win: 'advantage and +1d6 damage', plain: `${ADV}, and if it hits it deals 1d6 extra damage` },
+  wild: { n: 'Wild', dc: 16, flag: 'wild', win: 'advantage and +2d6 damage', plain: `${ADV}, and if it hits it deals 2d6 extra damage` },
 };
+/** The same for a failed stunt. */
+export const STUNT_FAIL = 'rolls the d20 twice and keeps the lower number (disadvantage)';
 /** Roll the stunt the DM approved: an ability check against its difficulty. The player taps Roll (or the DM does it for
     them, or types in real dice). It doesn't use the turn. A natural 20 always works and a natural 1 never does. */
 export function resolveStunt(typed?: number) {
@@ -885,7 +889,7 @@ export function resolveStunt(typed?: number) {
   const who = nameOf(actor), stat = st.stat as Parameters<typeof M>[1], d = real ? typed! : roll(20), m = M(actor, stat), ok = d !== 1 && (d === 20 || d + m >= L.dc);
   Object.assign(flag(actor.id), ok ? { [L.flag]: true } : { off: true }, { stunted: true });
   const res: AttackResult = { id: uid(), actor: who, actorSide: 'team', target: who, move: 'a stunt', moveType: typesOf(actor)[0] || 'normal', status: true, stunt: true,
-    save: `“${st.text}” Check ${d}${fmt(m)} = ${d + m} vs ${L.n} ${L.dc}${real ? ' (real dice)' : ''}: ${ok ? `it works! ${who} gets ${L.win} on its next attack.` : `it goes wrong. ${who} has disadvantage on its next attack.`}` };
+    save: `“${st.text}” Check ${d}${fmt(m)} = ${d + m} vs ${L.n} ${L.dc}${real ? ' (real dice)' : ''}: ${ok ? `it works! ${who}'s next attack ${L.plain}.` : `it goes wrong. ${who}'s next attack ${STUNT_FAIL}.`} The stunt is not the attack: ${who} still picks a move this turn.${(ok ? st.win : st.fail) ? ' ' + (ok ? st.win : st.fail) : ''}` };
   blog(`${who} tries a stunt. ${res.save}`);
   b.last = res;
 }

@@ -712,7 +712,7 @@ describe('real dice and several Pokémon per player', () => {
     const tryIt = (level: string, d20: number) => { update(s => { s.game.battle!.stunt = { id: heroId, text: 'Backflip strike', stat: 'spe', level }; resolveStunt(d20); }); return G().game.battle!; };
     let b = tryIt('wild', 20);
     expect(b.last).toMatchObject({ stunt: true });
-    expect(b.last!.save).toMatch(/it works! .*\+2d6/);
+    expect(b.last!.save).toMatch(/it works! .*keeps the higher number.*2d6 extra damage.*still picks a move/);
     expect(b.stunt).toBeUndefined();
     update(() => { expect(pendingFx(G().chars[0])).toEqual([{ t: 'Next attack: advantage and +2d6', good: true }]); });
     expect(attack(heroId, foeId)!.adv).toBe(true);

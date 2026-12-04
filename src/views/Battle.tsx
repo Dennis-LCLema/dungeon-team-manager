@@ -3,7 +3,7 @@ import { Avatar, HpBar, TypeChip, Types, run } from '../components/common';
 import { Die, stillMotion } from '../components/Dice';
 import { sfx } from '../lib/sfx';
 import { CAST, FIELD_KINDS, FIELD_PRESETS, STATUS, SURPRISE, TCOL } from '../game/data';
-import { STAGE_NAME, STUNTS, STUNT_FAIL, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, callAssist, giveCharms, joinBattle, summonFriend, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
+import { STAGE_NAME, STUNTS, STUNT_EFFECTS, stuntStakes, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, callAssist, giveCharms, joinBattle, summonFriend, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
 import { sceneUrl } from '../components/mapDecor';
 import { aiReady, suggestStunt, type StuntRuling } from '../game/ai';
 import { M, MAX_LEVEL, defOf, typesOf, abilityFxText, lootTeam, applyItem, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
@@ -370,10 +370,11 @@ function TurnPanel({ b }: { b: Battle }) {
   const stunted = !!b.flags?.[actor.id]?.stunted;
   const askStunt = () => {
     if (stuntText.trim().length < 3) return toast('Say what your Pokémon does.', 'bad');
-    onTurn((bb, _c, a) => { bb.stunt = { id: a.id, text: stuntText.trim(), stat: stuntStat }; blog(`${nameOf(a)} wants to try a stunt: “${stuntText.trim()}”`); });
+    onTurn((bb, _c, a) => { bb.stunt = { id: a.id, text: stuntText.trim(), stat: stuntStat, ...(tgtFoe && tgtId ? { target: tgtId } : {}) }; blog(`${nameOf(a)} wants to try a stunt: “${stuntText.trim()}”`); });
     setStuntOpen(false); setStuntText(''); setStuntAuto(true);
   };
   // The DM approves by saying how hard it is; then the player rolls (or the DM does, or types in their real d20).
+  const aimO = b.order.find(o => o.id === b.stunt?.target), stuntAim = aimO ? bGet(aimO) : null; // the foe the player picked, not the one selected on this screen
   const ruleStunt = (level: string) => update(d => { const st = d.game.battle?.stunt; if (st && isDM()) { st.level = level; blog(`Dennis allows it: ${STUNTS[level].n} (${STUNTS[level].dc}).`); } });
   const rollStunt = (useTyped: boolean) => run(() => {
     const t = Math.round(+stuntD20);
@@ -438,14 +439,18 @@ function TurnPanel({ b }: { b: Battle }) {
               <select aria-label="Ability the stunt uses" style={{ width: 'auto' }} value={b.stunt.stat} onChange={e => { const v = e.target.value; update(d => { if (d.game.battle?.stunt) d.game.battle.stunt.stat = v; }); }}>
                 {STATS6.map(([k, l]) => <option key={k} value={k}>{l} {fmt(M(actor, k as 'atk'))}</option>)}
               </select>
-              {Object.entries(STUNTS).map(([k, v]) => <button key={k} className="btn sm primary" title={`Works: ${v.win} on the next attack. Fails: disadvantage.`} onClick={() => ruleStunt(k)}>{v.n} ({v.dc})</button>)}
+              {b.stunt.target ? <select aria-label="What the stunt does" style={{ width: 'auto' }} value={b.stunt.effect || ''} onChange={e => { const v = e.target.value; update(d => { const st = d.game.battle?.stunt; if (st) st.effect = v; }); }}>
+                <option value="">Sets up the next attack</option>
+                {STUNT_EFFECTS.map(k => <option key={k} value={k}>Lowers the foe's {STAGE_NAME[k]}</option>)}
+              </select> : null}
+              {Object.entries(STUNTS).map(([k, v]) => <button key={k} className="btn sm primary" onClick={() => ruleStunt(k)}>{v.n} ({v.dc})</button>)}
               <button className="btn sm ghost" onClick={() => update(d => { if (d.game.battle) { blog('Dennis says no to the stunt.'); delete d.game.battle.stunt; } })}>Not this time</button>
-              {aiReady() ? <StuntAdvice key={b.stunt.text} text={b.stunt.text} actor={actor} target={tgt} onUse={r => { update(d => { const st = d.game.battle?.stunt; if (st) Object.assign(st, { stat: r.stat, win: r.win, fail: r.fail }); }); ruleStunt(r.level); }} /> : null}
+              {aiReady() ? <StuntAdvice key={b.stunt.text} text={b.stunt.text} actor={actor} target={stuntAim} onUse={r => { update(d => { const st = d.game.battle?.stunt; if (st) Object.assign(st, { stat: r.stat, effect: r.effect === 'attack' ? '' : r.effect, win: r.win, fail: r.fail }); }); ruleStunt(r.level); }} /> : null}
             </div>
           ) : <div className="small" style={{ marginTop: 4 }}><span className="spin" /> Waiting for Dennis to say how hard it is.</div>) : (
             <>
               <div style={{ marginTop: 6 }}><b>Dennis allows it: {STUNTS[b.stunt.level].n}.</b> Roll a <b>d20 {fmt(M(actor, b.stunt.stat as 'atk'))}</b> ({STATS6.find(x => x[0] === b.stunt!.stat)?.[1]}). You need <b>{STUNTS[b.stunt.level].dc}</b> or more.</div>
-              <div className="small"><b>If it works:</b> your next attack {STUNTS[b.stunt.level].plain}. <b>If it fails:</b> your next attack {STUNT_FAIL}. Either way you still pick a move this turn, and the app does the extra rolls for you.</div>
+              <div className="small"><b>If it works:</b> {stuntStakes(b).win}. <b>If it fails:</b> {stuntStakes(b).fail}. Either way you still pick a move this turn.</div>
               <div className="row" style={{ marginTop: 8, gap: 6, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 {own && !dm ? <span className="small">🎲 Roll your real d20 and tell Dennis the number.</span>
                   : !own ? <button className="btn primary" onClick={() => rollStunt(false)}>🎲 Roll{dm && isPc && !owns(hero) ? ' for them' : ''}</button> : null}
@@ -581,7 +586,7 @@ function TurnPanel({ b }: { b: Battle }) {
             </select></label>
             <button className="btn primary" type="submit">Ask Dennis</button>
           </div>
-          <p className="small muted tip" style={{ margin: '6px 0 0' }}>A stunt sets up your next attack; it is not the attack itself. Dennis says how hard it is, then you roll. Pull it off and your next attack rolls the d20 twice and keeps the higher number, plus extra damage for harder stunts. Fail and it keeps the lower number. Then you pick a move as usual.</p>
+          <p className="small muted tip" style={{ margin: '6px 0 0' }}>A stunt is not your attack: it sets up your next one, or weakens the target (pick your target first). Dennis says how hard it is, you see what's at stake, then you roll. Then pick a move as usual.</p>
         </form>
       ) : null}
       <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}><button className="btn ghost" onClick={() => onTurn(() => nextTurn())}>Skip turn</button></div>
@@ -684,7 +689,7 @@ function StuntAdvice({ text, actor, target, onUse }: { text: string; actor: Figh
       {busy ? <span className="small"><span className="spin" /> The AI is thinking…</span> : r ? null : <button className="btn sm" onClick={() => { setBusy(true); void fetchRuling(); }}>🤖 Ask the AI again</button>}
       {r ? (
         <div className="small" style={{ marginTop: 6 }} role="status">
-          <b>AI suggests: {r.level === 'no' ? 'not possible' : `${STUNTS[r.level].n} (${STUNTS[r.level].dc})`}, {STAT_SHORT[r.stat]} check.</b> {r.reason}{' '}
+          <b>AI suggests: {r.level === 'no' ? 'not possible' : `${STUNTS[r.level].n} (${STUNTS[r.level].dc})`}, {STAT_SHORT[r.stat]} check{r.effect !== 'attack' && target ? `, lowers its ${STAGE_NAME[r.effect]}` : ''}.</b> {r.reason}{' '}
           {r.level !== 'no' ? <button className="btn sm primary" onClick={() => onUse(r)}>Use this ruling</button> : null}
         </div>
       ) : null}

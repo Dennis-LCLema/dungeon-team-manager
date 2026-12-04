@@ -10,7 +10,7 @@ export interface Fx {
   /** Weapon: to-hit and damage bonuses (wDie rolled each hit), only for moves of class wCls when set. Armor: Guard and Sp. Guard. */
   wHit?: number; wDmg?: number; wDie?: string; wCls?: 'physical' | 'special'; guard?: number; spguard?: number;
 }
-export interface ItemDef { id: string; n: string; cat: string; r: string; v: number; d: string; fx: Fx; noDrop?: boolean }
+export interface ItemDef { id: string; n: string; cat: string; r: string; v: number; d: string; fx: Fx; noDrop?: boolean; /** Sold only at the Explorers' Guild store. */ guild?: boolean }
 
 export const CHART: Record<string, Record<string, number>> = {
   normal:{rock:.5,ghost:0,steel:.5},
@@ -165,7 +165,15 @@ export const ITEMS: ItemDef[] = [
   It('starpiece', 'Star Piece', 'treasure', 'r', 1000, 'Sell for ₽ 500.'),
   It('bignugget', 'Big Nugget', 'treasure', 'r', 2000, 'Sell for ₽ 1,000.'),
   It('relicgold', 'Relic Gold', 'treasure', 'v', 5000, 'An ancient coin. Sell for ₽ 2,500.'),
-  It('relicvase', 'Relic Crown', 'treasure', 'l', 15000, 'A crown from a lost Pokémon kingdom. Sell for ₽ 7,500, or keep it for a story hook.')
+  It('relicvase', 'Relic Crown', 'treasure', 'l', 15000, 'A crown from a lost Pokémon kingdom. Sell for ₽ 7,500, or keep it for a story hook.'),
+
+  // Sold only at the Explorers' Guild: never dropped, never in the market. Strong, and priced to match.
+  It('guildfeast', 'Guild Feast', 'gear', 'r', 900, 'Feeds the whole team: everyone heals 4d6 HP.', { teamHeal:'4d6' }, { noDrop:true, guild:true }),
+  It('guildtonic', "Guildmaster's Tonic", 'med', 'v', 1600, 'Drink: heal 6d6+10 HP and cure every status.', { heal:'6d6+10', cure:'all' }, { noDrop:true, guild:true }),
+  It('guildbadge', "Veteran's Badge", 'held', 'v', 3500, 'Hold: +2 Attack, +2 Sp. Atk and +2 Heart scores.', { stat:{ atk:2, spa:2, heart:2 } }, { noDrop:true, guild:true }),
+  It('dawncharm', 'Dawn Ember Charm', 'held', 'v', 3200, 'Hold: in battle, regain 3 HP at the start of each of your turns.', { regen:3 }, { noDrop:true, guild:true }),
+  It('pathgauntlet', 'Pathfinder Gauntlet', 'weapon', 'v', 4000, 'Weapon: every damaging move gets +1 to hit and +1d6 damage.', { wHit:1, wDie:'1d6' }, { noDrop:true, guild:true }),
+  It('wardenaegis', "Warden's Aegis", 'armor', 'v', 4500, 'Armor: +2 Guard and +2 Sp. Guard.', { guard:2, spguard:2 }, { noDrop:true, guild:true })
 ];
 export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 export const ITEM_BY_NAME: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(i => [i.n.toLowerCase(), i]));

@@ -878,18 +878,38 @@ export const STUNTS: Record<string, { n: string; dc: number; flag: string; win: 
 };
 /** The same for a failed stunt. */
 export const STUNT_FAIL = 'rolls the d20 twice and keeps the lower number (disadvantage)';
+/** The foe's stats a stunt can try to lower, instead of setting up the next attack. */
+export const STUNT_EFFECTS = ['def', 'spd', 'atk', 'acc'];
+/** The foe a stat stunt is aimed at, if there is a standing one. */
+function stuntFoe(b: Battle, st: NonNullable<Battle['stunt']>) {
+  const me = b.order.find(x => x.id === st.id), t = b.order.find(x => x.id === st.target), foe = t ? bGet(t) : null;
+  return st.effect && STUNT_EFFECTS.includes(st.effect) && me && t && foe && !isOut(foe) && sideOf(t) !== sideOf(me) ? foe : null;
+}
+/** What rides on a ruled stunt, in short plain words. Shown before the roll, so nobody is surprised. */
+export function stuntStakes(b: Battle) {
+  const st = b.stunt!, L = STUNTS[st.level!], o = b.order.find(x => x.id === st.id), a = o ? bGet(o) : null, who = a ? nameOf(a) : 'The hero', foe = stuntFoe(b, st);
+  if (foe) return { win: `${nameOf(foe)}'s ${STAGE_NAME[st.effect!]} drops by ${st.level === 'wild' ? 2 : 1}`, fail: `${nameOf(foe)} gets fired up: its Attack rises by 1` };
+  return { win: `${who}'s next attack ${L.plain}`, fail: `${who}'s next attack ${STUNT_FAIL}` };
+}
 /** Roll the stunt the DM approved: an ability check against its difficulty. The player taps Roll (or the DM does it for
     them, or types in real dice). It doesn't use the turn. A natural 20 always works and a natural 1 never does. */
 export function resolveStunt(typed?: number) {
   const b = BT(), st = b?.stunt, L = st?.level ? STUNTS[st.level] : null, o = b?.order.find(x => x.id === st?.id);
   if (!b || !st || !L || !o || !controls(o)) return;
   const actor = bGet(o), real = isDM() && typed != null; // only the DM can enter a d20 rolled at the table
-  delete b.stunt;
-  if (!actor || isOut(actor)) return;
+  if (!actor || isOut(actor)) { delete b.stunt; return; }
   const who = nameOf(actor), stat = st.stat as Parameters<typeof M>[1], d = real ? typed! : roll(20), m = M(actor, stat), ok = d !== 1 && (d === 20 || d + m >= L.dc);
-  Object.assign(flag(actor.id), ok ? { [L.flag]: true } : { off: true }, { stunted: true });
-  const res: AttackResult = { id: uid(), actor: who, actorSide: 'team', target: who, move: 'a stunt', moveType: typesOf(actor)[0] || 'normal', status: true, stunt: true,
-    save: `“${st.text}” Check ${d}${fmt(m)} = ${d + m} vs ${L.n} ${L.dc}${real ? ' (real dice)' : ''}: ${ok ? `it works! ${who}'s next attack ${L.plain}.` : `it goes wrong. ${who}'s next attack ${STUNT_FAIL}.`} The stunt is not the attack: ${who} still picks a move this turn.${(ok ? st.win : st.fail) ? ' ' + (ok ? st.win : st.fail) : ''}` };
+  const foe = stuntFoe(b, st), stakes = stuntStakes(b), story = (ok ? st.win : st.fail) || `${who} tried it: “${st.text}”`;
+  let full = '';
+  if (foe) {
+    const sf = ok ? { by: st.level === 'wild' ? -2 : -1, stats: [st.effect!] } : { by: 1, stats: ['atk'] };
+    const moved = shiftStages(foe, sf);
+    if (moved.includes("can't go any")) full = ' ' + moved;
+  }
+  delete b.stunt;
+  Object.assign(flag(actor.id), foe ? {} : ok ? { [L.flag]: true } : { off: true }, { stunted: true });
+  const res: AttackResult = { id: uid(), actor: who, actorSide: 'team', target: foe ? nameOf(foe) : who, move: 'a stunt', moveType: typesOf(actor)[0] || 'normal', status: true, stunt: true,
+    save: `${story} ${ok ? '✅ It worked!' : '❌ It failed!'} (${d + m} vs ${L.dc}${real ? ', real dice' : ''}) ${full ? full.trim() : (ok ? stakes.win : stakes.fail) + '.'} Now pick a move.` };
   blog(`${who} tries a stunt. ${res.save}`);
   b.last = res;
 }

@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Avatar, InCharacter, RarChip, TypeChip, Types, run } from '../components/common';
 import { mapDecor } from '../components/mapDecor';
-import { SellList, ShopDm, ShopList } from '../components/Shop';
+import { SellList, ShopDm, ShopList, sellTM, tmPrice } from '../components/Shop';
 import { CAST, RAR, ITEM_BY_ID, KIND, STARTER_QUESTS, TEAMS, TYPES, type CastMember, LAB_FLOORS, LAYERS, TCOL, labLvl, layerLvl, ringOf } from '../game/data';
 import { rollSurprise, startBattle, startRivalSpar } from '../game/battle';
-import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById, prepRun, rollHavenShop, rollDmShop, setShopOff, type WorldNode } from '../game/explore';
-import { addItemTo, addLoot, addWallet, chargeTeam, defByName, gachaChances, gachaPrice, nameOf, payTeam, pullTM, walletOf, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
+import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById, prepRun, rollHavenShop, rollDmShop, rollGuildShop, questEvent, setShopOff, type QuestPlan, type WorldNode } from '../game/explore';
+import { addItemTo, addLoot, addWallet, chargeTeam, completeQuest, defOf, looseDef, takeOne, defByName, gachaChances, gachaPrice, nameOf, payTeam, pullTM, walletOf, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
 import { G, addLog, ask, isDM, me, owns, setUi, toast, update, useGame } from '../game/store';
 import { growFarm } from '../game/farm';
-import { aiReady, themedShop } from '../game/ai';
+import { aiReady, questEncounter, themedShop } from '../game/ai';
 import type { Enemy, Fighter, World } from '../game/types';
 import { getPokemonAny } from '../game/dex';
 import { T, money, uid } from '../lib/util';
@@ -89,7 +89,7 @@ function Haggle({ id, k }: { id: string; k: number }) {
     get likelier (and pricier) the deeper the team has gone. Any Pokémon can learn any TM. */
 function TmGacha({ k }: { k: number }) {
   const s = useGame(), who = me(), mine = s.chars.filter(owns), player = !!who && who.role !== 'dm';
-  const [to, setTo] = useState(''), [last, setLast] = useState<{ n: string; tier: string } | null>(null);
+  const [to, setTo] = useState(''), [last, setLast] = useState<{ id: string; n: string; tier: string } | null>(null);
   const dest = (mine.find(c => c.id === to) || mine[0])?.id, price = gachaPrice(k), have = player ? walletOf(s, who!.name) : 0;
   const pull = () => run(() => update(d => {
     const c = d.chars.find(x => x.id === dest && owns(x));
@@ -100,8 +100,9 @@ function TmGacha({ k }: { k: number }) {
     addWallet(d, who.name, -price);
     addItemTo(c.items, got.def, 1);
     addLog(`${who.name} spun the TM Gacha for ${money(price)} and got ${got.def.n} (${RAR[got.tier]})${got.tier === 'g' || got.tier === 'l' ? '!' : '.'} It went to ${nameOf(c)}'s bag.`, 'item');
-    if (got.tier === 'g' || got.tier === 'l') d.world.announce = { id: uid(), title: `🎰 ${RAR[got.tier].toUpperCase()} TM!`, sub: `${who.name} pulled ${got.def.n} from the TM Gacha!`, tone: 'gold' };
-    setLast({ n: got.def.n, tier: got.tier });
+    // The big banner waits for the orb to open, so it doesn't spoil the reveal.
+    if (got.tier === 'g' || got.tier === 'l') setTimeout(() => update(x => { x.world.announce = { id: uid(), title: `🎰 ${RAR[got.tier].toUpperCase()} TM!`, sub: `${who.name} pulled ${got.def.n} from the TM Gacha!`, tone: 'gold' }; }), 1800);
+    setLast({ id: uid(), n: got.def.n, tier: got.tier });
   }));
   return (
     <section className="event" style={{ marginTop: 12 }}>
@@ -118,7 +119,12 @@ function TmGacha({ k }: { k: number }) {
           <span className="small muted">You have {money(have)}.</span>
         </div>
       ) : null) : <p className="small muted" style={{ margin: 0 }}>Players pull with their own money.</p>}
-      {last ? <p className="small" style={{ margin: '8px 0 0' }} role="status">{last.tier === 'g' ? '🌟 GODLY! ' : last.tier === 'l' ? '🎉 LEGENDARY! ' : last.tier === 'r' ? '✨ ' : ''}You got <b>{last.n}</b> <RarChip r={last.tier} />. It's in the bag.</p> : null}
+      {last ? (
+        <div className="gacha" key={last.id}>
+          <span className={`gorb r-${last.tier}`} aria-hidden="true" />
+          <p className="small greveal" role="status">{last.tier === 'g' ? '🌟 GODLY! ' : last.tier === 'l' ? '🎉 LEGENDARY! ' : last.tier === 'r' ? '✨ ' : ''}You got <b>{last.n}</b> <RarChip r={last.tier} />. It's in the bag.</p>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -129,16 +135,42 @@ function DmShop() {
   const [kind, setKind] = useState('travel');
   const [name, setName] = useState('');
   const [theme, setTheme] = useState(''), [busy, setBusy] = useState(false);
-  if (!sh && !dm) return null;
+  const who = me(), wants = Object.entries(s.world.wants || {});
+  const dropWant = (name: string) => update(d => { delete d.world.wants?.[name]; });
   // The AI invents the shop (name, greeting, stock) from the DM's description; the app only lets real items in.
-  const aiOpen = () => {
+  const aiOpen = (desc = theme, asker?: string) => {
     setBusy(true);
-    themedShop(theme, s.world.layer, LAYERS[s.world.layer].n)
-      .then(shop => { update(d => { d.world.shop.dm = shop; addLog(`The team found a shop: ${shop.name}. “${shop.note}”`, 'story'); }); setTheme(''); })
+    themedShop(desc, s.world.layer, LAYERS[s.world.layer].n)
+      .then(shop => { update(d => { d.world.shop.dm = shop; if (asker) delete d.world.wants?.[asker]; addLog(`The team found a shop: ${shop.name}. “${shop.note}”`, 'story'); }); if (!asker) setTheme(''); })
       .catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false));
   };
   const open = () => { update(d => { const n = name.trim() || SHOP_KINDS[kind].n; d.world.shop.dm = { name: n, stock: rollDmShop(kind, d.world.layer) }; addLog(`The team found a shop: ${n}.`, 'story'); }); setName(''); };
+  const mine = who ? s.world.wants?.[who.name] : '';
+  const asks = !dm ? (who ? (
+    <details className="card">
+      <summary>🔎 Looking for a certain store?</summary>
+      {mine ? <p className="small" style={{ margin: '0 0 6px' }}>You asked for: <b>{mine}</b>. Waiting for Dennis. <button className="btn sm ghost" onClick={() => dropWant(who.name)}>Never mind</button></p> : (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <label style={{ flex: '1 1 220px' }}>What kind of store?<input value={theme} maxLength={200} placeholder="e.g. a place that buys old gear and sells fire charms" onChange={e => setTheme(e.target.value)} /></label>
+          <button className="btn primary" disabled={theme.trim().length < 3} onClick={() => { update(d => { (d.world.wants ||= {})[who.name] = theme.trim(); addLog(`${who.name} is looking for a store: ${theme.trim()}`, 'story'); }); setTheme(''); }}>Ask Dennis</button>
+        </div>
+      )}
+    </details>
+  ) : null) : wants.length ? (
+    <section className="card callout">
+      <h2>Store requests</h2>
+      {wants.map(([name, desc]) => (
+        <div className="list-item small" key={name}>
+          <span className="grow"><b>{name}</b> is looking for: {desc}</span>
+          {aiReady() ? <button className="btn sm primary" disabled={busy} onClick={() => aiOpen(desc, name)}>{busy ? 'Stocking…' : '🤖 Create it'}</button> : null}
+          <button className="btn sm ghost" onClick={() => dropWant(name)}>Dismiss</button>
+        </div>
+      ))}
+    </section>
+  ) : null;
+  if (!sh && !dm) return asks;
   if (!sh) return (
+    <>{asks}
     <details className="card">
       <summary>🛒 Open a shop or merchant</summary>
       <p className="small muted tip" style={{ marginTop: 0 }}>For when the players go looking for something: a berry stand in town, a weaponsmith, a merchant on the road. It shows up here for everyone until you close it.</p>
@@ -149,12 +181,14 @@ function DmShop() {
       </div>
       {aiReady() ? <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 10 }}>
         <label style={{ flex: '1 1 240px' }}>Or describe one and let the AI stock it<input value={theme} maxLength={300} placeholder="e.g. a sleepy ghost who sells candles and charms" onChange={e => setTheme(e.target.value)} /></label>
-        <button className="btn" disabled={busy || theme.trim().length < 3} onClick={aiOpen}>{busy ? <><span className="spin" /> Stocking the shelves…</> : '🤖 Create with AI'}</button>
+        <button className="btn" disabled={busy || theme.trim().length < 3} onClick={() => aiOpen()}>{busy ? <><span className="spin" /> Stocking the shelves…</> : '🤖 Create with AI'}</button>
       </div> : null}
       <p className="small muted" style={{ margin: '6px 0 0' }}>You can still change prices, add items or close it afterwards.</p>
     </details>
+    </>
   );
   return (
+    <>{asks}
     <section className="card callout">
       <div className="row between"><h2 style={{ margin: 0 }}>🛒 {sh.name || 'Shop'}</h2>
         {dm ? <button className="btn sm" onClick={() => update(d => { delete d.world.shop.dm; })}>Close shop</button> : null}</div>
@@ -164,6 +198,80 @@ function DmShop() {
       <ShopList find={d => d.world.shop.dm} />
       <SellList />
     </section>
+    </>
+  );
+}
+
+/** The TM trader: sell a TM from your bag for less than it is worth, or hand it to any other Pokémon. */
+function TmTrader() {
+  const s = useGame(), mine = s.chars.filter(owns), [to, setTo] = useState<Record<string, string>>({});
+  const rows = mine.flatMap(c => c.items.filter(i => i.tm).map(it => ({ c, it, key: c.id + it.name })));
+  const give = (from: string, name: string, toId: string) => update(d => {
+    const a = d.chars.find(x => x.id === from && owns(x)), b = d.chars.find(x => x.id === toId), it = a?.items.find(x => x.name === name);
+    if (!a || !b || !it) return;
+    addItemTo(b.items, looseDef(it), 1, it.note);
+    takeOne(a.items, name);
+    addLog(`${nameOf(a)} gave ${name} to ${nameOf(b)}.`, 'item');
+  });
+  return (
+    <>
+      <p className="small muted" style={{ marginTop: 0 }}>Sell a TM for 40% of its value, or pass it to another Pokémon. TMs in team storage: take one into a bag first.</p>
+      {rows.map(({ c, it, key }) => {
+        const others = s.chars.filter(x => x.id !== c.id), dest = to[key] || others[0]?.id, pr = tmPrice(defOf(it)?.v || 0);
+        return (
+          <div className="list-item small" key={key} style={{ flexWrap: 'wrap' }}>
+            <span className="grow"><b>{it.name}</b> ×{it.qty} <RarChip r={defOf(it)?.r} /> <span className="muted">· {nameOf(c)}'s bag</span></span>
+            <button className="btn sm" disabled={!pr} onClick={async () => { if (await ask(`Sell 1 ${it.name} for ${money(pr)}?`, 'Sell it')) sellTM(c.id, it.name); }}>Sell for {money(pr)}</button>
+            {others.length ? <>
+              <select aria-label={`Give ${it.name} to`} style={{ width: 'auto' }} value={dest} onChange={e => setTo({ ...to, [key]: e.target.value })}>{others.map(x => <option key={x.id} value={x.id}>{nameOf(x)}{x.player ? ` (${x.player})` : ''}</option>)}</select>
+              <button className="btn sm" onClick={() => give(c.id, it.name, dest!)}>Give</button>
+            </> : null}
+          </div>
+        );
+      })}
+      {rows.length ? null : <p className="small muted">No TMs in {isDM() ? 'any bag' : 'your bags'} yet. Try the TM Gacha.</p>}
+    </>
+  );
+}
+
+/** Every Safe Zone is a street of stores. Each phone picks its own; the stock is shared and renews when the team arrives. */
+function Stores({ n, k }: { n: WorldNode; k: number }) {
+  const s = useGame(), dm = isDM(), who = me(), guild = n.id.endsWith(':guild');
+  const list: [string, string][] = [
+    ...(guild ? [['guild', '🏅 Guild store'], ['quests', '📜 Quest board']] as [string, string][] : []),
+    ['main', '🛒 General'], ['berry', '🍓 Berries'], ['med', '🧪 Potions'], ['seed', '🌱 Seeds and orbs'], ['gear', '🎒 Outfitter'],
+    ['weapon', '⚔️ Weapons'], ['armor', '🛡️ Armor'], ['held', '💍 Held items'], ['evo', '💎 Evolution'], ['gacha', '🎰 TM Gacha'], ['trader', '💿 TM trader'],
+  ];
+  const [pick, setPick] = useState('');
+  const cur = list.some(x => x[0] === pick) ? pick : list[0][0];
+  const key = cur === 'main' ? n.id : `${n.id}/${cur}`, shop = s.world.shop[key];
+  const stocked = !['quests', 'gacha', 'trader'].includes(cur);
+  const stockFor = (c: string) => (c === 'main' ? rollHavenShop(k, n.t) : c === 'guild' ? rollGuildShop() : rollDmShop(c, k));
+  const go = (c: string) => {
+    setPick(c);
+    const to = c === 'main' ? n.id : `${n.id}/${c}`;
+    if (c !== 'main' && !['quests', 'gacha', 'trader'].includes(c) && !s.world.shop[to]) update(d => { d.world.shop[to] ||= { stock: stockFor(c) }; });
+  };
+  const rest = () => { update(d => { const own = d.chars.filter(owns); own.forEach(longRest); addLog(`${who!.name}'s Pokémon slept at the Explorers' Guild. HP, PP and assists are restored.`); }); toast('A free night at the Guild: your Pokémon are fully rested.'); };
+  const busy = !!s.game.battle && !s.game.battle.result;
+  return (
+    <>
+      {guild && who && !dm ? <div className="row" style={{ margin: '8px 0', gap: 8, flexWrap: 'wrap' }}><button className="btn primary" disabled={busy || !s.chars.some(owns)} onClick={rest}>🛏️ Sleep at the Guild (free)</button><span className="small muted">Guild members lodge here for free.</span></div> : null}
+      <h3>Stores</h3>
+      <div className="row" role="tablist" aria-label="Stores" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        {list.map(([c, label]) => <button key={c} role="tab" aria-selected={cur === c} className={`btn sm ${cur === c ? 'primary' : ''}`} onClick={() => go(c)}>{label}</button>)}
+      </div>
+      {cur === 'quests' ? <QuestCard /> : cur === 'gacha' ? <TmGacha k={k} /> : cur === 'trader' ? <TmTrader /> : null}
+      {stocked ? <>
+        {cur === 'guild' ? <p className="small muted" style={{ marginTop: 0 }}>Guild-only gear. You won't find it in any market.</p> : null}
+        {shop?.off ? <p className="small" style={{ margin: '0 0 8px' }}><b>{shop.off}% off this visit.</b></p> : null}
+        {shop && shop.off == null && dm ? <Haggle key={key} id={key} k={k} /> : null}
+        {shop && dm ? <ShopDm key={key} find={d => d.world.shop[key]} /> : null}
+        {shop ? <ShopList key={key} find={d => d.world.shop[key]} />
+          : <button className="btn" onClick={() => update(d => { d.world.shop[key] ||= { stock: stockFor(cur) }; })}>Walk in</button>}
+        <SellList />
+      </> : null}
+    </>
   );
 }
 
@@ -187,25 +295,30 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
     d.world.area[nn.id] = e2;
     addLog(`${nn.n}: ${e2.text}`);
   }));
+  // A quest played out here: the AI writes the scene and picks what kind of trouble; without it, it's a plain battle.
+  const [questBusy, setQuestBusy] = useState(false);
+  const playQuest = (id: string) => {
+    const q = w.quests.find(x => x.id === id);
+    if (!q) return;
+    const start = (plan: QuestPlan) => run(() => update(d => {
+      const nn = nodeById(d.world.at);
+      if (!nn || nn.id !== n.id) return;
+      d.world.area[nn.id] = questEvent(d.world.layer, nn, q.id, plan);
+      addLog(`${nn.n}, quest “${q.title}”: ${plan.scene}`, 'story');
+    }));
+    if (!aiReady()) { start({ kind: 'battle', scene: `The team follows the quest: ${q.title}.`, types: [] }); return; }
+    setQuestBusy(true);
+    questEncounter({ title: q.title, giver: q.giver, area: n.n, areaDescription: n.d, layer: LAYERS[k].n }).then(start).catch((e: Error) => toast(e.message, 'bad')).finally(() => setQuestBusy(false));
+  };
   const areaEv = (fn: (ev: NonNullable<typeof w.area[string]>) => void) => run(() => update(d => { const ev = d.world.area[d.world.at]; if (ev && !ev.done) fn(ev); }));
   let body: React.ReactNode = null;
   if ((n.kind === 'wild' || n.kind === 'rift') && layerClosed(k)) {
     body = <div className="safe">Closed for good. The team cleared the Labyrinth below this layer, so its wild Pokémon and Rifts have moved on. Shops, rest and the Waystone still work.</div>;
   } else if (n.kind === 'haven') {
-    const shop = w.shop[n.id];
     body = <>
       <div className="safe">Safe Zone: no battles here. {dm ? '' : 'Dennis can give the team a free long rest.'}</div>
       {dm ? <div className="row" style={{ margin: '8px 0' }}><button className="btn" onClick={() => { update(() => { lootTeam().forEach(longRest); growFarm(); addLog(`The team rested at ${n.n}. HP, PP and assists are restored.`); }); toast('Long rest: everyone is fully healed.'); }}>Long rest here (free)</button></div> : null}
-      <h3>Shop</h3>
-      <p className="small muted" style={{ marginTop: 0 }}>New stock every time the team walks in.</p>
-      {shop?.off ? <p className="small" style={{ margin: '0 0 8px' }}><b>{shop.off}% off this visit.</b></p> : null}
-      {shop && shop.off == null && dm ? <Haggle id={n.id} k={k} /> : null}
-      {shop && dm ? <ShopDm find={d => d.world.shop[n.id]} /> : null}
-      {shop ? <ShopList find={d => d.world.shop[n.id]} />
-        : dm ? <button className="btn" onClick={() => update(d => { d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) }; })}>Open the shop</button>
-        : <p className="small muted">The shop opens when the team arrives.</p>}
-      <SellList />
-      <TmGacha k={k} />
+      <Stores n={n} k={k} />
     </>;
   } else if (n.kind === 'wild') {
     const ev = w.area[n.id];
@@ -213,7 +326,7 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
       <p className="small muted tip" style={{ marginTop: 0 }}>Wild Pokémon around level {lvl + 1}{LAYERS[k].types.length ? ', mostly ' + LAYERS[k].types.map(T).join('/') + ' types' : ''}. <b>High risk, high reward:</b> 1.5× XP and better loot, until the team clears the Labyrinth below this layer.</p>
       {ev ? (
         <div className="event">
-          <div className="small muted">{ev.roll ? `Exploration roll: d20 ${ev.roll}` : 'Dennis chose this.'}</div>
+          <div className="small muted">{ev.quest ? `📜 Quest: ${w.quests.find(q => q.id === ev.quest)?.title || ''}` : ev.roll ? `Exploration roll: d20 ${ev.roll}` : 'Dennis chose this.'}</div>
           <p style={{ margin: '4px 0 8px' }}><b>{ev.text}</b></p>
           {ev.kind === 'battle' ? <>
             <EnemyList list={ev.enemies} />
@@ -248,6 +361,16 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
           {ev.kind === 'treasure' ? (ev.done ? <p className="small">The chest is empty.</p> : dm ? (
             <button className="btn primary" onClick={() => { areaEv(e2 => { e2.done = true; addLoot(rollChest(layerLvl(G().world.layer), false)); }); toast('Chest opened. Hand out the loot in DM tools.'); }}>Open the chest</button>
           ) : null) : null}
+          {dm && ev.quest && w.quests.some(q => q.id === ev.quest && !q.done) ? <button className="btn sm" style={{ marginTop: 8 }} disabled={ev.kind === 'battle' && !ev.done} onClick={() => run(() => update(d => completeQuest(d, ev.quest!)))}>✅ Complete the quest and pay the reward</button> : null}
+        </div>
+      ) : null}
+      {dm && w.quests.some(q => !q.done) ? (
+        <div className="row" style={{ marginTop: 10, gap: 6, flexWrap: 'wrap' }}>
+          <select aria-label="Play a quest here" style={{ width: 'auto', maxWidth: '100%' }} value="" disabled={questBusy || (!!ev && ev.kind === 'battle' && !ev.done)} onChange={e => playQuest(e.target.value)}>
+            <option value="">📜 Play a quest here…</option>
+            {w.quests.filter(q => !q.done).map(q => <option key={q.id} value={q.id}>{q.title}</option>)}
+          </select>
+          {questBusy ? <span className="small"><span className="spin" /> The AI is setting the scene…</span> : null}
         </div>
       ) : null}
       {dm ? (
@@ -472,17 +595,7 @@ function QuestCard() {
     d.world.quests.push({ id: uid(), title: f.title.trim(), giver: f.giver.trim(), xp: Math.max(0, Number(f.xp) || 0), poke: Math.max(0, Number(f.poke) || 0), ...reward });
     setF({ ...f, title: '', item: '', qty: '1' });
   });
-  const complete = (id: string) => run(() => update(d => {
-    const q = d.world.quests.find(x => x.id === id);
-    if (!q || q.done) return;
-    q.done = true;
-    lootTeam().filter(x => x.hpCur > 0).forEach(x => { x.xp = (x.xp || 0) + q.xp; });
-    payTeam(d, q.poke);
-    const def = q.item ? defByName(q.item) : null;
-    if (def) addItemTo(d.storage.items, def, q.qty || 1);
-    addLog(`Quest complete: ${q.title}. +${q.xp} XP each and ${money(q.poke)} split between the players${def ? `, plus ${def.n}${(q.qty || 1) > 1 ? ' ×' + q.qty : ''} in team storage` : ''}.`);
-    processLevelUps();
-  }));
+  const complete = (id: string) => run(() => update(d => completeQuest(d, id)));
   if (!dm && !w.quests.length) return null;
   return (
     <section className="card">
@@ -531,7 +644,7 @@ export default function WorldView() {
     const n = nodeById(id);
     if (!n) return;
     d.world.at = n.id; d.world.votes = {};
-    if (n.kind === 'haven') d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) };
+    if (n.kind === 'haven') { Object.keys(d.world.shop).forEach(x => { if (x.startsWith(n.id + '/')) delete d.world.shop[x]; }); d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) }; }
     if (n.kind === 'wild') delete d.world.area[n.id];
     addLog(`The team traveled to ${n.n}.`);
   });

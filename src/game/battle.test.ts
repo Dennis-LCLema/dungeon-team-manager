@@ -712,7 +712,7 @@ describe('real dice and several Pokémon per player', () => {
     const tryIt = (level: string, d20: number) => { update(s => { s.game.battle!.stunt = { id: heroId, text: 'Backflip strike', stat: 'spe', level }; resolveStunt(d20); }); return G().game.battle!; };
     let b = tryIt('wild', 20);
     expect(b.last).toMatchObject({ stunt: true });
-    expect(b.last!.save).toMatch(/it works! .*keeps the higher number.*2d6 extra damage.*still picks a move/);
+    expect(b.last!.save).toMatch(/It worked!.*keeps the higher number.*2d6 extra damage.*Now pick a move/);
     expect(b.stunt).toBeUndefined();
     update(() => { expect(pendingFx(G().chars[0])).toEqual([{ t: 'Next attack: advantage and +2d6', good: true }]); });
     expect(attack(heroId, foeId)!.adv).toBe(true);
@@ -721,8 +721,17 @@ describe('real dice and several Pokémon per player', () => {
     expect(G().game.battle!.stunt).toBeDefined(); // nothing rolls until the DM sets how hard it is
     expect([guessStat('Backflip off the wall'), guessStat('Smash the pillar onto it'), guessStat('Taunt it into charging me'), guessStat('Stare at it')]).toEqual(['spe', 'atk', 'heart', null]);
     b = tryIt('easy', 1);
-    expect(b.last!.save).toMatch(/goes wrong/);
+    expect(b.last!.save).toMatch(/It failed!/);
     expect(attack(heroId, foeId)!.dis).toBe(true);
+    const flex = (d20: number) => { update(s => { s.game.battle!.stunt = { id: heroId, text: 'I flex', stat: 'heart', level: 'tricky', target: foeId, effect: 'def', win: 'Fang flexed!', fail: 'Fang tried to flex!' }; resolveStunt(d20); }); return G().game.battle!; };
+    update(s => { const f = s.game.battle!.enemies.find(e => e.id === foeId)!; f.hpCur = f.hpMax; }); // the attacks above may have knocked it out
+    b = flex(20);
+    expect(b.stage![foeId].def).toBe(-1);
+    expect(b.last!.save).toMatch(/^Fang flexed! .*Guard drops by 1\./);
+    b = flex(1);
+    expect(b.stage![foeId].atk).toBe(1);
+    expect(b.last!.save).toMatch(/^Fang tried to flex! .*Attack rises by 1/);
+    expect(pendingFx(G().chars[0])).toEqual([]); // a stat stunt leaves the hero's next attack alone
   });
 });
 

@@ -483,3 +483,10 @@ main{padding-bottom:84px}
 .fig>span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;text-align:center;line-height:1.15}
 .combatant .tag,.combatant .eff{white-space:normal;border-radius:10px;text-align:left}
 .combatant ol{overflow-wrap:anywhere}
+
+/* TM Gacha: the orb shakes, bursts in the rarity's colour (set by .r-*), then the name appears. */
+.gacha{display:flex;align-items:center;gap:12px;margin-top:10px}
+.gorb{flex:none;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,currentColor 55%,#0008 100%);box-shadow:0 0 18px 6px currentColor;animation:gshake 1.2s ease-in-out,gburst .6s 1.2s ease-out}
+.greveal{margin:0;animation:rollin .4s 1.4s both}
+@keyframes gshake{0%{transform:scale(.4);filter:grayscale(1)}15%{transform:rotate(-18deg);filter:grayscale(1)}30%{transform:rotate(18deg);filter:grayscale(1)}45%{transform:rotate(-22deg) scale(1.05);filter:grayscale(1)}60%{transform:rotate(22deg) scale(1.1);filter:grayscale(1)}80%{transform:rotate(-12deg) scale(1.15);filter:grayscale(.6)}100%{transform:none;filter:grayscale(.3)}}
+@keyframes gburst{0%{filter:brightness(3);transform:scale(.8)}45%{filter:brightness(1.8);transform:scale(1.45);box-shadow:0 0 44px 18px currentColor}100%{filter:none;transform:none}}

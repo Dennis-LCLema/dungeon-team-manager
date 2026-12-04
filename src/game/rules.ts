@@ -498,6 +498,18 @@ export function evoTargetFor(c: Char, def: ItemDef) {
   const fx = def.fx || {};
   return (c.evo?.targets || []).find(t => (fx.evo && String(t.how).toLowerCase().includes(fx.evo.toLowerCase())) || (fx.evoTrade && /^trade/i.test(t.how)));
 }
+/** Pay out a quest: XP to everyone standing, money split between the players, the item to team storage. Call inside update(). */
+export function completeQuest(d: Shared, id: string) {
+  const q = d.world.quests.find(x => x.id === id);
+  if (!q || q.done) return;
+  q.done = true;
+  lootTeam().filter(x => x.hpCur > 0).forEach(x => { x.xp = (x.xp || 0) + q.xp; });
+  payTeam(d, q.poke);
+  const def = q.item ? defByName(q.item) : null;
+  if (def) addItemTo(d.storage.items, def, q.qty || 1);
+  addLog(`Quest complete: ${q.title}. +${q.xp} XP each and ${money(q.poke)} split between the players${def ? `, plus ${def.n}${(q.qty || 1) > 1 ? ' ×' + q.qty : ''} in team storage` : ''}.`);
+  processLevelUps();
+}
 export const lootTeam = () => { const t = activeTeam(), p = t.filter(c => c.player); return p.length ? p : t; };
 export const avgLevel = () => { const p = lootTeam(); return p.length ? Math.max(1, Math.round(p.reduce((s, c) => s + c.level, 0) / p.length)) : 1; };
 /** Items that do something in a battle: healing, curing, PP, revives, thrown seeds and orbs, scents. Held items, weapons,

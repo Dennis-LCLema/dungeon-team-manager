@@ -171,7 +171,9 @@ export function mergeWorld(mine: Shared['world'], theirs: Shared['world'], myNam
   };
   const shop = Object.fromEntries(Object.entries(theirs.shop || {}).map(([id, t]) => [id, keepSold(mine.shop?.[id], t)]));
   const area = Object.fromEntries(Object.entries(theirs.area || {}).map(([id, t]) => [id, keepSold(mine.area?.[id], t)]));
-  return { ...theirs, votes, shop, area };
+  const wants = { ...(theirs.wants || {}) };
+  if (myName) { if (mine.wants?.[myName]) wants[myName] = mine.wants[myName]; else delete wants[myName]; }
+  return { ...theirs, votes, wants, shop, area };
 }
 
 /** Two phones changed money or team storage at once. Money: each wallet takes their number plus whatever I added or

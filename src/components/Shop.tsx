@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { setShopOff } from '../game/explore';
-import { addItemTo, addWallet, chargeTeam, defByName, defOf, earn, lineDef, lootLine, nameOf, teamMoney, walletOf } from '../game/rules';
+import { addItemTo, addWallet, chargeTeam, defByName, defOf, earn, lineDef, lootLine, nameOf, takeOne, teamMoney, walletOf } from '../game/rules';
 import { addLog, me, owns, toast, update, useGame } from '../game/store';
 import type { ItemAsk, ShopBox, Shared } from '../game/types';
 import { clampN, money, roll, uid } from '../lib/util';
@@ -136,6 +136,20 @@ export function ShopDm({ find }: { find: FindShop }) {
       </div>
     </div>
   );
+}
+
+/** The TM trader pays under half what a TM is worth, so buying and reselling never makes money. */
+export const tmPrice = (v: number) => Math.floor(v * 0.4);
+export function sellTM(charId: string, name: string) {
+  update(s => {
+    const c = s.chars.find(x => x.id === charId), who = me(), it = c?.items.find(x => x.name === name);
+    if (!c || !who || !it?.tm || !owns(c)) return;
+    const pr = tmPrice(defOf(it)?.v || 0);
+    if (!pr) return;
+    takeOne(c.items, name);
+    if (who.role === 'dm') earn(s, pr); else addWallet(s, who.name, pr);
+    addLog(`${nameOf(c)} sold ${name} to the TM trader for ${money(pr)}.`, 'item');
+  });
 }
 
 export function SellList() {

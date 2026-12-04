@@ -125,3 +125,28 @@ it('an AI balance check keeps only a bonus the app knows, and short text', async
   expect(cleanReview({ verdict: 'fair', fx: 'win-the-game', desc: 'ok', reason: '' }, fx).fx).toBe('');
   expect(() => cleanReview({ verdict: 'approve it' as 'fair', fx: '', desc: '', reason: '' }, fx)).toThrow(/could not use/);
 });
+
+it('a TM sells from a bag for less than it is worth, guild gear stays in the guild, and quests become encounters', async () => {
+  const { sellTM, tmPrice } = await import('../components/Shop');
+  const { rollGuildShop, rollDmShop, questEvent, layerNodes } = await import('./explore');
+  const { addItemTo } = await import('./rules');
+  const { shopCatalog, cleanPlan } = await import('./ai');
+  const fang = createChar('Riolu', 'Fang', 'Luis', 3), tm = tmDef('surf');
+  update(s => { s.users.list = [{ name: 'Dennis', role: 'dm' }, { name: 'Luis', role: 'player' }]; addItemTo(fang.items, tm, 1); s.chars = [fang]; s.storage = { items: [], poke: 0, wallets: { luis: 0 } }; });
+  setUi({ meName: 'Luis' });
+  sellTM(fang.id, tm.n);
+  sellTM(fang.id, tm.n); // already gone: no second payment
+  expect(walletOf(G(), 'Luis')).toBe(tmPrice(tm.v));
+  expect(tmPrice(tm.v)).toBeLessThan(tm.v / 2);
+
+  const guild = rollGuildShop().map(l => l.itemId);
+  expect(guild.length).toBeGreaterThan(4);
+  const elsewhere = [...shopCatalog(8).map(i => i.id), ...['held', 'weapon', 'armor', 'med', 'gear'].flatMap(k => rollDmShop(k, 8).map(l => l.itemId))];
+  expect(elsewhere.filter(id => guild.includes(id))).toEqual([]);
+
+  setUi({ meName: 'Dennis' });
+  const meadow = layerNodes(0).find(n => n.kind === 'wild')!;
+  const ev = questEvent(0, meadow, 'q1', cleanPlan({ kind: 'battle', scene: 'Something rustles.', types: ['bug', 'nonsense'] }, 'Find the Pichu'));
+  expect([ev.kind, ev.quest, ev.enemies!.length > 0, ev.enemies!.every(e => e.overworld)]).toEqual(['battle', 'q1', true, true]);
+  expect(() => cleanPlan({ kind: 'win' as 'battle', scene: '', types: [] }, 't')).toThrow(/could not use/);
+});

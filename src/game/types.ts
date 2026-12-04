@@ -118,7 +118,7 @@ export interface Battle {
   /** Times each hero has triggered its ability this battle. */
   uses?: Record<string, number>;
   /** A stunt a player described, waiting for the DM to say how hard it is. `stat` is the ability it rolls. */
-  stunt?: { id: string; text: string; stat: string; /** Set once the DM approves it: easy, tricky or wild. */ level?: string; /** Story lines from the AI ruling, shown with the result. */ win?: string; fail?: string };
+  stunt?: { id: string; text: string; stat: string; /** Set once the DM approves it: easy, tricky or wild. */ level?: string; /** Story lines from the AI ruling, shown with the result. */ win?: string; fail?: string; /** The foe it is aimed at, and the foe's stat it tries to lower. Without `effect` it sets up the next attack. */ target?: string; effect?: string };
   /** A player picked this move (-1 is Purify) and is rolling real dice; the DM types the result in. */
   ask?: { move: number; target: string };
   /** Stat changes from moves like Growl and Swords Dance, by fighter id: -3 to +3 each, until the battle ends. */
@@ -159,6 +159,7 @@ export interface Dungeon {
 export interface AreaEv {
   kind: 'battle' | 'forage' | 'merchant' | 'rescue' | 'treasure'; roll: number; text: string; enemies?: Enemy[];
   item?: LootLine; stock?: LootLine[]; xp?: number; poke?: number; done?: boolean; off?: number; asks?: ItemAsk[];
+  /** The quest this encounter plays out. */ quest?: string;
 }
 export interface Announce { id: string; title: string; sub: string; tone: string }
 export interface Quest { id: string; title: string; giver: string; xp: number; poke: number; item?: string; qty?: number; done?: boolean }
@@ -168,6 +169,8 @@ export interface World {
   shop: Record<string, ShopBox>; area: Record<string, AreaEv>; rifts: Record<string, string>; announce: Announce | null; met: Record<string, boolean>; bond: Record<string, number>; quests: Quest[]; graduated?: boolean; sparDone?: boolean;
   /** Characters the DM added, what happened when the team met each character (players can read it), and when they met. */
   people?: Person[]; notes?: Record<string, string>; metAt?: Record<string, number>;
+  /** Stores players are looking for, by player name, waiting for the DM. */
+  wants?: Record<string, string>;
   /** The team farm: berries planted from team storage, each with the long rests it has grown. */
   farm?: { plots: { id: string; item: string; name: string; grown: number }[] };
 }

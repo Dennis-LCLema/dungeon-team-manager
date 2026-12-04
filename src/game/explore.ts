@@ -225,8 +225,24 @@ export function rollDmShop(kind: string, k: number) {
     for (let i = 0; i < 30 && out.length < 6; i++) { const tm = randomTM(tier); if (tm && !seen.has(tm.n)) { seen.add(tm.n); out.push(shopLine(tm)); } }
     return out;
   }
-  return ITEMS.filter(i => cats.includes(i.cat) && !i.fx.summon && 'curvl'.indexOf(i.r) <= tier + 1).sort(() => Math.random() - 0.5).slice(0, 8).map(d => shopLine(d));
+  return ITEMS.filter(i => cats.includes(i.cat) && !i.fx.summon && !i.guild && 'curvl'.indexOf(i.r) <= tier + 1).sort(() => Math.random() - 0.5).slice(0, 8).map(d => shopLine(d));
 }
+/** The Explorers' Guild store: its own gear, at full price. */
+export const rollGuildShop = () => ITEMS.filter(i => i.guild).map(d => Object.assign(lootLine(d, 'Guild store', ''), { price: d.v, sold: false }));
+
+/** What a quest turns into out in a wild area. */
+export interface QuestPlan { kind: 'battle' | 'rescue' | 'treasure'; scene: string; types: string[] }
+/** Build the encounter for a quest. Foes are rolled by the usual rules, so they stay balanced; the plan only picks their types.
+    The quest's own reward is still paid when the DM completes the quest. */
+export function questEvent(k: number, node: WorldNode, questId: string, plan: QuestPlan): AreaEv {
+  const lvl = layerLvl(k), base = { roll: 0, text: plan.scene, quest: questId };
+  if (plan.kind === 'treasure') return { ...base, kind: 'treasure' };
+  if (plan.kind === 'rescue') return { ...base, kind: 'rescue', xp: 20 * lvl, poke: 40 * lvl };
+  const enemies = rollEncounter({ state: 'in', name: node.n, lvl: Math.min(20, lvl + 1), types: plan.types.length ? plan.types : LAYERS[k].types, floor: 1, kind: 'wild', extra: '' }, 'enemy');
+  enemies.forEach(e => { e.overworld = true; });
+  return { ...base, kind: 'battle', enemies };
+}
+
 /** Set a shop's discount (0 to 100%), always from each item's first price, so changing it twice doesn't stack. */
 export function setShopOff(sh: { stock: LootLine[]; off?: number }, off: number) {
   sh.off = Math.max(0, Math.min(100, Math.round(off) || 0));

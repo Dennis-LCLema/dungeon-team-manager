@@ -673,15 +673,15 @@ function DmBattleTools() {
 const STAT_SHORT: Record<string, string> = { atk: 'STR', spe: 'DEX', def: 'CON', spa: 'INT', spd: 'WIS', heart: 'CHA' };
 /** The DM can ask the AI how hard a stunt should be. It only suggests: the DM taps to use it, or rules it another way. */
 function StuntAdvice({ text, actor, target, onUse }: { text: string; actor: Fighter; target: Fighter | null; onUse: (level: string, stat: string) => void }) {
-  const [busy, setBusy] = useState(false), [r, setR] = useState<StuntRuling | null>(null);
-  const go = () => {
-    setBusy(true); setR(null);
+  const [busy, setBusy] = useState(true), [r, setR] = useState<StuntRuling | null>(null);
+  const fetchRuling = () =>
     suggestStunt({ text, actor: T(actor.species), actorTypes: typesOf(actor), level: actor.level, target: target ? T(target.species) : undefined, targetTypes: target ? typesOf(target) : undefined })
       .then(setR).catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false));
-  };
+  // Ask as soon as the stunt reaches the DM, so the suggestion is waiting without a tap (once per stunt: the card is keyed by its text).
+  useEffect(() => { void fetchRuling(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ flexBasis: '100%' }}>
-      <button className="btn sm" disabled={busy} onClick={go}>{busy ? <><span className="spin" /> The AI is thinking…</> : '🤖 Ask the AI for a ruling'}</button>
+      {busy ? <span className="small"><span className="spin" /> The AI is thinking…</span> : r ? null : <button className="btn sm" onClick={() => { setBusy(true); void fetchRuling(); }}>🤖 Ask the AI again</button>}
       {r ? (
         <div className="small" style={{ marginTop: 6 }} role="status">
           <b>AI suggests: {r.level === 'no' ? 'not possible' : `${STUNTS[r.level].n} (${STUNTS[r.level].dc})`}, {STAT_SHORT[r.stat]} check.</b> {r.reason}{' '}

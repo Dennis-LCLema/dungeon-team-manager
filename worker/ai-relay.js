@@ -37,7 +37,9 @@ export default {
 
     let body;
     try { body = await request.json(); } catch { return reply(400, { error: 'The request was not valid JSON.' }); }
-    if (body.code !== env.GAME_CODE) return reply(403, { error: 'Wrong game code.' });
+    // Forgiving about how the secret was typed: capitals, spaces, or the whole invite link instead of just the code.
+    const norm = s => String(s || '').trim().toLowerCase().replace(/^.*[?&]game=/, '');
+    if (!body.code || norm(body.code) !== norm(env.GAME_CODE)) return reply(403, { error: 'Wrong game code.' });
     const { system, user, schema } = body;
     if (typeof system !== 'string' || typeof user !== 'string' || !schema || typeof schema !== 'object') return reply(400, { error: 'The request needs system, user and schema.' });
     if (system.length + user.length > 24000) return reply(413, { error: 'The request is too long.' });

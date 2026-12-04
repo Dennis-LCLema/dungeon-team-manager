@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Avatar, InCharacter, RarChip, TypeChip, Types, run } from '../components/common';
-import { mapDecor } from '../components/mapDecor';
+import { mapDecor, nodeDecor } from '../components/mapDecor';
 import { SellList, ShopDm, ShopList, sellTM, tmPrice } from '../components/Shop';
 import { CAST, RAR, ITEM_BY_ID, KIND, STARTER_QUESTS, TEAMS, TYPES, type CastMember, LAB_FLOORS, LAYERS, TCOL, labLvl, layerLvl, ringOf } from '../game/data';
 import { rollSurprise, startBattle, startRivalSpar } from '../game/battle';
@@ -8,7 +8,7 @@ import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById
 import { addItemTo, addLoot, addWallet, chargeTeam, completeQuest, defOf, looseDef, takeOne, defByName, gachaChances, gachaPrice, nameOf, payTeam, pullTM, walletOf, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
 import { G, addLog, ask, isDM, me, owns, setUi, toast, update, useGame } from '../game/store';
 import { growFarm } from '../game/farm';
-import { aiReady, questEncounter, themedShop } from '../game/ai';
+import { aiReady, questEncounter, themedShop, townEncounter } from '../game/ai';
 import type { Enemy, Fighter, World } from '../game/types';
 import { getPokemonAny } from '../game/dex';
 import { T, money, uid } from '../lib/util';
@@ -26,7 +26,7 @@ export function EnemyList({ list }: { list: Enemy[] | undefined }) {
 function look(n: WorldNode) {
   if (isGuild(n)) return { g: '🏅', sub: 'Quests · Free beds · Guild gear' };
   if (n.id.endsWith(':h-market')) return { g: '🛒', sub: 'Shops · TM Gacha · TM trader' };
-  return { g: KIND[n.kind].g, sub: { waystone: 'Teleport', haven: 'Rest · Shops', wild: 'Explore · Quests', rift: 'High risk, high reward', stairs: 'Dungeon floors' }[n.kind] };
+  return { g: KIND[n.kind].g, sub: { waystone: 'Teleport', haven: 'Rest · Shops', town: 'People · Trouble', wild: 'Explore · Quests', rift: 'High risk, high reward', stairs: 'Dungeon floors' }[n.kind] };
 }
 
 function WorldMap({ k, nodes, sel, onSel }: { k: number; nodes: WorldNode[]; sel: string; onSel: (id: string) => void }) {
@@ -47,7 +47,7 @@ function WorldMap({ k, nodes, sel, onSel }: { k: number; nodes: WorldNode[]; sel
         <filter id="wglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" /></filter>
       </defs>
       <rect width="1000" height="640" fill={`url(#wsky${k})`} />
-      <g dangerouslySetInnerHTML={{ __html: mapDecor(k) }} />
+      <g dangerouslySetInnerHTML={{ __html: mapDecor(k) + nodeDecor(k, nodes) }} />
       <rect width="1000" height="640" fill="url(#wvig)" />
       {nodes.filter(n => n !== way).map(n => curve(way, n))}
       {stairs ? nodes.filter(n => n.kind === 'wild').map(n => curve(n, stairs)) : null}
@@ -323,20 +323,8 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
     questEncounter({ title: q.title, giver: q.giver, area: n.n, areaDescription: n.d, layer: LAYERS[k].n }).then(start).catch((e: Error) => toast(e.message, 'bad')).finally(() => setQuestBusy(false));
   };
   const areaEv = (fn: (ev: NonNullable<typeof w.area[string]>) => void) => run(() => update(d => { const ev = d.world.area[d.world.at]; if (ev && !ev.done) fn(ev); }));
-  let body: React.ReactNode = null;
-  if ((n.kind === 'wild' || n.kind === 'rift') && layerClosed(k)) {
-    body = <div className="safe">Closed for good. The team cleared the Labyrinth below this layer, so its wild Pokémon and Rifts have moved on. Shops, rest and the Waystone still work.</div>;
-  } else if (n.kind === 'haven') {
-    body = <>
-      <div className="safe">Safe Zone: no battles here. {dm ? '' : 'Dennis can give the team a free long rest.'}</div>
-      {dm ? <div className="row" style={{ margin: '8px 0' }}><button className="btn" onClick={() => { update(() => { lootTeam().forEach(longRest); growFarm(); addLog(`The team rested at ${n.n}. HP, PP and assists are restored.`); }); toast('Long rest: everyone is fully healed.'); }}>Long rest here (free)</button></div> : null}
-      <Stores n={n} k={k} />
-    </>;
-  } else if (n.kind === 'wild') {
-    const ev = w.area[n.id];
-    body = <>
-      <p className="small muted tip" style={{ marginTop: 0 }}>Wild Pokémon around level {lvl + 1}{LAYERS[k].types.length ? ', mostly ' + LAYERS[k].types.map(T).join('/') + ' types' : ''}. <b>High risk, high reward:</b> 1.5× XP and better loot, until the team clears the Labyrinth below this layer.</p>
-      {ev ? (
+  const ev = w.area[n.id];
+  const evCard = ev ? (
         <div className="event">
           <div className="small muted">{ev.quest ? `📜 Quest: ${w.quests.find(q => q.id === ev.quest)?.title || ''}` : ev.roll ? `Exploration roll: d20 ${ev.roll}` : 'Dennis chose this.'}</div>
           <p style={{ margin: '4px 0 8px' }}><b>{ev.text}</b></p>
@@ -373,10 +361,11 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
           {ev.kind === 'treasure' ? (ev.done ? <p className="small">The chest is empty.</p> : dm ? (
             <button className="btn primary" onClick={() => { areaEv(e2 => { e2.done = true; addLoot(rollChest(layerLvl(G().world.layer), false)); }); toast('Chest opened. Hand out the loot in DM tools.'); }}>Open the chest</button>
           ) : null) : null}
+          {ev.kind === 'scene' && dm ? <button className="btn sm" onClick={() => update(d => { delete d.world.area[n.id]; })}>End the scene</button> : null}
           {dm && ev.quest && w.quests.some(q => q.id === ev.quest && !q.done) ? <button className="btn sm" style={{ marginTop: 8 }} disabled={ev.kind === 'battle' && !ev.done} onClick={() => run(() => update(d => completeQuest(d, ev.quest!)))}>✅ Complete the quest and pay the reward</button> : null}
         </div>
-      ) : null}
-      {dm && w.quests.some(q => !q.done) ? (
+      ) : null;
+  const questPick = dm && w.quests.some(q => !q.done) ? (
         <div className="row" style={{ marginTop: 10, gap: 6, flexWrap: 'wrap' }}>
           <select aria-label="Play a quest here" style={{ width: 'auto', maxWidth: '100%' }} value="" disabled={questBusy || (!!ev && ev.kind === 'battle' && !ev.done)} onChange={e => playQuest(e.target.value)}>
             <option value="">📜 Play a quest here…</option>
@@ -384,7 +373,57 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
           </select>
           {questBusy ? <span className="small"><span className="spin" /> The AI is setting the scene…</span> : null}
         </div>
+      ) : null;
+  // In a town the DM stages the encounter: a description, what kind of trouble it is, and (if they like) who is in it.
+  const [idea, setIdea] = useState(''), [tKind, setTKind] = useState(''), [tWho, setTWho] = useState(''), [tBusy, setTBusy] = useState(false);
+  const stage = () => {
+    const text = idea.trim(), pick = tKind || (aiReady() ? 'ai' : 'scene');
+    const start = (plan: QuestPlan) => run(() => update(d => {
+      const nn = nodeById(d.world.at);
+      if (!nn || nn.id !== n.id) return;
+      d.world.area[nn.id] = questEvent(d.world.layer, nn, undefined, plan, tWho);
+      addLog(`${nn.n}: ${plan.scene}`, 'story');
+      setIdea(''); setTWho('');
+    }));
+    if (pick !== 'ai') { start({ kind: pick as QuestPlan['kind'], scene: text, types: [] }); return; }
+    setTBusy(true);
+    townEncounter({ idea: text, town: n.n, townDescription: n.d, layer: LAYERS[k].n }).then(start).catch((e: Error) => toast(e.message, 'bad')).finally(() => setTBusy(false));
+  };
+  let body: React.ReactNode = null;
+  if ((n.kind === 'wild' || n.kind === 'rift') && layerClosed(k)) {
+    body = <div className="safe">Closed for good. The team cleared the Labyrinth below this layer, so its wild Pokémon and Rifts have moved on. Shops, rest and the Waystone still work.</div>;
+  } else if (n.kind === 'haven') {
+    body = <>
+      <div className="safe">Safe Zone: no battles here. {dm ? '' : 'Dennis can give the team a free long rest.'}</div>
+      {dm ? <div className="row" style={{ margin: '8px 0' }}><button className="btn" onClick={() => { update(() => { lootTeam().forEach(longRest); growFarm(); addLog(`The team rested at ${n.n}. HP, PP and assists are restored.`); }); toast('Long rest: everyone is fully healed.'); }}>Long rest here (free)</button></div> : null}
+      <Stores n={n} k={k} />
+    </>;
+  } else if (n.kind === 'town') {
+    const fighting = !!ev && ev.kind === 'battle' && !ev.done;
+    body = <>
+      <p className="small muted tip" style={{ marginTop: 0 }}>A town, not a Safe Zone. Anything can happen here: rogue crews, rebels, strangers with offers. {dm ? 'You set the scene.' : 'Dennis sets the scene.'}</p>
+      {evCard}
+      {dm ? (
+        <div className="loot" style={{ marginTop: 10 }}>
+          <label>What is going on in town?<textarea rows={2} value={idea} maxLength={300} placeholder="e.g. A rogue crew is shaking down the stall owners, and their leader spots the team" onChange={e => setIdea(e.target.value)} /></label>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 6 }}>
+            <label style={{ flex: '1 1 150px' }}>It is<select value={tKind || (aiReady() ? 'ai' : 'scene')} onChange={e => setTKind(e.target.value)}>
+              {aiReady() ? <option value="ai">🤖 Let the AI decide</option> : null}
+              <option value="scene">Just a scene (talking)</option><option value="battle">A fight</option><option value="rescue">Someone needs help</option><option value="treasure">A hidden stash</option>
+            </select></label>
+            <label style={{ flex: '2 1 180px' }}>Who is in a fight (optional)<input value={tWho} maxLength={120} placeholder="e.g. Scraggy, Krokorok" onChange={e => setTWho(e.target.value)} /></label>
+            <button className="btn primary" disabled={tBusy || fighting || idea.trim().length < 3} onClick={stage}>{tBusy ? <><span className="spin" /> Setting the scene…</> : 'Start it'}</button>
+          </div>
+          <p className="small muted" style={{ margin: '6px 0 0' }}>Name Pokémon to choose who fights; leave it empty and the app picks foes that fit this layer. For shops, use “Open a shop or merchant” above.</p>
+        </div>
       ) : null}
+      {questPick}
+    </>;
+  } else if (n.kind === 'wild') {
+    body = <>
+      <p className="small muted tip" style={{ marginTop: 0 }}>Wild Pokémon around level {lvl + 1}{LAYERS[k].types.length ? ', mostly ' + LAYERS[k].types.map(T).join('/') + ' types' : ''}. <b>High risk, high reward:</b> 1.5× XP and better loot, until the team clears the Labyrinth below this layer.</p>
+      {evCard}
+      {questPick}
       {dm ? (
         <div className="row" style={{ marginTop: 10 }}>
           <button className={`btn ${ev ? '' : 'primary'}`} disabled={!!ev && ev.kind === 'battle' && !ev.done}
@@ -657,7 +696,7 @@ export default function WorldView() {
     if (!n) return;
     d.world.at = n.id; d.world.votes = {};
     if (n.kind === 'haven') { Object.keys(d.world.shop).forEach(x => { if (x.startsWith(n.id + '/')) delete d.world.shop[x]; }); if (isGuild(n)) d.world.shop[n.id + '/guild'] = { stock: rollGuildShop() }; else d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) }; }
-    if (n.kind === 'wild') delete d.world.area[n.id];
+    if (n.kind === 'wild' || n.kind === 'town') delete d.world.area[n.id];
     addLog(`The team traveled to ${n.n}.`);
   });
   const vote = (id: string) => update(d => { const nm = me()!.name; if (d.world.votes[nm] === id) delete d.world.votes[nm]; else d.world.votes[nm] = id; });

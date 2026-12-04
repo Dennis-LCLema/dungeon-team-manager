@@ -157,7 +157,8 @@ export interface Dungeon {
   start?: number; gatekeeper?: string | null;
 }
 export interface AreaEv {
-  kind: 'battle' | 'forage' | 'merchant' | 'rescue' | 'treasure'; roll: number; text: string; enemies?: Enemy[];
+  /** `scene` is just something happening, with nothing to roll yet. */
+  kind: 'battle' | 'forage' | 'merchant' | 'rescue' | 'treasure' | 'scene'; roll: number; text: string; enemies?: Enemy[];
   item?: LootLine; stock?: LootLine[]; xp?: number; poke?: number; done?: boolean; off?: number; asks?: ItemAsk[];
   /** The quest this encounter plays out. */ quest?: string;
 }

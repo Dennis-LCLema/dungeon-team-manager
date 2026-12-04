@@ -2,7 +2,7 @@
    The Labyrinth has 40 floors. Every 5 floors a Gatekeeper guards the way down, and beyond it a new overworld (a Layer)
    opens with Safe Zones, wild areas, two Red Rifts, a Waystone for teleporting, and the next descent. */
 import { clampN, roll, toID, uid } from '../lib/util';
-import { CAST, FLAVOR, ITEMS, ITEM_BY_ID, LAB_FLOORS, LAYERS, NODE_POS, RAR, RESCUES, THEME, TRAPS, labLvl, layerLvl } from './data';
+import { CAST, FLAVOR, ITEMS, ITEM_BY_ID, LAB_FLOORS, LAYERS, NODE_POS, TOWNS, RAR, RESCUES, THEME, TRAPS, labLvl, layerLvl } from './data';
 import { dex } from './dex';
 import { G, addLog, me } from './store';
 import type { AreaEv, Dungeon, Enemy, FloorMap, LootLine } from './types';
@@ -160,12 +160,14 @@ export function leaveDungeon(msg: string) {
 }
 
 /* ---------- Overworld ---------- */
-export interface WorldNode { id: string; kind: 'waystone' | 'haven' | 'wild' | 'rift' | 'stairs'; t?: string | null; n: string; d: string; pos: [number, number] }
+export interface WorldNode { id: string; kind: 'waystone' | 'haven' | 'town' | 'wild' | 'rift' | 'stairs'; t?: string | null; n: string; d: string; pos: [number, number] }
 export function layerNodes(k: number): WorldNode[] {
   const L = LAYERS[k], out: WorldNode[] = [];
   out.push({ id: k + ':waystone', kind: 'waystone', n: k ? `${L.n} Waystone` : 'Waystone of Beginnings', d: 'An ancient ring of stone humming with Unown script. Touch it to teleport to any Waystone you have reached.', pos: NODE_POS.waystone });
   L.havens.forEach((h, i) => out.push({ id: `${k}:h-${h.k}`, kind: 'haven', t: h.t, n: h.n, d: h.d, pos: NODE_POS['h' + i] }));
-  L.wilds.forEach((x, i) => out.push({ id: `${k}:w-${x.k}`, kind: 'wild', n: x.n, d: x.d, pos: L.wilds.length === 1 ? [500, L.havens.length > 2 ? 430 : 390] : NODE_POS['w' + i] }));
+  L.wilds.forEach((x, i) => out.push({ id: `${k}:w-${x.k}`, kind: 'wild', n: x.n, d: x.d, pos: L.wilds.length === 1 ? [240, 440] : NODE_POS['w' + i] }));
+  // The town takes the middle of the map; on a layer with a third Safe Zone, the two share the middle row.
+  if (TOWNS[k]) out.push({ id: k + ':town', kind: 'town', n: TOWNS[k].n, d: TOWNS[k].d, pos: L.wilds.length === 1 ? [500, 285] : L.havens.length > 2 ? [605, 345] : [500, 300] });
   L.rifts.forEach((x, i) => out.push({ id: `${k}:r-${x.k}`, kind: 'rift', n: x.n, d: x.d, pos: NODE_POS['r' + i] }));
   if (k < LAYERS.length - 1) {
     out.push({ id: k + ':stairs', kind: 'stairs', n: k ? `Descent to Floor ${5 * k + 1}` : 'The Labyrinth Gate',
@@ -233,14 +235,15 @@ export function rollDmShop(kind: string, k: number) {
 export const rollGuildShop = () => ITEMS.filter(i => i.guild).map(d => Object.assign(lootLine(d, 'Guild store', ''), { price: d.v, sold: false }));
 
 /** What a quest turns into out in a wild area. */
-export interface QuestPlan { kind: 'battle' | 'rescue' | 'treasure'; scene: string; types: string[] }
+export interface QuestPlan { kind: 'battle' | 'rescue' | 'treasure' | 'scene'; scene: string; types: string[] }
 /** Build the encounter for a quest. Foes are rolled by the usual rules, so they stay balanced; the plan only picks their types.
     The quest's own reward is still paid when the DM completes the quest. */
-export function questEvent(k: number, node: WorldNode, questId: string, plan: QuestPlan): AreaEv {
-  const lvl = layerLvl(k), base = { roll: 0, text: plan.scene, quest: questId };
+export function questEvent(k: number, node: WorldNode, questId: string | undefined, plan: QuestPlan, species = ''): AreaEv {
+  const lvl = layerLvl(k), base = { roll: 0, text: plan.scene, ...(questId ? { quest: questId } : {}) };
+  if (plan.kind === 'scene') return { ...base, kind: 'scene' };
   if (plan.kind === 'treasure') return { ...base, kind: 'treasure' };
   if (plan.kind === 'rescue') return { ...base, kind: 'rescue', xp: 20 * lvl, poke: 40 * lvl };
-  const enemies = rollEncounter({ state: 'in', name: node.n, lvl: Math.min(20, lvl + 1), types: plan.types.length ? plan.types : LAYERS[k].types, floor: 1, kind: 'wild', extra: '' }, 'enemy');
+  const enemies = rollEncounter({ state: 'in', name: node.n, lvl: Math.min(20, lvl + 1), types: plan.types.length ? plan.types : LAYERS[k].types, floor: 1, kind: 'wild', extra: species }, 'enemy'); // `species`: the DM named who is in it
   enemies.forEach(e => { e.overworld = true; });
   return { ...base, kind: 'battle', enemies };
 }

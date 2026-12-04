@@ -1,5 +1,5 @@
 // Background art for each overworld layer, as SVG markup built only from fixed numbers and colors (no user text).
-import { LAYERS } from '../game/data';
+import { LAYERS, ringOf } from '../game/data';
 
 function rng(seed: number){ let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const mapCache: Record<number, string> = {};
@@ -11,7 +11,7 @@ export function mapDecor(k: number){
   switch(L.motif){
     case 'town':
       s += `<path d="M0 360 Q 250 300 500 350 T 1000 330 V640 H0Z" fill="${P.ground}" opacity=".9"/><path d="M0 420 Q 300 380 600 430 T 1000 410 V640 H0Z" fill="#24382c"/>`;
-      for(let i = 0; i < 30; i++){ const x = r(30, 970), y = r(350, 600), w = r(26, 44), h = r(20, 30); if(x > 150 && x < 810 && x + w > 350 && x < 640) continue; if(x < 330 && y < 470 && x > 170) continue; s += `<rect x="${x | 0}" y="${y | 0}" width="${w | 0}" height="${h | 0}" fill="#3a2a2a" opacity=".85"/><path d="M${(x - 4) | 0} ${y | 0} L${(x + w / 2) | 0} ${(y - h * .8) | 0} L${(x + w + 4) | 0} ${y | 0}Z" fill="#6b2f3a"/><rect x="${(x + w / 2 - 4) | 0}" y="${(y + 8) | 0}" width="8" height="8" fill="${P.glow}" opacity=".9"/>`; }
+      for(let i = 0; i < 30; i++){ const x = r(30, 970), y = r(350, 600), w = r(26, 44), h = r(20, 30); if(x + w > 340 && x < 660) continue; if(x < 330 && y < 470 && x > 170) continue; s += `<rect x="${x | 0}" y="${y | 0}" width="${w | 0}" height="${h | 0}" fill="#3a2a2a" opacity=".85"/><path d="M${(x - 4) | 0} ${y | 0} L${(x + w / 2) | 0} ${(y - h * .8) | 0} L${(x + w + 4) | 0} ${y | 0}Z" fill="#6b2f3a"/><rect x="${(x + w / 2 - 4) | 0}" y="${(y + 8) | 0}" width="8" height="8" fill="${P.glow}" opacity=".9"/>`; }
       glowDots(40, '#fff6d6', 0, 260, [.6, 1.6]);
       { // The Explorers' Guild: a stone hall with banners (left). Lumen Market: striped stalls under lanterns (right).
         const win = (x: number, y: number) => `<rect x="${x}" y="${y}" width="14" height="18" rx="7" fill="#ffd37a"/>`;
@@ -73,4 +73,73 @@ export function sceneUrl(k: number) {
   const P = (LAYERS[k] || LAYERS[0]).pal;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.sky}"/><stop offset=".55" stop-color="${P.mid}"/><stop offset="1" stop-color="${P.ground}"/></linearGradient><filter id="wglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs><rect width="1000" height="640" fill="url(#s)"/>${mapDecor(LAYERS[k] ? k : 0)}</svg>`;
   return (urlCache[k] = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+}
+
+/* ---------- A small scene under every place, so the map shows what each one is ---------- */
+type Spot = { id: string; kind: string; pos: [number, number]; t?: string | null };
+const PATCH: Record<string, string> = { town: '#3f8a4a', forest: '#1d5a34', sea: '#1c4f70', storm: '#2c3360', lava: '#40190f', grave: '#2d1f4c', crystal: '#40297a', machine: '#243a33', throne: '#301713' };
+/** One thing that grows or lies in a wild area of this kind of layer, standing on (x, y). */
+function wildProp(motif: string, x: number, y: number, i: number, glow: string) {
+  switch (motif) {
+    case 'forest': return i % 4 === 3 ? `<rect x="${x - 1}" y="${y - 7}" width="3" height="7" fill="#e9e2c9"/><ellipse cx="${x}" cy="${y - 8}" rx="6" ry="4" fill="${glow}" opacity=".9"/>`
+      : `<rect x="${x - 2}" y="${y - 5}" width="4" height="6" fill="#4a2f1c"/><path d="M${x} ${y - 38} l-10 18 h20Z M${x} ${y - 27} l-13 22 h26Z" fill="${i % 2 ? '#1f6b3a' : '#2a8048'}"/>`;
+    case 'sea': return `<path d="M${x - 13} ${y} q4 -19 13 -19 q10 2 13 19Z" fill="#3a5876"/><path d="M${x - 18} ${y + 3} q9 -7 18 0 t18 0" stroke="#bff6ff" stroke-opacity=".7" stroke-width="2" fill="none"/>`;
+    case 'storm': return `<path d="M${x - 10} ${y} l7 -28 l5 13 l4 -9 l6 24Z" fill="#434b82"/>` + (i % 3 ? '' : `<path d="M${x + 2} ${y - 46} l-6 11 h6 l-5 10" stroke="${glow}" stroke-width="2.5" fill="none"/>`);
+    case 'lava': return `<path d="M${x - 12} ${y} q3 -17 12 -17 q10 3 12 17Z" fill="#241009"/><circle cx="${x}" cy="${y - 22 - (i % 3) * 5}" r="${2 + i % 2}" fill="#ffab5c"/>`;
+    case 'grave': return i % 3 === 2 ? `<circle cx="${x}" cy="${y - 20}" r="5" fill="${glow}" opacity=".75" filter="url(#wglow)"/><circle cx="${x}" cy="${y - 20}" r="2.5" fill="#fff"/>`
+      : `<rect x="${x - 7}" y="${y - 20}" width="14" height="20" rx="7" fill="#4a3672"/><path d="M${x} ${y - 15} v9 M${x - 3} ${y - 12} h6" stroke="#1c1230" stroke-width="2"/>`;
+    case 'crystal': return `<path d="M${x} ${y} l-7 -22 l7 -11 l7 11Z" fill="${i % 2 ? '#ff9ce6' : '#8ff0ff'}" opacity=".85"/><path d="M${x} ${y} v-33" stroke="#fff" stroke-opacity=".5"/>`;
+    case 'machine': return `<circle cx="${x}" cy="${y - 11}" r="9" fill="none" stroke="${i % 2 ? '#6f8f84' : '#8a7a55'}" stroke-width="5" stroke-dasharray="5 3"/><circle cx="${x}" cy="${y - 11}" r="3" fill="${glow}"/>`;
+    case 'throne': return `<path d="M${x - 9} ${y} q1 -30 14 -34" stroke="#e3d3b8" stroke-width="4" stroke-linecap="round" fill="none"/>`;
+    default: return i % 3 === 0 ? `<path d="M${x} ${y} v-15" stroke="#6fbf5a" stroke-width="2"/><circle cx="${x}" cy="${y - 17}" r="5" fill="${['#ffd1e8', '#fff2a8', '#bcd9ff', '#ffb3b3'][i % 4]}"/><circle cx="${x}" cy="${y - 17}" r="2" fill="#ffb300"/>`
+      : `<path d="M${x} ${y} q-3 -11 -7 -13 M${x} ${y} q0 -13 1 -17 M${x} ${y} q3 -11 8 -12" stroke="#9be07a" stroke-width="2.5" stroke-linecap="round" fill="none"/>`;
+  }
+}
+const decorCache: Record<number, string> = {};
+export function nodeDecor(k: number, nodes: Spot[]) {
+  if (decorCache[k]) return decorCache[k];
+  const L = LAYERS[k], P = L.pal, R = rng(k * 104729 + 7), r = (a: number, b: number) => a + R() * (b - a);
+  const win = (x: number, y: number) => `<rect x="${x | 0}" y="${y | 0}" width="6" height="8" fill="#ffd37a"/>`;
+  let s = '';
+  for (const n of nodes) {
+    const [x, y] = n.pos;
+    if (n.kind === 'wild') {
+      s += `<ellipse cx="${x}" cy="${y + 34}" rx="128" ry="36" fill="${PATCH[L.motif] || PATCH.town}" opacity=".9"/><ellipse cx="${x}" cy="${y + 30}" rx="96" ry="24" fill="#fff" opacity=".05"/>`;
+      const props: [number, number][] = [];
+      for (let i = 0; i < 18; i++) { const a = r(0, Math.PI * 2), d = r(.45, 1), px = x + Math.cos(a) * 112 * d, py = y + 34 + Math.sin(a) * 28 * d; if (Math.abs(px - x) > 42) props.push([px | 0, py | 0]); }
+      props.sort((a, b) => a[1] - b[1]).forEach(([px, py], i) => { s += wildProp(L.motif, px, py, i, P.glow); });
+    } else if (n.kind === 'stairs') {
+      // The Labyrinth gate: a stone arch around a lit doorway, with steps leading down into it.
+      s += `<ellipse cx="${x}" cy="${y + 44}" rx="120" ry="20" fill="#000" opacity=".35"/>`
+        + `<path d="M${x - 44} ${y + 34} V${y - 52} Q${x} ${y - 104} ${x + 44} ${y - 52} V${y + 34}Z" fill="#7aa2ff" opacity=".55" filter="url(#wglow)"/>`
+        + `<path d="M${x - 40} ${y + 34} V${y - 52} Q${x} ${y - 98} ${x + 40} ${y - 52} V${y + 34}Z" fill="#070b1c"/>`
+        + [0, 1, 2].map(i => `<ellipse cx="${x}" cy="${y - 8}" rx="${34 - i * 9}" ry="${48 - i * 12}" fill="none" stroke="#9fc0ff" stroke-opacity="${.18 + i * .12}" stroke-width="2"/>`).join('')
+        + `<path d="M${x - 66} ${y + 34} V${y - 56} Q${x} ${y - 134} ${x + 66} ${y - 56} V${y + 34} H${x + 42} V${y - 52} Q${x} ${y - 100} ${x - 42} ${y - 52} V${y + 34}Z" fill="#5b5678" stroke="#2a2740" stroke-width="2"/>`
+        + `<path d="M${x - 66} ${y - 30} h24 M${x + 42} ${y - 30} h24 M${x - 66} ${y} h24 M${x + 42} ${y} h24 M${x - 38} ${y - 88} l10 16 M${x + 38} ${y - 88} l-10 16 M${x} ${y - 112} v18" stroke="#2a2740" stroke-width="2"/>`
+        + [[-54, -44], [54, -44], [-54, -14], [54, -14], [-54, 16], [54, 16]].map(([dx, dy]) => `<circle cx="${x + dx}" cy="${y + dy}" r="3.5" fill="#9fc0ff"/>`).join('')
+        + `<path d="M${x} ${y - 124} l8 10 l-8 10 l-8 -10Z" fill="#cfe0ff"/><circle cx="${x}" cy="${y - 114}" r="12" fill="#7aa2ff" opacity=".6" filter="url(#wglow)"/>`
+        + `<path d="M${x - 82} ${y + 46} h164 l-12 -12 h-140Z" fill="#48435f"/><path d="M${x - 98} ${y + 58} h196 l-14 -12 h-168Z" fill="#3a3650"/>`;
+    } else if (n.kind === 'waystone') {
+      s += `<path d="M${x - 16} ${y + 20} L${x - 40} ${y - 92} H${x + 40} L${x + 16} ${y + 20}Z" fill="#d8b8ff" opacity=".13"/><ellipse cx="${x}" cy="${y + 30}" rx="84" ry="20" fill="#2b2740" opacity=".9"/>`;
+      [-74, -52, 52, 74].forEach((dx, i) => { const h = i % 3 ? 34 : 26, sy = y + 30 - (Math.abs(dx) > 60 ? 0 : 8); s += `<rect x="${x + dx - 6}" y="${sy - h}" width="12" height="${h}" rx="4" fill="#7b74a3" stroke="#2a2740"/><circle cx="${x + dx}" cy="${sy - h + 9}" r="2.5" fill="#e9d8ff"/>`; });
+    } else if (n.kind === 'rift') {
+      s += `<ellipse cx="${x}" cy="${y + 24}" rx="96" ry="30" fill="#ff2d55" opacity=".4" filter="url(#wglow)"/>`;
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + r(0, .5); let px = x + Math.cos(a) * 30, py = y + 20 + Math.sin(a) * 12, d = `M${px | 0} ${py | 0}`; for (let j = 0; j < 3; j++) { px += Math.cos(a) * r(16, 26) + r(-8, 8); py += Math.sin(a) * r(5, 9) + r(-5, 5); d += ` L${px | 0} ${py | 0}`; } s += `<path d="${d}" stroke="#120409" stroke-width="7" stroke-linecap="round" fill="none"/><path d="${d}" stroke="#ff4d6d" stroke-width="2.5" stroke-linecap="round" fill="none"/>`; }
+      [-70, 66].forEach(dx => { s += `<path d="M${x + dx - 9} ${y + 30} l6 -30 l7 12 l5 18Z" fill="#2a0c14"/>`; });
+    } else if (n.kind === 'town') {
+      s += `<ellipse cx="${x}" cy="${y + 34}" rx="150" ry="24" fill="#241f33" opacity=".92"/>`;
+      [[-136, 46], [-104, 66], [-72, 40], [50, 44], [80, 72], [112, 50]].forEach(([dx, h], i) => {
+        const bx = x + dx, by = y + 34 - h, bw = 28;
+        s += `<rect x="${bx}" y="${by}" width="${bw}" height="${h}" fill="${i % 2 ? '#4c4468' : '#3d3656'}" stroke="#211c30"/>` + (i % 2 ? `<path d="M${bx - 3} ${by} l${bw / 2 + 3} -14 l${bw / 2 + 3} 14Z" fill="#7a4a4a"/>` : `<rect x="${bx - 2}" y="${by - 5}" width="${bw + 4}" height="6" fill="#5d5580"/>`);
+        for (let wy = by + 8; wy < y + 22; wy += 15) s += (R() < .8 ? win(bx + 5, wy) : '') + (R() < .8 ? win(bx + 17, wy) : '');
+      });
+      s += `<path d="M${x - 44} ${y + 34} V${y - 44} M${x + 44} ${y + 34} V${y - 44}" stroke="#6b4a32" stroke-width="4"/><path d="M${x - 44} ${y - 42} Q${x} ${y - 24} ${x + 44} ${y - 42}" stroke="#c9b27a" stroke-width="2" fill="none"/>` + [-30, -15, 0, 15, 30].map((dx, i) => `<path d="M${x + dx - 5} ${y - 37 + (2 - Math.abs(i - 2)) * 4} h10 l-5 11Z" fill="${['#ff8a70', '#ffd37a', '#8fd0ff'][i % 3]}"/>`).join('');
+    } else if (n.kind === 'haven' && k > 0) {
+      const c = n.t ? ringOf(n.t) : '#ffd37a';
+      s += `<ellipse cx="${x}" cy="${y + 34}" rx="132" ry="24" fill="${PATCH[L.motif] || '#2b3a35'}" opacity=".95"/>`;
+      [[-118, 30, 26], [-80, 38, 32], [48, 38, 32], [90, 30, 26]].forEach(([dx, bw, h]) => { const bx = x + dx, by = y + 34 - h; s += `<rect x="${bx}" y="${by}" width="${bw}" height="${h}" fill="#3b3344" stroke="#1d1826"/><path d="M${bx - 5} ${by} l${bw / 2 + 5} ${-h * .75} l${bw / 2 + 5} ${h * .75}Z" fill="${c}"/><rect x="${bx + bw / 2 - 4}" y="${by + h - 13}" width="8" height="13" fill="#ffd37a"/>`; });
+      s += `<path d="M${x - 42} ${y + 34} v-40 M${x + 42} ${y + 34} v-40" stroke="#6b4a32" stroke-width="3"/><circle cx="${x - 42}" cy="${y - 10}" r="6" fill="#ffe08a"/><circle cx="${x + 42}" cy="${y - 10}" r="6" fill="#ffe08a"/><circle cx="${x - 42}" cy="${y - 10}" r="12" fill="#ffe08a" opacity=".35" filter="url(#wglow)"/><circle cx="${x + 42}" cy="${y - 10}" r="12" fill="#ffe08a" opacity=".35" filter="url(#wglow)"/>`;
+    }
+  }
+  return decorCache[k] = s;
 }

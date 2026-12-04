@@ -246,13 +246,25 @@ export const LAYERS: Layer[] = ([
     rifts:[{ k:'egg', n:'The First Egg', d:'A chamber older than the Labyrinth itself. A cracked, pulsing egg of pure Shadow sits at its heart. This is where the Great Calamity began.' }, { k:'requiem', n:"Dragon's Requiem", d:'A graveyard of dragons that refuses to stay buried.' }], gate:'Lugia' }
 ] as Omit<Layer, "types">[]).map(L => ({ ...L, types: [] as string[] }));
 LAYERS.forEach((L, i) => { L.types = L.havens.map(h => h.t).filter((t): t is string => !!t && t !== 'normal').concat(L.havens.some(h => h.t === 'normal') && i !== 0 ? ['normal'] : []); });
+/** Every layer has one town: not a Safe Zone. The DM stages whatever the story needs there (rogue crews, rebels, strangers). */
+export const TOWNS: { n: string; d: string }[] = [
+  { n: 'Lantern Square', d: 'The crowded heart of Lumen Rest: notice boards, back alleys and a hundred conversations. Not everyone here answers to the Guild.' },
+  { n: 'Rootway Town', d: 'Houses strung along a giant root, joined by rope bridges. Travelers, smugglers and runaways all pass through.' },
+  { n: 'Saltwhistle Port', d: 'A harbor town on stilts. Every crew has a story, and half of them are lies.' },
+  { n: 'Kitewire Town', d: 'Homes lashed to the cliffs with cable and kite-string. The wind carries rumors faster than the couriers.' },
+  { n: 'Slagmarket', d: 'A mining town built on cooled lava. Whoever controls the water controls the town.' },
+  { n: "Mourner's Row", d: 'A street of crooked houses between the graves. The living and the dead both keep shops here.' },
+  { n: 'Glasswalk City', d: 'A city of mirrors and glass bridges. It is hard to know who is watching, or from where.' },
+  { n: 'Rivet Town', d: 'Workers, tinkerers and strikers packed between the furnaces. Something is always about to boil over.' },
+  { n: 'Lastlight Hold', d: 'The last town before the end of the Labyrinth. Everyone who lives here came down for a reason.' },
+];
 export const LAB_FLOORS = 40;
 export const layerLvl = (k: number) => k ? Math.min(20, Math.ceil(5 * k / 2)) : 1;
 export const labLvl = (f: number) => Math.min(20, Math.max(1, Math.ceil(f / 2)));
-export const NODE_POS: Record<string, [number, number]> = { waystone:[500, 92], h0:[195, 218], h1:[805, 218], h2:[500, 300], w0:[250, 430], w1:[750, 430], r0:[150, 548], r1:[850, 548], stairs:[500, 540] };
+export const NODE_POS: Record<string, [number, number]> = { waystone:[500, 92], h0:[195, 218], h1:[805, 218], h2:[375, 345], w0:[250, 430], w1:[750, 430], r0:[175, 548], r1:[825, 548], stairs:[500, 540] };
 export const RING: Record<string, string> = { dark:'#c2a58f', ghost:'#b7a0e6', dragon:'#a98bff', fighting:'#ff7d75', poison:'#de8be0', normal:'#e2dfb8', rock:'#d6c46a', ground:'#ecd08a' };
 export const ringOf = (t: string) => RING[t] || TCOL[t];
-export const KIND: Record<string, { n: string; g: string; c: string }> = { waystone:{ n:'Waystone', g:'✧', c:'#d8b8ff' }, haven:{ n:'Safe Zone', g:'⌂', c:'#ffd37a' }, wild:{ n:'Wild area', g:'❖', c:'#8ef0a7' }, rift:{ n:'Red Rift', g:'◈', c:'#ff4d6d' }, stairs:{ n:'Labyrinth', g:'▼', c:'#8fb2ff' } };
+export const KIND: Record<string, { n: string; g: string; c: string }> = { waystone:{ n:'Waystone', g:'✧', c:'#d8b8ff' }, town:{ n:'Town', g:'🏘️', c:'#ffb38a' }, haven:{ n:'Safe Zone', g:'⌂', c:'#ffd37a' }, wild:{ n:'Wild area', g:'❖', c:'#8ef0a7' }, rift:{ n:'Red Rift', g:'◈', c:'#ff4d6d' }, stairs:{ n:'Labyrinth', g:'▼', c:'#8fb2ff' } };
 export const THEME: Record<string, string[]> = {
   normal:['silkscarf', 'potion', 'apple', 'escaperope', 'escapeorb', 'explorerkit'], fire:['charcoal', 'firestone', 'sunstone', 'rawst', 'blastseed'], water:['mysticwater', 'waterstone', 'sitrus', 'kingsrock'],
   grass:['miracleseed', 'leafstone', 'sunstone', 'oran', 'lum', 'leafcloak'], bug:['silverpowder', 'sleepseed', 'stunseed', 'pecha'], electric:['magnet', 'thunderstone', 'cheri', 'quickclaw'],

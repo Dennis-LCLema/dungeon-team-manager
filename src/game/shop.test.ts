@@ -151,4 +151,15 @@ it('a TM sells from a bag for less than it is worth, guild gear stays in the gui
   const ev = questEvent(0, meadow, 'q1', cleanPlan({ kind: 'battle', scene: 'Something rustles.', types: ['bug', 'nonsense'] }, 'Find the Pichu'));
   expect([ev.kind, ev.quest, ev.enemies!.length > 0, ev.enemies!.every(e => e.overworld)]).toEqual(['battle', 'q1', true, true]);
   expect(() => cleanPlan({ kind: 'win' as 'battle', scene: '', types: [] }, 't')).toThrow(/could not use/);
+  // Every layer has exactly one town, apart from everything else on the map, and the DM can stage a scene or a named crew there.
+  const { LAYERS } = await import('./data');
+  LAYERS.forEach((_, k) => {
+    const ns = layerNodes(k);
+    expect(ns.filter(n => n.kind === 'town')).toHaveLength(1);
+    ns.forEach(a => ns.forEach(b => { if (a !== b) expect(Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1])).toBeGreaterThan(100); }));
+  });
+  const town = layerNodes(0).find(n => n.kind === 'town')!;
+  expect(questEvent(0, town, undefined, { kind: 'scene', scene: 'Rebels hand out leaflets.', types: [] })).toEqual({ roll: 0, text: 'Rebels hand out leaflets.', kind: 'scene' });
+  const crew = questEvent(0, town, undefined, { kind: 'battle', scene: 'A crew blocks the alley.', types: [] }, 'Scraggy, Sandile');
+  expect(crew.enemies!.every(e => /Scraggy|Sandile/.test(e.name))).toBe(true);
 });

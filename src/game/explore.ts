@@ -41,6 +41,9 @@ export function genFloor(dg: Dungeon): FloorMap {
     if (t === 'shop') { if (shop) t = 'treasure'; shop = true; }
     cells[k].t = t;
   });
+  // One Labyrinth floor in four hides the Rescue Corps camp, in a quiet room (a spring or an empty one).
+  const quiet = open.filter(k => cells[k].t === 'rest' || cells[k].t === 'empty');
+  if (dg.kind === 'labyrinth' && quiet.length && roll(4) === 1) cells[quiet[roll(quiet.length) - 1]].t = 'medic';
   const fights = open.filter(k => cells[k].t === 'enemy' || cells[k].t === 'house');
   if (fights.length < 2) open.filter(k => cells[k].t === 'empty').slice(0, 2 - fights.length).forEach(k => { cells[k].t = 'enemy'; });
   return m;
@@ -117,10 +120,11 @@ export function enterRoom(k: string) {
   if (['enemy', 'house', 'boss'].includes(c.t)) c.ev = { enemies: rollEncounter(dg, c.t) };
   else if (c.t === 'trap') c.ev = { trap: roll(TRAPS.length) - 1 };
   else if (c.t === 'shop') c.ev = { stock: rollShop(dg) };
+  else if (c.t === 'medic') CAST.filter(m => m.team === 'medics').forEach(m => { const w = G().world; if (!w.met[m.id]) { w.met[m.id] = true; (w.metAt ||= {})[m.id] = Date.now(); } });
   else if (c.t === 'empty') { c.ev = { flavor: FLAVOR[roll(FLAVOR.length) - 1] }; c.done = true; }
   const msg = ({
     enemy: 'Wild Pokémon appear!', house: "It's a Monster House!", boss: 'The boss of the dungeon blocks the way!', treasure: 'The team found a treasure chest.',
-    trap: `Click! The team stepped on a ${TRAPS[c.ev?.trap || 0].n}.`, shop: 'A Kecleon Shop!', rest: 'The team found a Wonder Spring.', stairs: 'The team found the stairs down.',
+    trap: `Click! The team stepped on a ${TRAPS[c.ev?.trap || 0].n}.`, shop: 'A Kecleon Shop!', rest: 'The team found a Wonder Spring.', medic: 'The team found the Rescue Corps camp! Brack the Garchomp waves them in.', stairs: 'The team found the stairs down.',
   } as Record<string, string>)[c.t];
   if (msg) addLog(`${dg.name}, floor ${dg.floor}: ${msg}`);
 }

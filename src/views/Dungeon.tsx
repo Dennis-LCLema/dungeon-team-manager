@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Avatar, HpBar, TypeChip, run } from '../components/common';
 import { SellList, ShopDm, ShopList } from '../components/Shop';
-import { LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
+import { CAST, LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
 import { announce, ek, enterRoom, finishRun, floorAnnounce, genFloor, leaveDungeon, mapNb, nextFloor, partyChars, rollEncounter } from '../game/explore';
-import { M, halveMoney, addLoot, avgLevel, equippedOf, maxHP, nameOf, rollChest, shortRestHeal } from '../game/rules';
+import { M, halveMoney, longRest, addLoot, avgLevel, equippedOf, maxHP, nameOf, rollChest, shortRestHeal } from '../game/rules';
 import { G, addLog, ask, canEdit, isDM, me, setUi, toast, update, useGame } from '../game/store';
 import type { Dungeon, FloorMap, TrapResult } from '../game/types';
 import { T, clampN, fmt, money, roll, rollDice } from '../lib/util';
@@ -164,6 +164,14 @@ function RoomPanel({ dg }: { dg: Dungeon }) {
       if (!c.done && dm) act = <button className="btn primary" onClick={trap}>{tr.save ? 'Roll saves for the team' : 'Spring the trap'}</button>;
       break;
     }
+    case 'medic':
+      body = <>
+        <p>{c.done ? 'The medics wave as the team heads back out, patched up and fed.' : 'Tents, a cooking fire and the smell of berry stew. The Hearthroot Rescue Corps has made camp here, and nothing wild dares come close: Brack the Garchomp is on guard.'}</p>
+        <div className="safe">Safe room: no battles here. The medics heal the whole team for free, once per visit.</div>
+        {CAST.filter(m => m.team === 'medics').map(m => <div className="list-item small" key={m.id}><span className="grow"><b>{m.name}</b> <span className="muted">{m.species} · {m.role}</span><div className="muted">{m.desc}</div></span></div>)}
+      </>;
+      if (!c.done && dm) act = <button className="btn primary" onClick={() => cell(cl => { if (cl.done) return; cl.done = true; partyChars().forEach(longRest); addLog('The Rescue Corps healed the whole team for free. HP and PP are full.'); })}>💗 The medics heal the team (free)</button>;
+      break;
     case 'rest':
       body = <p>{c.done ? 'The spring has gone still.' : 'A Wonder Spring bubbles here. Its water soothes tired Pokémon.'}</p>;
       if (!c.done && dm) act = <button className="btn primary" onClick={() => cell(cl => { if (cl.done) return; cl.done = true; partyChars().forEach(x => { x.hpCur = Math.min(maxHP(x), x.hpCur + shortRestHeal(x)); }); addLog('The team rested at a Wonder Spring and recovered some HP.'); })}>Rest here (short rest for everyone)</button>;
@@ -282,7 +290,7 @@ export default function DungeonView() {
         <section className="card">
           <div className="mapwrap"><FloorGrid m={dg.map} /></div>
           <div className="legend small muted">
-            {['start', 'enemy', 'house', 'treasure', 'trap', 'rest', 'shop', 'stairs', 'boss'].map(t => <span key={t}><b className={`t-${t}`}>{ROOM[t].g}</b> {ROOM[t].n}</span>)}
+            {['start', 'enemy', 'house', 'treasure', 'trap', 'rest', 'medic', 'shop', 'stairs', 'boss'].map(t => <span key={t}><b className={`t-${t}`}>{ROOM[t].g}</b> {ROOM[t].n}</span>)}
             <span><b>?</b> Unexplored</span>
           </div>
         </section>

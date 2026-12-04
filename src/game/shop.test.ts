@@ -3,8 +3,10 @@ import { expect, it } from 'vitest';
 import { addWallet, buy, walletOf } from '../components/Shop';
 import { ITEM_BY_ID } from './data';
 import { setDex } from './dex';
-import { setShopOff } from './explore';
-import { chargeTeam, createChar, gachaOdds, gachaPrice, lootLine, payTeam, pullTM } from './rules';
+import { genFloor, setShopOff } from './explore';
+import { chargeTeam, createChar, gachaChances, gachaOdds, gachaPrice, lootLine, payTeam, pullTM, tmDef, toTableMove } from './rules';
+import { HOMEBREW, getMove } from './dex';
+import { moveTraits } from './battle';
 import { mergeStorage, mergeWorld } from './sync';
 import { vi } from 'vitest';
 import { G, setUi, update } from './store';
@@ -50,17 +52,48 @@ it('team money is split between the players, and a shared cost is covered togeth
   });
 });
 
-it('the TM Gacha gets likelier and pricier with every layer, and a jackpot is a 110+ power move', () => {
+it('the TM Gacha has five rarities; the top two get likelier, and the price higher, with every layer', () => {
   expect([gachaOdds(0), gachaOdds(1), gachaOdds(8), gachaPrice(0), gachaPrice(8)]).toEqual([100, 90, 20, 300, 700]);
-  vi.spyOn(Math, 'random').mockReturnValue(0); // every die rolls 1
+  for (const layer of [0, 8]) {
+    const ch = gachaChances(layer);
+    expect(ch.map(c => c[0]).join('')).toBe('glruc');
+    expect(ch.reduce((t, c) => t + c[1], 0)).toBeCloseTo(100);
+    ch.forEach(c => expect(c[1]).toBeGreaterThan(0)); // always a slim chance of Godly
+  }
+  expect(gachaChances(0)[0][1]).toBeCloseTo(0.5);
+  expect(gachaChances(8)[0][1]).toBeCloseTo(2.5);
+  vi.spyOn(Math, 'random').mockReturnValue(0); // the luckiest roll
   const hit = pullTM(0)!;
-  vi.spyOn(Math, 'random').mockReturnValue(0.999); // every die rolls its top face
+  vi.spyOn(Math, 'random').mockReturnValue(0.999);
   const miss = pullTM(0)!;
   vi.restoreAllMocks();
-  expect(hit.tier).toBe('jackpot');
-  expect(hit.def.d).toMatch(/power 1[1-9]\d|power 2\d\d/);
-  expect(miss.tier).toBe('basic');
-  expect(miss.def.fx.tm).toBeTruthy();
+  expect([hit.tier, hit.def.r, hit.def.v]).toEqual(['g', 'g', 5000]);
+  expect([miss.tier, miss.def.r, miss.def.v]).toEqual(['c', 'c', 300]);
+});
+
+it('homebrew moves are real moves: a TM with a description, and effects the battle engine reads', () => {
+  for (const [id, h] of Object.entries(HOMEBREW)) {
+    const def = tmDef(id), mv = toTableMove(getMove(h.m[0]));
+    expect(def.r).toBe(h.r);
+    expect(def.d).toContain('Homebrew: ' + h.m[5]);
+    expect(mv.dice).toBeTruthy();
+  }
+  const tr = (n: string) => moveTraits(toTableMove(getMove(n)));
+  expect(tr('Ember Dash').quick).toBe(true);
+  expect(tr('Heartlight').drain).toBe(0.5);
+  expect(tr('Starfall').area).toBe('foes');
+  expect(tr('Rift Breaker').recharge).toBe(true);
+  expect(tr('Lumen Lance').crit19).toBe(true);
+  expect(tr('Tidal Verdict').sure).toBe(true);
+  expect(tr('Root Snare').bind).toBe(true);
+  expect(tr('Echo Howl').flinch).toBe(30);
+  expect(tr('Waystone Crash').recoil).toBeTruthy();
+});
+
+it('a Labyrinth floor can hide the Rescue Corps camp, and no other dungeon can', () => {
+  const count = (kind: 'labyrinth' | 'rift') => { let n = 0; for (let i = 0; i < 200; i++) if (Object.values(genFloor({ state: 'in', name: 'x', kind, floor: 1, floors: 3 }).cells).some(c => c.t === 'medic')) n++; return n; };
+  expect(count('labyrinth')).toBeGreaterThan(15);
+  expect(count('rift')).toBe(0);
 });
 
 it('two players acting at once: both wallets and both sold items survive', () => {

@@ -51,7 +51,7 @@ export const DIFF: Record<string, { n: string; hp: number; dmg: number; d: strin
   brutal:{ n:'Brutal', hp:1.6, dmg:1.5, d:'For a strong or high-level team. Expect someone to faint.' }
 };
 
-export const RAR: Record<string, string> = { c:'Common', u:'Uncommon', r:'Rare', v:'Very rare', l:'Legendary' };
+export const RAR: Record<string, string> = { c:'Common', u:'Uncommon', r:'Rare', v:'Very rare', l:'Legendary', g:'Godly' };
 export const CATS: Record<string, string> = { berry:'Berries', seed:'Seeds', orb:'Orbs', med:'Medicine', held:'Held items', weapon:'Weapons', armor:'Armor', evo:'Evolution items', shadow:'Purification', gear:'Explorer gear', treasure:'Treasure', gummi:'Gummis', tm:'TMs' };
 const It = (id: string, n: string, cat: string, r: string, v: number, d: string, fx?: Fx, extra?: Partial<ItemDef>): ItemDef => Object.assign({ id, n, cat, r, v, d, fx: fx || {} }, extra || {});
 export const ITEMS: ItemDef[] = [
@@ -172,7 +172,7 @@ export const ITEM_BY_NAME: Record<string, ItemDef> = Object.fromEntries(ITEMS.ma
 
 export const ROOM: Record<string, { n: string; g: string }> = {
   start:{ n:'Entrance', g:'S' }, empty:{ n:'Empty room', g:'·' }, enemy:{ n:'Wild Pokémon', g:'⚔' }, house:{ n:'Monster House', g:'!' },
-  treasure:{ n:'Treasure chest', g:'◆' }, trap:{ n:'Trap', g:'▲' }, rest:{ n:'Wonder Spring', g:'✚' }, shop:{ n:'Kecleon Shop', g:'₽' },
+  treasure:{ n:'Treasure chest', g:'◆' }, trap:{ n:'Trap', g:'▲' }, rest:{ n:'Wonder Spring', g:'✚' }, medic:{ n:'Rescue Corps Camp', g:'♥' }, shop:{ n:'Kecleon Shop', g:'₽' },
   stairs:{ n:'Stairs down', g:'▼' }, boss:{ n:'Boss', g:'★' }
 };
 export const TRAPS: { n: string; save?: StatKey; dc?: number; dmg?: string; half?: boolean; d: string; special?: string }[] = [
@@ -342,6 +342,10 @@ export const CAST: CastMember[] = [
     desc: 'Grows healing flowers in her own hair. Hands out Oran Berries like candy.' },
   { id: 'haul', team: 'medics', name: 'Haul', species: 'Mudbray', role: 'Stretcher carrier',
     desc: 'Has carried half the guild out of the Labyrinth on his back. Says almost nothing.' },
+  { id: 'brack', team: 'medics', name: 'Brack', species: 'Garchomp', role: 'Camp guard',
+    desc: 'Stands at the edge of the camp and has never once sat down. Nothing wild comes within a tail-length of the medics while he is watching.' },
+  { id: 'posy', team: 'medics', name: 'Posy', species: 'Blissey', role: 'Camp cook and night nurse',
+    desc: 'Keeps a pot of berry stew going in every camp. Nobody leaves her tent hungry or hurt.' },
   // Shopkeepers
   { id: 'kecleon', keeper: true, layer: 0, name: 'Lark and Lev', species: 'Kecleon', role: 'Shopkeepers · Lumen Market',
     desc: 'Brothers who run every stall in town. Lark haggles, Lev remembers every debt.' },

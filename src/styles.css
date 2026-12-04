@@ -475,3 +475,11 @@ main{padding-bottom:84px}
 @media (pointer:coarse){.btn{min-height:44px}.btn.sm{min-height:40px}main summary{min-height:44px;display:flex;align-items:center}}
 .howto{margin-top:4px}
 .howto summary{cursor:pointer;color:var(--accent);font-weight:700}
+
+.r-g{color:#ff7ad9;text-shadow:0 0 8px color-mix(in srgb,#ff7ad9 60%,transparent)}
+.t-medic>span,b.t-medic{color:#ff8fb1}
+/* Battle text never gets cut off: long names ("Shadow Garchomp") take a second line under the sprite, and status
+   chips with their rule text wrap inside the card instead of running off the screen. */
+.fig>span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;text-align:center;line-height:1.15}
+.combatant .tag,.combatant .eff{white-space:normal;border-radius:10px;text-align:left}
+.combatant ol{overflow-wrap:anywhere}

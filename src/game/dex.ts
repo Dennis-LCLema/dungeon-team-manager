@@ -24,14 +24,28 @@ export const dex = (): Dex => {
   return DEX;
 };
 export const dexReady = () => !!DEX;
+/** Homebrew moves, made for this campaign: [name, type, class, power, PP, description] and the rarity of each one's TM.
+    The description is written the way the Pokédex writes its own, because the battle engine reads the effect from it. */
+export const HOMEBREW: Record<string, { m: Dex['m'][string]; r: string }> = {
+  emberdash: { r: 'c', m: ['Ember Dash', 'fire', 'physical', 45, 20, 'A burning sprint that strikes before the foe can blink. Usually goes first.'] },
+  rootsnare: { r: 'c', m: ['Root Snare', 'grass', 'physical', 40, 15, 'Roots burst from the floor and hold on. Traps and damages the target for 4-5 turns.'] },
+  echohowl: { r: 'u', m: ['Echo Howl', 'normal', 'special', 70, 15, 'A howl that bounces off the Labyrinth walls. 30% chance to make the target flinch.'] },
+  mosslantern: { r: 'u', m: ['Moss Lantern', 'grass', 'special', 75, 15, 'Glowing moss saps the target. User recovers 50% of the damage dealt.'] },
+  heartlight: { r: 'r', m: ['Heartlight', 'fairy', 'special', 90, 10, 'The warm light that opens Shadow hearts. User recovers 50% of the damage dealt.'] },
+  waystonecrash: { r: 'r', m: ['Waystone Crash', 'rock', 'physical', 100, 10, 'The user drops like a falling Waystone. Has 1/4 recoil.'] },
+  lumenlance: { r: 'l', m: ['Lumen Lance', 'psychic', 'special', 110, 5, 'A spear of light from Lumen Rest. High critical hit ratio.'] },
+  tidalverdict: { r: 'l', m: ['Tidal Verdict', 'water', 'special', 115, 5, 'A wave that finds its target wherever it hides. This move does not check accuracy.'] },
+  starfall: { r: 'g', m: ['Starfall', 'fairy', 'special', 130, 5, 'Stars rain through the cavern roof. Hits all adjacent foes.'] },
+  riftbreaker: { r: 'g', m: ['Rift Breaker', 'dragon', 'physical', 150, 5, 'A blow that cracks a Red Rift shut. User cannot move next turn.'] },
+};
 /** For tests and tools that read dex.json themselves. */
-export const setDex = (d: Dex) => { DEX = d; };
+export const setDex = (d: Dex) => { DEX = d; Object.entries(HOMEBREW).forEach(([id, h]) => { d.m[id] = h.m; }); };
 
 export function loadDex(): Promise<Dex> {
   if (!dexPromise) {
     dexPromise = fetch('dex.json')
       .then(r => { if (!r.ok) throw new Error('bad status'); return r.json(); })
-      .then((j: Dex) => (DEX = j))
+      .then((j: Dex) => { setDex(j); return j; })
       .catch(() => { dexPromise = null; throw new Error('The Pokédex data did not load. Reload the page to try again.'); });
   }
   return dexPromise;

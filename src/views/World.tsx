@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Avatar, InCharacter, TypeChip, Types, run } from '../components/common';
+import { Avatar, InCharacter, RarChip, TypeChip, Types, run } from '../components/common';
 import { mapDecor } from '../components/mapDecor';
 import { SellList, ShopDm, ShopList } from '../components/Shop';
-import { CAST, ITEM_BY_ID, KIND, STARTER_QUESTS, TEAMS, TYPES, type CastMember, LAB_FLOORS, LAYERS, TCOL, labLvl, layerLvl, ringOf } from '../game/data';
+import { CAST, RAR, ITEM_BY_ID, KIND, STARTER_QUESTS, TEAMS, TYPES, type CastMember, LAB_FLOORS, LAYERS, TCOL, labLvl, layerLvl, ringOf } from '../game/data';
 import { rollSurprise, startBattle, startRivalSpar } from '../game/battle';
 import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById, prepRun, rollHavenShop, rollDmShop, setShopOff, type WorldNode } from '../game/explore';
-import { addItemTo, addLoot, addWallet, chargeTeam, defByName, gachaOdds, gachaPrice, gachaStrong, nameOf, payTeam, pullTM, walletOf, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
+import { addItemTo, addLoot, addWallet, chargeTeam, defByName, gachaChances, gachaPrice, nameOf, payTeam, pullTM, walletOf, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
 import { G, addLog, ask, isDM, me, owns, setUi, toast, update, useGame } from '../game/store';
 import { growFarm } from '../game/farm';
 import type { Enemy, Fighter, World } from '../game/types';
@@ -98,19 +98,18 @@ function TmGacha({ k }: { k: number }) {
     if (!got) throw new Error('The machine is jammed. Try again in a moment.');
     addWallet(d, who.name, -price);
     addItemTo(c.items, got.def, 1);
-    addLog(`${who.name} spun the TM Gacha for ${money(price)} and got ${got.def.n}${got.tier === 'jackpot' ? ': JACKPOT!' : got.tier === 'strong' ? ', a strong one!' : '.'} It went to ${nameOf(c)}'s bag.`, 'item');
-    if (got.tier === 'jackpot') d.world.announce = { id: uid(), title: '🎰 TM GACHA JACKPOT', sub: `${who.name} pulled ${got.def.n}!`, tone: 'gold' };
+    addLog(`${who.name} spun the TM Gacha for ${money(price)} and got ${got.def.n} (${RAR[got.tier]})${got.tier === 'g' || got.tier === 'l' ? '!' : '.'} It went to ${nameOf(c)}'s bag.`, 'item');
+    if (got.tier === 'g' || got.tier === 'l') d.world.announce = { id: uid(), title: `🎰 ${RAR[got.tier].toUpperCase()} TM!`, sub: `${who.name} pulled ${got.def.n} from the TM Gacha!`, tone: 'gold' };
     setLast({ n: got.def.n, tier: got.tier });
   }));
   return (
     <section className="event" style={{ marginTop: 12 }}>
       <h3 style={{ margin: 0 }}>🎰 TM Gacha</h3>
       <p className="small" style={{ margin: '4px 0 6px' }}>One pull, one random TM for <b>{money(price)}</b>. Any Pokémon can learn any TM.</p>
-      <ul className="small muted" style={{ margin: '0 0 8px', paddingLeft: 18 }}>
-        <li><b>Jackpot</b> (110+ power): 1 in {gachaOdds(k)} here. The deeper the layer, the better the odds and the higher the price.</li>
-        <li><b>Strong</b> (80 to 105 power): {gachaStrong(k)}%.</li>
-        <li>Otherwise a basic TM (40 to 75 power).</li>
-      </ul>
+      <div className="row small" style={{ gap: 6, margin: '0 0 6px' }}>
+        {gachaChances(k).map(([r, p]) => <span key={r}><RarChip r={r} /> {p < 3 ? `1 in ${Math.round(100 / p)}` : `${Math.round(p)}%`}</span>)}
+      </div>
+      <p className="small muted" style={{ margin: '0 0 8px' }}>The deeper the layer, the better the odds of the top two, and the higher the price. A few homebrew moves hide in every rarity.</p>
       {player ? (mine.length ? (
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           {mine.length > 1 ? <select aria-label="Who gets the TM" value={dest} onChange={e => setTo(e.target.value)} style={{ width: 'auto' }}>{mine.map(c => <option key={c.id} value={c.id}>{nameOf(c)}'s bag</option>)}</select> : null}
@@ -118,7 +117,7 @@ function TmGacha({ k }: { k: number }) {
           <span className="small muted">You have {money(have)}.</span>
         </div>
       ) : null) : <p className="small muted" style={{ margin: 0 }}>Players pull with their own money.</p>}
-      {last ? <p className="small" style={{ margin: '8px 0 0' }} role="status">{last.tier === 'jackpot' ? '🎉 JACKPOT! ' : last.tier === 'strong' ? '✨ ' : ''}You got <b>{last.n}</b>. It's in the bag.</p> : null}
+      {last ? <p className="small" style={{ margin: '8px 0 0' }} role="status">{last.tier === 'g' ? '🌟 GODLY! ' : last.tier === 'l' ? '🎉 LEGENDARY! ' : last.tier === 'r' ? '✨ ' : ''}You got <b>{last.n}</b> <RarChip r={last.tier} />. It's in the bag.</p> : null}
     </section>
   );
 }

@@ -2,7 +2,7 @@
    must run inside update(); they read and write through G(). */
 import { T, roll, rollDice, slug, toID, uid, fmt, money } from '../lib/util';
 import { ABILITY_FX, CHART, DEMEANORS, DIFF, ITEMS, ITEM_BY_ID, ITEM_BY_NAME, LAYERS, NATURES, QUIZ, RAR, STATS, STATUS, type ItemDef } from './data';
-import { LVL_RATIO, dex, dexReady, evoLine, getEvos, getMove, getPokemonAny, type MegaForm } from './dex';
+import { HOMEBREW, LVL_RATIO, dex, dexReady, evoLine, getEvos, getMove, getPokemonAny, type MegaForm } from './dex';
 import { G, addLog, announce, isDM, me, toast } from './store';
 import type { AbilityFx, BagItem, Char, Stats, EvoTarget, Fighter, LootLine, Mon, Move, MoveClass, Shared, StatKey, Tree } from './types';
 import { BT, blog, knockout } from './battle';
@@ -429,10 +429,17 @@ export function halveMoney(s: Shared) {
 
 /* ---------- Items ---------- */
 export const rarName = (r: string) => RAR[r];
+/** How rare a TM is, from its move's power: Common up to 60, Uncommon to 80, Rare to 100, Legendary to 125, Godly 130+.
+    Status moves are Uncommon, and each homebrew move names its own. */
+export const tmRarity = (id: string) => {
+  const m = dexReady() ? dex().m[id] : null, p = m?.[3] || 0;
+  return HOMEBREW[id]?.r || (!m || m[2] === 'status' ? 'u' : p >= 130 ? 'g' : p >= 105 ? 'l' : p >= 85 ? 'r' : p >= 65 ? 'u' : 'c');
+};
+const TM_VALUE: Record<string, number> = { c: 300, u: 500, r: 900, l: 2000, g: 5000 };
 export function tmDef(id: string, name?: string): ItemDef {
-  const m = dexReady() ? dex().m[id] : null;
+  const m = dexReady() ? dex().m[id] : null, r = tmRarity(id);
   if (!m) return { id: 'tm', n: name || 'TM', cat: 'tm', r: 'u', v: 500, d: 'Teaches a move.', fx: { tm: id } };
-  return { id: 'tm', n: 'TM ' + m[0], cat: 'tm', r: 'u', v: 500, d: `Use: learn ${m[0]} (${T(m[1])}, ${m[2]}${m[3] ? ', power ' + m[3] : ''}).`, fx: { tm: id } };
+  return { id: 'tm', n: 'TM ' + m[0], cat: 'tm', r, v: TM_VALUE[r], d: `Use: learn ${m[0]} (${T(m[1])}, ${m[2]}${m[3] ? ', power ' + m[3] : ''}).${HOMEBREW[id] ? ' Homebrew: ' + m[5] : ''}`, fx: { tm: id } };
 }
 export function defOf(it: { itemId?: string; tm?: string; name?: string } | null | undefined): ItemDef | null {
   if (!it) return null;
@@ -576,17 +583,22 @@ export function randomTM(tier: number) {
   const ids = Object.keys(M0).filter(id => { const m = M0[id]; return m[2] !== 'status' && m[3] >= 40 && m[3] <= cap; });
   return ids.length ? tmDef(ids[roll(ids.length) - 1]) : null;
 }
-/** The TM Gacha: one pull is one random TM. A jackpot is a move with 110+ power: 1 in 100 on the surface and 10 better
-    with every layer down (1 in 20 at the bottom). A strong move (80 to 105 power) is 15%, +2% per layer. The price climbs
-    with the odds. */
+/** The TM Gacha: one pull is one random TM of a rolled rarity. On the surface: Godly 1 in 200, Legendary 1 in 100, Rare 8%,
+    Uncommon 25%, the rest Common. Every layer down the top two get likelier (Godly to 1 in 40, Legendary to 1 in 20 at
+    the bottom), Rare gains 1% and Uncommon 2%. The price climbs with the odds. */
 export const gachaOdds = (layer: number) => Math.max(20, 100 - 10 * layer);
-export const gachaStrong = (layer: number) => 15 + 2 * layer;
+export const gachaGodly = (layer: number) => Math.max(40, 200 - 20 * layer);
 export const gachaPrice = (layer: number) => 300 + 50 * layer;
-export function pullTM(layer: number): { def: ItemDef; tier: 'jackpot' | 'strong' | 'basic' } | null {
+/** Percent chance of each rarity on this layer, rarest first. */
+export function gachaChances(layer: number): [string, number][] {
+  const g = 100 / gachaGodly(layer), l = 100 / gachaOdds(layer), r = 8 + layer, u = 25 + 2 * layer;
+  return [['g', g], ['l', l], ['r', r], ['u', u], ['c', 100 - g - l - r - u]];
+}
+export function pullTM(layer: number): { def: ItemDef; tier: string } | null {
   if (!dexReady()) return null;
-  const tier = roll(gachaOdds(layer)) === 1 ? 'jackpot' : roll(100) <= gachaStrong(layer) ? 'strong' : 'basic';
-  const [lo, hi] = { jackpot: [110, 999], strong: [80, 105], basic: [40, 75] }[tier], M0 = dex().m;
-  const ids = Object.keys(M0).filter(id => { const m = M0[id]; return m[2] !== 'status' && m[3] >= lo && m[3] <= hi; });
+  let x = Math.random() * 100, tier = 'c';
+  for (const [r, p] of gachaChances(layer)) { if (x < p) { tier = r; break; } x -= p; }
+  const M0 = dex().m, ids = Object.keys(M0).filter(id => M0[id][2] !== 'status' && M0[id][3] >= 40 && tmRarity(id) === tier);
   return ids.length ? { def: tmDef(ids[roll(ids.length) - 1]), tier } : null;
 }
 export function pickItem(r: string, tier: number): ItemDef {

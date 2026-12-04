@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Avatar, HpBar, TypeChip, run } from '../components/common';
-import { sceneUrl } from '../components/mapDecor';
+import { labyrinthUrl, sceneUrl } from '../components/mapDecor';
 import { SellList, ShopDm, ShopList } from '../components/Shop';
 import { CAST, LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
@@ -292,7 +292,7 @@ export default function DungeonView() {
       </section>
       <div className="dgrid">
         <section className="card">
-          <div className={`mapwrap themed ${dg.kind === 'rift' ? 'rift' : ''}`} style={{ '--dg-glow': pal.glow, '--dg-mid': pal.mid, '--dg-ground': pal.ground, backgroundImage: `linear-gradient(rgba(6,8,16,.5),rgba(6,8,16,.72)), ${sceneUrl(lk)}` } as React.CSSProperties}>
+          <div className={`mapwrap themed ${dg.kind === 'rift' ? 'rift' : ''}`} style={{ '--dg-glow': pal.glow, '--dg-mid': pal.mid, '--dg-ground': pal.ground, backgroundImage: dg.kind === 'labyrinth' ? labyrinthUrl(lk) : `linear-gradient(rgba(6,8,16,.5),rgba(6,8,16,.72)), ${sceneUrl(lk)}` } as React.CSSProperties}>
             <div key={dg.floor} className={drop ? 'descend' : ''}><FloorGrid m={dg.map} /></div>
             {drop ? <div key={'d' + dg.floor} className="descent" aria-hidden="true"><i>▼</i><i>▼</i><i>▼</i><b>Floor {dg.floor}</b></div> : null}
           </div>

@@ -149,3 +149,16 @@ export function nodeDecor(k: number, nodes: Spot[]) {
   }
   return decorCache[k] = s;
 }
+
+const labCache: Record<number, string> = {};
+/** Inside the Labyrinth: a flagstone floor seen from above, lit in the layer's glow color. */
+export function labyrinthUrl(k: number) {
+  if (labCache[k]) return labCache[k];
+  const g = (LAYERS[k] || LAYERS[0]).pal.glow;
+  const st = (x: number, y: number, w: number, h: number, f: string) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${f}"/>`;
+  const tile = st(3, 3, 86, 54, '#2b2f3a') + st(95, 3, 62, 54, '#252934') + st(3, 63, 50, 54, '#232731') + st(59, 63, 98, 54, '#2e323d')
+    + st(3, 123, 70, 34, '#272b36') + st(79, 123, 78, 34, '#222630') + '<path d="M20 12l14 18-6 14M110 78l22 10 8 20" stroke="#14161d" stroke-width="2" fill="none"/>';
+  const rune = (x: number, y: number, r: number) => `<g fill="none" stroke="${g}" opacity=".3"><circle cx="${x}" cy="${y}" r="${r}" stroke-width="3"/><circle cx="${x}" cy="${y}" r="${r * .62}" stroke-width="2" stroke-dasharray="10 8"/><path d="M${x - r} ${y}h${r * 2}M${x} ${y - r}v${r * 2}" stroke-width="1.5"/></g>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice"><defs><pattern id="f" width="160" height="160" patternUnits="userSpaceOnUse"><rect width="160" height="160" fill="#12141b"/>${tile}</pattern><radialGradient id="l"><stop offset="0" stop-color="${g}" stop-opacity=".3"/><stop offset=".6" stop-color="${g}" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".75"/></radialGradient></defs><rect width="800" height="800" fill="url(#f)"/>${rune(400, 400, 250)}${rune(110, 120, 60)}${rune(690, 680, 60)}<rect width="800" height="800" fill="url(#l)"/></svg>`;
+  return (labCache[k] = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+}

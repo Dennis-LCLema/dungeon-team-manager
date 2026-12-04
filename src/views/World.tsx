@@ -111,7 +111,7 @@ function TmGacha({ k }: { k: number }) {
     addItemTo(c.items, got.def, 1);
     addLog(`${who.name} spun the TM Gacha for ${money(price)} and got ${got.def.n} (${RAR[got.tier]})${got.tier === 'g' || got.tier === 'l' ? '!' : '.'} It went to ${nameOf(c)}'s bag.`, 'item');
     // The big banner waits for the orb to open, so it doesn't spoil the reveal.
-    if (got.tier === 'g' || got.tier === 'l') setTimeout(() => update(x => { x.world.announce = { id: uid(), title: `🎰 ${RAR[got.tier].toUpperCase()} TM!`, sub: `${who.name} pulled ${got.def.n} from the TM Gacha!`, tone: 'gold' }; }), 1800);
+    if (got.tier === 'g' || got.tier === 'l') setTimeout(() => update(x => { x.world.announce = { id: uid(), title: `🎰 ${RAR[got.tier].toUpperCase()} TM!`, sub: `${who.name} pulled ${got.def.n} from the TM Gacha!`, tone: 'gold' }; }), 2600);
     setLast({ id: uid(), n: got.def.n, tier: got.tier });
   }));
   return (
@@ -131,7 +131,10 @@ function TmGacha({ k }: { k: number }) {
       ) : null) : <p className="small muted" style={{ margin: 0 }}>Players pull with their own money.</p>}
       {last ? (
         <div className="gacha" key={last.id}>
-          <span className={`gorb r-${last.tier}`} aria-hidden="true" />
+          <span className={`gstage r-${last.tier} ${last.tier === 'l' || last.tier === 'g' ? 'big' : ''}`} aria-hidden="true">
+            <span className="grays" /><span className="gshock" /><span className="gorb" />
+            {Array.from({ length: 12 }, (_, i) => <i key={i} style={{ '--a': `${30 * i}deg`, '--d': `${48 + (i % 3) * 14}px` } as React.CSSProperties} />)}
+          </span>
           <p className="small greveal" role="status">{last.tier === 'g' ? '🌟 GODLY! ' : last.tier === 'l' ? '🎉 LEGENDARY! ' : last.tier === 'r' ? '✨ ' : ''}You got <b>{last.n}</b> <RarChip r={last.tier} />. It's in the bag.</p>
         </div>
       ) : null}

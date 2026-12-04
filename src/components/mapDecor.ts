@@ -11,8 +11,9 @@ export function mapDecor(k: number){
   switch(L.motif){
     case 'town':
       s += `<path d="M0 360 Q 250 300 500 350 T 1000 330 V640 H0Z" fill="${P.ground}" opacity=".9"/><path d="M0 420 Q 300 380 600 430 T 1000 410 V640 H0Z" fill="#24382c"/>`;
-      for(let i = 0; i < 30; i++){ const x = r(30, 970), y = r(350, 600), w = r(26, 44), h = r(20, 30); if(x + w > 340 && x < 660) continue; if(x < 330 && y < 470 && x > 170) continue; s += `<rect x="${x | 0}" y="${y | 0}" width="${w | 0}" height="${h | 0}" fill="#3a2a2a" opacity=".85"/><path d="M${(x - 4) | 0} ${y | 0} L${(x + w / 2) | 0} ${(y - h * .8) | 0} L${(x + w + 4) | 0} ${y | 0}Z" fill="#6b2f3a"/><rect x="${(x + w / 2 - 4) | 0}" y="${(y + 8) | 0}" width="8" height="8" fill="${P.glow}" opacity=".9"/>`; }
+      for(let i = 0; i < 30; i++){ const x = r(30, 970), y = r(350, 600), w = r(26, 44), h = r(20, 30); if(x < 660) continue; if(x < 330 && y < 470 && x > 170) continue; s += `<rect x="${x | 0}" y="${y | 0}" width="${w | 0}" height="${h | 0}" fill="#3a2a2a" opacity=".85"/><path d="M${(x - 4) | 0} ${y | 0} L${(x + w / 2) | 0} ${(y - h * .8) | 0} L${(x + w + 4) | 0} ${y | 0}Z" fill="#6b2f3a"/><rect x="${(x + w / 2 - 4) | 0}" y="${(y + 8) | 0}" width="8" height="8" fill="${P.glow}" opacity=".9"/>`; }
       glowDots(40, '#fff6d6', 0, 260, [.6, 1.6]);
+      { const trees: [number, number][] = []; for(let i = 0; i < 46; i++) trees.push([r(10, 640) | 0, r(345, 630) | 0]); trees.sort((a, b) => a[1] - b[1]).forEach(([x, y], i) => { if(x > 400 && y > 440) return; s += wildProp('forest', x, y, i % 4 === 3 ? i + 1 : i, P.glow); }); }
       { // The Explorers' Guild: a stone hall with banners (left). Lumen Market: striped stalls under lanterns (right).
         const win = (x: number, y: number) => `<rect x="${x}" y="${y}" width="14" height="18" rx="7" fill="#ffd37a"/>`;
         s += `<ellipse cx="195" cy="262" rx="150" ry="26" fill="#2b3a35"/><rect x="95" y="178" width="200" height="84" fill="#4b4660"/><path d="M82 180 L195 104 L308 180Z" fill="#6d3b3b"/><rect x="72" y="150" width="34" height="112" fill="#5a5474"/><rect x="284" y="150" width="34" height="112" fill="#5a5474"/><path d="M68 152 L89 116 L110 152Z M280 152 L301 116 L322 152Z" fill="#6d3b3b"/><path d="M89 116 V84 l30 9 -30 10 M301 116 V84 l30 9 -30 10" stroke="#ffd37a" stroke-width="3" fill="#e0a13a"/>${win(118, 200)}${win(140, 200)}${win(236, 200)}${win(258, 200)}`;
@@ -104,23 +105,28 @@ export function nodeDecor(k: number, nodes: Spot[]) {
   for (const n of nodes) {
     const [x, y] = n.pos;
     if (n.kind === 'wild') {
+      const far: [number, number][] = [], outer = L.motif === 'town' ? 'forest' : L.motif;
+      s += `<ellipse cx="${x}" cy="${y + 30}" rx="215" ry="92" fill="${PATCH[L.motif] || PATCH.town}" opacity=".5" filter="url(#wglow)"/>`;
+      for (let i = 0; i < 34; i++) { const a = r(0, Math.PI * 2), d = r(1.15, 1.9), px = x + Math.cos(a) * 112 * d, py = y + 30 + Math.sin(a) * 46 * d; if (py > y - 40 && py < 632 && px > 8 && px < 992) far.push([px | 0, py | 0]); }
+      far.sort((a, b) => a[1] - b[1]).forEach(([px, py], i) => { if (py < y + 34) s += wildProp(outer, px, py, i, P.glow); });
       s += `<ellipse cx="${x}" cy="${y + 34}" rx="128" ry="36" fill="${PATCH[L.motif] || PATCH.town}" opacity=".9"/><ellipse cx="${x}" cy="${y + 30}" rx="96" ry="24" fill="#fff" opacity=".05"/>`;
+      far.forEach(([px, py], i) => { if (py >= y + 34) s += wildProp(outer, px, py, i, P.glow); });
       const props: [number, number][] = [];
       for (let i = 0; i < 18; i++) { const a = r(0, Math.PI * 2), d = r(.45, 1), px = x + Math.cos(a) * 112 * d, py = y + 34 + Math.sin(a) * 28 * d; if (Math.abs(px - x) > 42) props.push([px | 0, py | 0]); }
       props.sort((a, b) => a[1] - b[1]).forEach(([px, py], i) => { s += wildProp(L.motif, px, py, i, P.glow); });
     } else if (n.kind === 'stairs') {
       // The Labyrinth gate: a stone arch around a lit doorway, with steps leading down into it.
       s += `<ellipse cx="${x}" cy="${y + 44}" rx="120" ry="20" fill="#000" opacity=".35"/>`
-        + `<path d="M${x - 44} ${y + 34} V${y - 52} Q${x} ${y - 104} ${x + 44} ${y - 52} V${y + 34}Z" fill="#7aa2ff" opacity=".55" filter="url(#wglow)"/>`
+        + `<path d="M${x - 44} ${y + 34} V${y - 52} Q${x} ${y - 104} ${x + 44} ${y - 52} V${y + 34}Z" fill="#7aa2ff" opacity=".55" filter="url(#wglow)" class="gpulse"/>`
         + `<path d="M${x - 40} ${y + 34} V${y - 52} Q${x} ${y - 98} ${x + 40} ${y - 52} V${y + 34}Z" fill="#070b1c"/>`
-        + [0, 1, 2].map(i => `<ellipse cx="${x}" cy="${y - 8}" rx="${34 - i * 9}" ry="${48 - i * 12}" fill="none" stroke="#9fc0ff" stroke-opacity="${.18 + i * .12}" stroke-width="2"/>`).join('')
+        + [0, 1, 2].map(i => `<ellipse class="gswirl" style="animation-delay:${-i * .9}s" cx="${x}" cy="${y - 8}" rx="${34 - i * 9}" ry="${48 - i * 12}" fill="none" stroke="#9fc0ff" stroke-opacity="${.18 + i * .12}" stroke-width="2"/>`).join('')
         + `<path d="M${x - 66} ${y + 34} V${y - 56} Q${x} ${y - 134} ${x + 66} ${y - 56} V${y + 34} H${x + 42} V${y - 52} Q${x} ${y - 100} ${x - 42} ${y - 52} V${y + 34}Z" fill="#5b5678" stroke="#2a2740" stroke-width="2"/>`
         + `<path d="M${x - 66} ${y - 30} h24 M${x + 42} ${y - 30} h24 M${x - 66} ${y} h24 M${x + 42} ${y} h24 M${x - 38} ${y - 88} l10 16 M${x + 38} ${y - 88} l-10 16 M${x} ${y - 112} v18" stroke="#2a2740" stroke-width="2"/>`
-        + [[-54, -44], [54, -44], [-54, -14], [54, -14], [-54, 16], [54, 16]].map(([dx, dy]) => `<circle cx="${x + dx}" cy="${y + dy}" r="3.5" fill="#9fc0ff"/>`).join('')
-        + `<path d="M${x} ${y - 124} l8 10 l-8 10 l-8 -10Z" fill="#cfe0ff"/><circle cx="${x}" cy="${y - 114}" r="12" fill="#7aa2ff" opacity=".6" filter="url(#wglow)"/>`
+        + [[-54, -44], [54, -44], [-54, -14], [54, -14], [-54, 16], [54, 16]].map(([dx, dy]) => `<circle class="gpulse" style="animation-delay:${-(dy + 44) / 40}s" cx="${x + dx}" cy="${y + dy}" r="3.5" fill="#9fc0ff"/>`).join('')
+        + `<path d="M${x} ${y - 124} l8 10 l-8 10 l-8 -10Z" fill="#cfe0ff"/><circle cx="${x}" cy="${y - 114}" r="12" fill="#7aa2ff" opacity=".6" filter="url(#wglow)" class="gpulse"/>`
         + `<path d="M${x - 82} ${y + 46} h164 l-12 -12 h-140Z" fill="#48435f"/><path d="M${x - 98} ${y + 58} h196 l-14 -12 h-168Z" fill="#3a3650"/>`;
     } else if (n.kind === 'waystone') {
-      s += `<path d="M${x - 16} ${y + 20} L${x - 40} ${y - 92} H${x + 40} L${x + 16} ${y + 20}Z" fill="#d8b8ff" opacity=".13"/><ellipse cx="${x}" cy="${y + 30}" rx="84" ry="20" fill="#2b2740" opacity=".9"/>`;
+      s += `<path d="M${x - 16} ${y + 20} L${x - 40} ${y - 92} H${x + 40} L${x + 16} ${y + 20}Z" fill="#d8b8ff" opacity=".13" class="gpulse"/><ellipse cx="${x}" cy="${y + 30}" rx="84" ry="20" fill="#2b2740" opacity=".9"/>`;
       [-74, -52, 52, 74].forEach((dx, i) => { const h = i % 3 ? 34 : 26, sy = y + 30 - (Math.abs(dx) > 60 ? 0 : 8); s += `<rect x="${x + dx - 6}" y="${sy - h}" width="12" height="${h}" rx="4" fill="#7b74a3" stroke="#2a2740"/><circle cx="${x + dx}" cy="${sy - h + 9}" r="2.5" fill="#e9d8ff"/>`; });
     } else if (n.kind === 'rift') {
       s += `<ellipse cx="${x}" cy="${y + 24}" rx="96" ry="30" fill="#ff2d55" opacity=".4" filter="url(#wglow)"/>`;

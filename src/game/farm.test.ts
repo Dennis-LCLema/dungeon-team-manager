@@ -24,3 +24,13 @@ it('the farm stays locked without a Garden Hoe, then grows berries over long res
   expect(G().storage.items.find(i => i.name === 'Oran Berry')!.qty).toBe(4);
   expect(G().world.farm!.plots).toHaveLength(0);
 });
+
+it('an Adventure Pack opens into HP, PP and status items plus an Escape Rope', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { setDex } = await import('./dex');
+  const { applyItem, createChar } = await import('./rules');
+  setDex(JSON.parse(readFileSync('public/dex.json', 'utf8')));
+  const c = createChar('Riolu', 'Fang', 'Luis', 3);
+  update(s => { s.chars = [c]; addItemTo(s.chars[0].items, ITEM_BY_ID.adventurepack, 1); expect(applyItem(s.chars[0], 0, null, false)?.ok).toBe(true); });
+  expect(Object.fromEntries(G().chars[0].items.map(i => [i.name, i.qty]))).toEqual({ 'Oran Berry': 3, 'Sitrus Berry': 1, 'Leppa Berry': 2, 'Heal Seed': 1, 'Escape Rope': 1 });
+});

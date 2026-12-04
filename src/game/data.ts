@@ -6,7 +6,7 @@ export interface Fx {
   heal?: string; cure?: string; pp?: number | string; autoRevive?: boolean; throw?: string; save?: string; revealTraps?: boolean;
   levelUp?: number; escape?: boolean; reveal?: boolean; stat?: Partial<Record<StatKey | 'heart', number>>; init?: number; crit?: number;
   regen?: number; sash?: boolean; lifeOrb?: boolean; friend?: boolean; noEvo?: boolean; typeDmg?: string; evo?: string; evoTrade?: boolean;
-  purify?: number; heart?: number; summon?: boolean; teamHeal?: string; keep?: boolean; revealStairs?: boolean; box?: boolean; revive?: number; tm?: string;
+  purify?: number; heart?: number; summon?: boolean; /** A bundle: item ids and how many of each it opens into. */ pack?: [string, number][]; teamHeal?: string; keep?: boolean; revealStairs?: boolean; box?: boolean; revive?: number; tm?: string;
   /** Weapon: to-hit and damage bonuses (wDie rolled each hit), only for moves of class wCls when set. Armor: Guard and Sp. Guard. */
   wHit?: number; wDmg?: number; wDie?: string; wCls?: 'physical' | 'special'; guard?: number; spguard?: number;
 }
@@ -151,6 +151,7 @@ export const ITEMS: ItemDef[] = [
   It('explorerkit', 'Explorer Kit', 'gear', 'u', 200, 'Rations, rope and tools. Advantage on survival checks and one free short rest per floor.', { keep:true }),
   It('gardenhoe', 'Garden Hoe', 'gear', 'c', 200, 'Keep it in team storage or a bag: unlocks the team farm (Storage tab). Berries planted there grow over long rests.', { keep:true }),
   It('wateringcan', 'Watering Can', 'gear', 'u', 300, 'Keep it with the Garden Hoe: every farm harvest gives one more berry.', { keep:true }),
+  It('adventurepack', 'Adventure Pack', 'gear', 'c', 450, 'Open it: 3 Oran Berries and a Sitrus Berry (HP), 2 Leppa Berries (PP), a Heal Seed (status) and an Escape Rope. Cheaper than buying them one by one.', { pack:[['oran', 3], ['sitrus', 1], ['leppa', 2], ['healseed', 1], ['escaperope', 1]] }),
   It('mapfrag', 'Map Fragment', 'gear', 'u', 150, 'Use in a dungeon: reveal where the stairs are on this floor.', { revealStairs:true }),
   It('treasurebox', 'Treasure Box', 'gear', 'u', 0, 'A locked box. Use it to open it and find an uncommon or better item.', { box:true }, { noDrop:true }),
   It('wondergummi', 'Wonder Gummi', 'gummi', 'r', 1200, 'Eat: permanent +1 to one stat of your choice (the DM adds it). Max +2 from Gummis.'),

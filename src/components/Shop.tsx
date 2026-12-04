@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { setShopOff } from '../game/explore';
-import { addItemTo, defByName, defOf, lineDef, lootLine, nameOf } from '../game/rules';
+import { addItemTo, addWallet, chargeTeam, defByName, defOf, earn, lineDef, lootLine, nameOf, teamMoney, walletOf } from '../game/rules';
 import { addLog, me, owns, toast, update, useGame } from '../game/store';
 import type { ItemAsk, ShopBox, Shared } from '../game/types';
 import { clampN, money, roll, uid } from '../lib/util';
@@ -10,24 +10,19 @@ import { RarChip, run } from './common';
 export type FindShop = (s: Shared) => Partial<ShopBox> | null | undefined;
 
 const key = (n?: string) => (n || '').toLowerCase();
-/** A player's own money. The team bank (storage.poke) is separate: loot and quest money land there. */
-export const walletOf = (s: Shared, name?: string) => s.storage.wallets?.[key(name)] || 0;
-export function addWallet(s: Shared, name: string, amt: number) {
-  const w = (s.storage.wallets ||= {});
-  w[key(name)] = Math.max(0, (w[key(name)] || 0) + amt);
-}
+export { addWallet, walletOf };
 
 /** A player pays from their own money, and the item goes into the bag of their Pokémon `to`.
-    The DM buys for the team: team bank pays, the item goes to team storage. */
+    The DM buys for the team: every player chips in evenly, and the item goes to team storage. */
 export function buy(find: FindShop, i: number, to?: string) {
   update(s => {
     const st = find(s)?.stock?.[i], who = me();
     if (!st || st.sold || !who) return;
     const price = st.price || 0, own = who.role !== 'dm', c = own ? s.chars.find(x => x.id === to && owns(x)) : null;
     if (own && !c) { toast('Pick one of your Pokémon to carry it.', 'bad'); return; }
-    const have = own ? walletOf(s, who.name) : s.storage.poke || 0;
+    const have = own ? walletOf(s, who.name) : teamMoney(s);
     if (have < price) { toast(`Not enough money. You need ${money(price)}.`, 'bad'); return; }
-    if (own) addWallet(s, who.name, -price); else s.storage.poke = have - price;
+    if (own) addWallet(s, who.name, -price); else chargeTeam(s, price);
     st.sold = true;
     addItemTo(c ? c.items : s.storage.items, lineDef(st), st.qty || 1);
     addLog(`${who.name} bought ${st.name} for ${money(price)}. It went to ${c ? nameOf(c) + "'s bag" : 'team storage'}.`, 'item');
@@ -39,12 +34,12 @@ export function ShopList({ find }: { find: FindShop }) {
   const stock = find(s)?.stock || [], mine = own ? s.chars.filter(owns) : [];
   const [to, setTo] = useState('');
   const dest = (mine.find(c => c.id === to) || mine[0])?.id;
-  const have = own ? walletOf(s, who!.name) : s.storage.poke || 0;
+  const have = own ? walletOf(s, who!.name) : teamMoney(s);
   return (
     <>
       <div className="row between small" style={{ margin: '0 0 6px', flexWrap: 'wrap', gap: 6 }}>
-        <span>{own ? 'Your money' : 'Team bank'} <b className="mono">{money(have)}</b></span>
-        {!own ? <span className="muted">Buys go to team storage</span>
+        <span>{own ? 'Your money' : "Players' money, all together"} <b className="mono">{money(have)}</b></span>
+        {!own ? <span className="muted">Your buys go to team storage; everyone chips in</span>
           : mine.length > 1 ? <label className="row small" style={{ gap: 6, margin: 0 }}>Goes to<select value={dest} onChange={e => setTo(e.target.value)} style={{ width: 'auto' }}>{mine.map(c => <option key={c.id} value={c.id}>{nameOf(c)}'s bag</option>)}</select></label>
           : mine[0] ? <span className="muted">Goes to {nameOf(mine[0])}'s bag</span> : null}
       </div>
@@ -150,7 +145,7 @@ export function SellList() {
     if (!it || !pr) { toast("Kecleon won't buy that.", 'bad'); return; }
     it.qty -= 1;
     if (it.qty <= 0) s.storage.items.splice(i, 1);
-    s.storage.poke = (s.storage.poke || 0) + pr;
+    earn(s, pr);
     addLog(`${me()?.name} sold 1 ${it.name} for ${money(pr)}.`);
   });
   if (!items.length) return null;

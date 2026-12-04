@@ -5,7 +5,7 @@ import { SellList, ShopDm, ShopList } from '../components/Shop';
 import { CAST, ITEM_BY_ID, KIND, STARTER_QUESTS, TEAMS, TYPES, type CastMember, LAB_FLOORS, LAYERS, TCOL, labLvl, layerLvl, ringOf } from '../game/data';
 import { rollSurprise, startBattle, startRivalSpar } from '../game/battle';
 import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById, prepRun, rollHavenShop, rollDmShop, setShopOff, type WorldNode } from '../game/explore';
-import { addItemTo, addLoot, defByName, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
+import { addItemTo, addLoot, addWallet, chargeTeam, defByName, gachaOdds, gachaPrice, gachaStrong, nameOf, payTeam, pullTM, walletOf, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
 import { G, addLog, ask, isDM, me, owns, setUi, toast, update, useGame } from '../game/store';
 import { growFarm } from '../game/farm';
 import type { Enemy, Fighter, World } from '../game/types';
@@ -84,6 +84,45 @@ function Haggle({ id, k }: { id: string; k: number }) {
   );
 }
 
+/** The TM Gacha in every Safe Zone: a player pays from their own money for one random TM. Great moves are rare, and
+    get likelier (and pricier) the deeper the team has gone. Any Pokémon can learn any TM. */
+function TmGacha({ k }: { k: number }) {
+  const s = useGame(), who = me(), mine = s.chars.filter(owns), player = !!who && who.role !== 'dm';
+  const [to, setTo] = useState(''), [last, setLast] = useState<{ n: string; tier: string } | null>(null);
+  const dest = (mine.find(c => c.id === to) || mine[0])?.id, price = gachaPrice(k), have = player ? walletOf(s, who!.name) : 0;
+  const pull = () => run(() => update(d => {
+    const c = d.chars.find(x => x.id === dest && owns(x));
+    if (!who || !c) throw new Error('Pick one of your Pokémon to get the TM.');
+    if (walletOf(d, who.name) < price) throw new Error(`A pull costs ${money(price)}.`);
+    const got = pullTM(d.world.layer);
+    if (!got) throw new Error('The machine is jammed. Try again in a moment.');
+    addWallet(d, who.name, -price);
+    addItemTo(c.items, got.def, 1);
+    addLog(`${who.name} spun the TM Gacha for ${money(price)} and got ${got.def.n}${got.tier === 'jackpot' ? ': JACKPOT!' : got.tier === 'strong' ? ', a strong one!' : '.'} It went to ${nameOf(c)}'s bag.`, 'item');
+    if (got.tier === 'jackpot') d.world.announce = { id: uid(), title: '🎰 TM GACHA JACKPOT', sub: `${who.name} pulled ${got.def.n}!`, tone: 'gold' };
+    setLast({ n: got.def.n, tier: got.tier });
+  }));
+  return (
+    <section className="event" style={{ marginTop: 12 }}>
+      <h3 style={{ margin: 0 }}>🎰 TM Gacha</h3>
+      <p className="small" style={{ margin: '4px 0 6px' }}>One pull, one random TM for <b>{money(price)}</b>. Any Pokémon can learn any TM.</p>
+      <ul className="small muted" style={{ margin: '0 0 8px', paddingLeft: 18 }}>
+        <li><b>Jackpot</b> (110+ power): 1 in {gachaOdds(k)} here. The deeper the layer, the better the odds and the higher the price.</li>
+        <li><b>Strong</b> (80 to 105 power): {gachaStrong(k)}%.</li>
+        <li>Otherwise a basic TM (40 to 75 power).</li>
+      </ul>
+      {player ? (mine.length ? (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {mine.length > 1 ? <select aria-label="Who gets the TM" value={dest} onChange={e => setTo(e.target.value)} style={{ width: 'auto' }}>{mine.map(c => <option key={c.id} value={c.id}>{nameOf(c)}'s bag</option>)}</select> : null}
+          <button className="btn gold" disabled={have < price} onClick={pull}>🎰 Pull for {money(price)}</button>
+          <span className="small muted">You have {money(have)}.</span>
+        </div>
+      ) : null) : <p className="small muted" style={{ margin: 0 }}>Players pull with their own money.</p>}
+      {last ? <p className="small" style={{ margin: '8px 0 0' }} role="status">{last.tier === 'jackpot' ? '🎉 JACKPOT! ' : last.tier === 'strong' ? '✨ ' : ''}You got <b>{last.n}</b>. It's in the bag.</p> : null}
+    </section>
+  );
+}
+
 /** A shop the DM opens anywhere: the players asked for a berry stand, a weaponsmith, a certain traveling merchant… */
 function DmShop() {
   const s = useGame(), dm = isDM(), sh = s.world.shop.dm;
@@ -152,6 +191,7 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
         : dm ? <button className="btn" onClick={() => update(d => { d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) }; })}>Open the shop</button>
         : <p className="small muted">The shop opens when the team arrives.</p>}
       <SellList />
+      <TmGacha k={k} />
     </>;
   } else if (n.kind === 'wild') {
     const ev = w.area[n.id];
@@ -186,8 +226,8 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
             {dm ? <button className="btn primary" onClick={() => areaEv(e2 => {
               e2.done = true;
               lootTeam().filter(x => x.hpCur > 0).forEach(x => { x.xp = (x.xp || 0) + (e2.xp || 0); });
-              G().storage.poke = (G().storage.poke || 0) + (e2.poke || 0);
-              addLog(`The team helped a Pokémon in need: +${e2.xp} XP each and ${money(e2.poke)}.`);
+              const each = payTeam(G(), e2.poke || 0);
+              addLog(`The team helped a Pokémon in need: +${e2.xp} XP each and ${money(each)} for every player.`);
               processLevelUps();
             })}>Help it</button> : null}
           </>) : null}
@@ -263,8 +303,7 @@ function CastRow({ c, k }: { c: CastMember; k: number }) {
   const price = healPrice(k, bond);
   const heal = () => run(() => update(d => {
     if (price == null) return;
-    if ((d.storage.poke || 0) < price) { toast(`The team needs ${money(price)} for a field heal.`, 'bad'); return; }
-    d.storage.poke -= price;
+    if (!chargeTeam(d, price)) { toast(`The team needs ${money(price)} between them for a field heal.`, 'bad'); return; }
     lootTeam().forEach(longRest);
     addLog(`The Rescue Corps healed the team${price ? ` for ${money(price)}` : ' for free'}. HP, PP and assists are restored.`);
   }));
@@ -424,17 +463,17 @@ function QuestCard() {
     if (!q || q.done) return;
     q.done = true;
     lootTeam().filter(x => x.hpCur > 0).forEach(x => { x.xp = (x.xp || 0) + q.xp; });
-    d.storage.poke = (d.storage.poke || 0) + q.poke;
+    payTeam(d, q.poke);
     const def = q.item ? defByName(q.item) : null;
     if (def) addItemTo(d.storage.items, def, q.qty || 1);
-    addLog(`Quest complete: ${q.title}. +${q.xp} XP each and ${money(q.poke)}${def ? `, plus ${def.n}${(q.qty || 1) > 1 ? ' ×' + q.qty : ''} in team storage` : ''}.`);
+    addLog(`Quest complete: ${q.title}. +${q.xp} XP each and ${money(q.poke)} split between the players${def ? `, plus ${def.n}${(q.qty || 1) > 1 ? ' ×' + q.qty : ''} in team storage` : ''}.`);
     processLevelUps();
   }));
   if (!dm && !w.quests.length) return null;
   return (
     <section className="card">
       <h2>Quests</h2>
-      <p className="small muted tip" style={{ marginTop: 0 }}>Jobs from the village guildmasters. XP goes to every Pokémon still standing; money and item rewards go to the team.</p>
+      <p className="small muted tip" style={{ marginTop: 0 }}>Jobs from the village guildmasters. XP goes to every Pokémon still standing; money is split between the players, and item rewards go to team storage.</p>
       {dm && !w.graduated ? <button className="btn primary" style={{ marginBottom: 8 }} onClick={graduate}>Graduation day: give 2 Escape Ropes and post Orrin&apos;s first quests</button> : null}
       {open.map(q => (
         <div className="list-item" key={q.id}>

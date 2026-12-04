@@ -525,10 +525,9 @@ describe('automatic move effects', () => {
 });
 
 describe('rolled stats and personality', () => {
-  it('rolls six scores at creation, and locks them once the player places them', () => {
+  it('rolls nothing until the player chooses, and locks the scores once they are placed', () => {
     const c = createChar('Charmander', '', 'Luis', 3);
-    expect(c.rolled).toHaveLength(6);
-    c.rolled!.forEach(n => { expect(n).toBeGreaterThanOrEqual(3); expect(n).toBeLessThanOrEqual(18); });
+    expect(c.rolled).toBeUndefined(); // nothing is rolled before the player picks app dice or their own
     c.rolled = [18, 15, 14, 12, 10, 8];
     update(s => {
       s.chars = [c];

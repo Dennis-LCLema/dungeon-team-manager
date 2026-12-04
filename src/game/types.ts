@@ -184,7 +184,8 @@ export interface Shared {
   loot: { lines: LootLine[] };
   rules: { difficulty: string; /** Players roll real dice for attacks and the DM types them in. */ ownDice?: boolean; /** Players who chose real dice for themselves, by lowercase name. */ dice?: Record<string, boolean> };
   world: World;
-  /** `poke` is the team bank. `wallets` is each player's own money, by lowercase name. */
+  /** `wallets` is each player's own money, by lowercase name (a player not in it yet has the starting amount).
+      `poke` was a shared team bank; nothing uses it any more. */
   storage: { items: BagItem[]; poke: number; wallets?: Record<string, number> };
   log: { entries: LogEntry[] };
   users: { list: User[] };

@@ -250,7 +250,6 @@ export function createChar(species: string, nick: string, player: string, level:
     notes: '', history: [], inDungeon: false, hpCur: 0, img: '', hpv: 2, xp: 0, createdAt: Date.now(), tree: undefined as unknown as Tree,
   };
   c.tree = defaultTree(c);
-  c.rolled = rollScores();
   c.hpCur = maxHP(c);
   // It knows every move it has unlocked, with its four newest ready to use.
   grantMoves(c);
@@ -396,6 +395,36 @@ export function rollMoveOutside(c: Char, mv: Move) {
   if (mv.ppMax != null) text += ` ${mv.ppCur}/${mv.ppMax} PP left.`;
   addLog(text, 'battle');
   toast(text);
+}
+
+/* ---------- Money: every player has their own, starting at START_MONEY. There is no shared pot. ---------- */
+export const START_MONEY = 200;
+const wkey = (n?: string) => (n || '').toLowerCase();
+const payers = (s: Shared) => s.users.list.filter(u => u.role !== 'dm');
+export const walletOf = (s: Shared, name?: string) => s.storage.wallets?.[wkey(name)] ?? START_MONEY;
+export function addWallet(s: Shared, name: string, amt: number) { (s.storage.wallets ||= {})[wkey(name)] = Math.max(0, walletOf(s, name) + amt); }
+/** Everything the players have between them. */
+export const teamMoney = (s: Shared) => payers(s).reduce((t, u) => t + walletOf(s, u.name), 0);
+/** Money the whole team earned (loot, a quest): split evenly between the players. Returns each player's share. */
+export function payTeam(s: Shared, amt: number) {
+  const ps = payers(s), each = ps.length ? Math.floor(amt / ps.length) : 0;
+  ps.forEach(u => addWallet(s, u.name, each));
+  return each;
+}
+/** A cost the whole team pays (a field heal, something the DM buys for everyone): split evenly, with richer players
+    covering anyone who is short. Returns false, and takes nothing, if they can't afford it together. */
+export function chargeTeam(s: Shared, amt: number) {
+  if (teamMoney(s) < amt) return false;
+  const ps = payers(s).slice().sort((a, b) => walletOf(s, a.name) - walletOf(s, b.name));
+  let left = amt;
+  ps.forEach((u, i) => { const pay = Math.min(walletOf(s, u.name), Math.ceil(left / (ps.length - i))); addWallet(s, u.name, -pay); left -= pay; });
+  return true;
+}
+/** Money from selling something: to the player who sold it, or split between everyone when the DM does it. */
+export function earn(s: Shared, amt: number) { const u = me(); if (u && u.role !== 'dm') addWallet(s, u.name, amt); else payTeam(s, amt); }
+/** Fainting in a dungeon: every player loses half their money. Returns the total lost. */
+export function halveMoney(s: Shared) {
+  return payers(s).reduce((t, u) => { const lost = Math.floor(walletOf(s, u.name) / 2); addWallet(s, u.name, -lost); return t + lost; }, 0);
 }
 
 /* ---------- Items ---------- */
@@ -547,6 +576,19 @@ export function randomTM(tier: number) {
   const ids = Object.keys(M0).filter(id => { const m = M0[id]; return m[2] !== 'status' && m[3] >= 40 && m[3] <= cap; });
   return ids.length ? tmDef(ids[roll(ids.length) - 1]) : null;
 }
+/** The TM Gacha: one pull is one random TM. A jackpot is a move with 110+ power: 1 in 100 on the surface and 10 better
+    with every layer down (1 in 20 at the bottom). A strong move (80 to 105 power) is 15%, +2% per layer. The price climbs
+    with the odds. */
+export const gachaOdds = (layer: number) => Math.max(20, 100 - 10 * layer);
+export const gachaStrong = (layer: number) => 15 + 2 * layer;
+export const gachaPrice = (layer: number) => 300 + 50 * layer;
+export function pullTM(layer: number): { def: ItemDef; tier: 'jackpot' | 'strong' | 'basic' } | null {
+  if (!dexReady()) return null;
+  const tier = roll(gachaOdds(layer)) === 1 ? 'jackpot' : roll(100) <= gachaStrong(layer) ? 'strong' : 'basic';
+  const [lo, hi] = { jackpot: [110, 999], strong: [80, 105], basic: [40, 75] }[tier], M0 = dex().m;
+  const ids = Object.keys(M0).filter(id => { const m = M0[id]; return m[2] !== 'status' && m[3] >= lo && m[3] <= hi; });
+  return ids.length ? { def: tmDef(ids[roll(ids.length) - 1]), tier } : null;
+}
 export function pickItem(r: string, tier: number): ItemDef {
   if ((r === 'u' || r === 'r') && roll(100) <= 12) { const tm = randomTM(tier); if (tm) return tm; }
   let pool = ITEMS.filter(i => i.r === r && !i.noDrop);
@@ -557,7 +599,7 @@ export function lootLine(def: ItemDef, src: string, rollTxt: string): LootLine {
   const s = suggestFor(def);
   return { id: uid(), kind: 'item', itemId: def.id, tm: def.fx?.tm || '', name: def.n, r: def.r, desc: def.d, qty: 1, src, roll: rollTxt, to: s.to, why: s.why };
 }
-const moneyLine = (amt: number, src: string, rollTxt: string): LootLine => ({ id: uid(), kind: 'money', money: amt, src, roll: rollTxt, to: 'storage', why: 'Goes into the team bank' });
+const moneyLine = (amt: number, src: string, rollTxt: string): LootLine => ({ id: uid(), kind: 'money', money: amt, src, roll: rollTxt, to: 'storage', why: 'Split evenly between the players' });
 const rarTxt = (rr: ReturnType<typeof rollRarity>) => `rarity d100 ${rr.roll}${rr.total !== rr.roll ? ' (+' + (rr.total - rr.roll) + ')' : ''} → ${RAR[rr.r]}`;
 
 export function rollDrop(e: { name: string; level: number; shadow?: boolean; rift?: boolean; overworld?: boolean }, o: { purified?: boolean; boss?: boolean } = {}) {
@@ -589,7 +631,7 @@ export function addLoot(lines: LootLine[]) {
 export const lineDef = (l: LootLine) => l.itemId === 'tm' ? tmDef(l.tm || '', l.name) : ITEM_BY_ID[l.itemId || ''] || { n: l.name || 'Item', id: '', fx: {} };
 export function giveLine(l: LootLine, to: string) {
   const s = G(), who = me()?.name || 'The DM';
-  if (l.kind === 'money') { s.storage.poke = (s.storage.poke || 0) + (l.money || 0); addLog(`${money(l.money)} went into the team bank.`); return; }
+  if (l.kind === 'money') { const each = payTeam(s, l.money || 0); addLog(`${money(l.money)} was split between the players: ${money(each)} each.`, 'item'); return; }
   const def = lineDef(l);
   const c = s.chars.find(x => x.id === to);
   if (c) { addItemTo(c.items, def, l.qty || 1); addLog(`${who} gave ${l.name} to ${nameOf(c)}.`); }
@@ -691,6 +733,11 @@ export function applyItem(user: Char, idx: number, target0: Fighter | null, inBa
     take();
     changeLevel(user, 1);
     return { ok: true, msg: `${who} ate a ${def.n} and grew a level!` };
+  }
+  if (fx.pack) {
+    take();
+    fx.pack.forEach(([id, n]) => { const d = ITEM_BY_ID[id]; if (d) addItemTo(user.items, d, n); });
+    return { ok: true, msg: `${who} opened the ${def.n}: ${fx.pack.map(([id, n]) => `${ITEM_BY_ID[id]?.n || id} ×${n}`).join(', ')}.` };
   }
   if (fx.box) {
     const rr = rollRarity(TIER(user.level), 30), found = pickItem(rr.r === 'c' ? 'u' : rr.r, TIER(user.level));

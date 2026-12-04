@@ -129,12 +129,13 @@ function Shell() {
   if (dm && tab === 'play') tab = 'party';
   if (!u) return <Login />;
 
-  // Before the adventure: a player waits for a Pokémon, then finishes its stat roll and quiz. A battle or dungeon run
-  // already under way is never blocked, and Account stays reachable.
+  // A player waits for a Pokémon, then must finish its stat roll and quiz before anything else opens (Account stays
+  // reachable). The one exception: a new Pokémon resting in the Safe Zone doesn't pull its player out of a battle or
+  // dungeon run that is already under way; its set-up comes up as soon as that ends.
   if (!dm && tab !== 'account') {
     const own = s.chars.filter(owns), busy = (!!b && !b.result) || s.dungeon.state !== 'idle';
-    const todo = own.find(c => !c.scores || !c.persona);
-    if (!own.length || (todo && !busy)) return <main className="gutter"><Setup c={own.length ? todo! : null} /></main>;
+    const todo = own.find(c => (!c.scores || !c.persona) && !(busy && c.reserve));
+    if (!own.length || todo) return <main className="gutter"><Setup c={own.length ? todo! : null} /></main>;
   }
 
   const nl = s.loot.lines.length, myCount = s.chars.filter(owns).length, mine = myCount > 0;

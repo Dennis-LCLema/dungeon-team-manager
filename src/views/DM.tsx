@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Catalog } from '../components/Catalog';
 import { Avatar, HpBar, RarChip, run } from '../components/common';
-import { DEMEANORS, DIFF, ITEMS, TREE_FX } from '../game/data';
+import { DEMEANORS, DIFF, ITEMS, ITEM_BY_ID, TREE_FX } from '../game/data';
 import { abilityFxText, natureText, addItemTo, addLoot, avgLevel, defByName, diff, giveLine, longRest, maxHP, nameOf, processLevelUps, rollChest, rollDrop, shortRestHeal } from '../game/rules';
 import { addLog, ask, me, players, toast, update, useGame } from '../game/store';
 import { addWallet, walletOf } from '../components/Shop';
@@ -92,12 +92,19 @@ export default function DM() {
     toast(`Gave ${q} ${def.n}.`);
     setGift({ ...gift, item: '' });
   };
+  const givePacks = () => update(d => {
+    const team = d.chars.filter(c => c.player && !c.reserve);
+    if (!team.length) return toast('No travelling Pokémon has a player yet.', 'bad');
+    team.forEach(c => addItemTo(c.items, ITEM_BY_ID.adventurepack, 1));
+    addLog(`${me()?.name} gave an Adventure Pack to ${team.map(nameOf).join(', ')}.`, 'item');
+    toast(`Gave ${team.length} Adventure Pack${team.length > 1 ? 's' : ''}.`);
+  });
   const giveMoney = () => {
     const a = Math.round(+gift.money || 0);
     if (!a) return toast('Type an amount.', 'bad');
-    const w = gift.wallet, where = w ? `${w}'s money` : 'the team bank';
+    const w = gift.wallet, where = w ? `${w}'s money` : "every player's money";
     update(d => {
-      if (w) addWallet(d, w, a); else d.storage.poke = Math.max(0, (d.storage.poke || 0) + a);
+      (w ? [w] : players().map(u => u.name)).forEach(n => addWallet(d, n, a));
       addLog(a > 0 ? `${money(a)} added to ${where}.` : `${money(-a)} taken from ${where}.`, 'item');
     });
     setGift({ ...gift, money: '' });
@@ -224,12 +231,13 @@ export default function DM() {
           <input type="number" min={1} aria-label="Quantity" value={gift.qty} onChange={e => setGift({ ...gift, qty: +e.target.value })} />
         </div>
         <div className="row" style={{ marginTop: 8 }}><Recipients label="Give to" value={gift.to} onChange={v => setGift({ ...gift, to: v })} /><button className="btn primary" onClick={giveItem}>Give item</button></div>
+        <div className="row" style={{ marginTop: 8 }}><button className="btn" onClick={givePacks}>🎒 Adventure Pack for every travelling Pokémon</button><span className="small muted">HP, PP and status items plus an Escape Rope.</span></div>
         <div className="row" style={{ marginTop: 12 }}>
           <label style={{ flex: 1 }}>Poké (negative to take)<input type="number" placeholder="e.g. 250" value={gift.money} onChange={e => setGift({ ...gift, money: e.target.value })} /></label>
-          <label style={{ flex: 1 }}>To<select value={gift.wallet} onChange={e => setGift({ ...gift, wallet: e.target.value })}><option value="">Team bank</option>{players().map(u => <option key={u.name} value={u.name}>{u.name}</option>)}</select></label>
+          <label style={{ flex: 1 }}>To<select value={gift.wallet} onChange={e => setGift({ ...gift, wallet: e.target.value })}><option value="">Every player (each)</option>{players().map(u => <option key={u.name} value={u.name}>{u.name}</option>)}</select></label>
           <button className="btn" style={{ alignSelf: 'flex-end' }} onClick={giveMoney}>Add ₽</button>
         </div>
-        <p className="small muted" style={{ marginBottom: 0 }}>Team bank: <b className="mono">{money(s.storage.poke)}</b>{players().map(u => <span key={u.name}> · {u.name}: <b className="mono">{money(walletOf(s, u.name))}</b></span>)}</p>
+        <p className="small muted" style={{ marginBottom: 0 }}>{players().map((u, i) => <span key={u.name}>{i ? ' · ' : ''}{u.name}: <b className="mono">{money(walletOf(s, u.name))}</b></span>)}</p>
       </section>
 
       <section className="card"><h2>Dice</h2>

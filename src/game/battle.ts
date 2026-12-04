@@ -22,14 +22,14 @@ export const controls = (o: OrderEntry) => {
   const own = (bGet(o) as Enemy | null)?.owner;
   return isDM() || (!!own && own.toLowerCase() === me()?.name.toLowerCase());
 };
-/** The hero whose turn it is, if this person controls it. */
-export function myTurnChar(): Char | null {
+/** The fighter whose turn it is, if it is this player's own: their hero, or a friend they called in with a Friend Charm. */
+export function myTurnChar(): Fighter | null {
   const b = BT();
   if (!b || b.result || b.phase === 'intro') return null;
-  const cur = b.order[b.turn];
-  if (!cur || cur.ref !== 'pc') return null;
-  const x = bGet(cur) as Char | null;
-  return x && owns(x) && !isOut(x) ? x : null;
+  const cur = b.order[b.turn], x = bGet(cur);
+  if (!x || isOut(x)) return null;
+  const mine = x.kind === 'enemy' ? !!x.owner && x.owner.toLowerCase() === me()?.name.toLowerCase() : owns(x);
+  return mine ? x : null;
 }
 export function blog(t: string) { const b = BT(); if (!b) return; b.log.unshift(t); if (b.log.length > 80) b.log.length = 80; }
 

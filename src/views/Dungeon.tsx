@@ -4,7 +4,7 @@ import { SellList, ShopDm, ShopList } from '../components/Shop';
 import { LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
 import { announce, ek, enterRoom, finishRun, floorAnnounce, genFloor, leaveDungeon, mapNb, nextFloor, partyChars, rollEncounter } from '../game/explore';
-import { M, addLoot, avgLevel, equippedOf, maxHP, nameOf, rollChest, shortRestHeal } from '../game/rules';
+import { M, halveMoney, addLoot, avgLevel, equippedOf, maxHP, nameOf, rollChest, shortRestHeal } from '../game/rules';
 import { G, addLog, ask, canEdit, isDM, me, setUi, toast, update, useGame } from '../game/store';
 import type { Dungeon, FloorMap, TrapResult } from '../game/types';
 import { T, clampN, fmt, money, roll, rollDice } from '../lib/util';
@@ -249,10 +249,9 @@ export default function DungeonView() {
     update(() => leaveDungeon(`The team left ${dg.name}. Moves are unlocked.`));
   });
   const faint = () => run(async () => {
-    if (!(await ask('Send the fainted team back to town? They lose half the team money, like in Mystery Dungeon.', 'Back to town'))) return;
+    if (!(await ask('Send the fainted team back to town? Every player loses half their money, like in Mystery Dungeon.', 'Back to town'))) return;
     update(d => {
-      const lost = Math.floor((d.storage.poke || 0) / 2), nm = d.dungeon.name;
-      d.storage.poke -= lost;
+      const lost = halveMoney(d), nm = d.dungeon.name;
       d.chars.forEach(x => { if (x.inDungeon && x.hpCur <= 0) x.hpCur = 1; });
       d.game.battle = null;
       d.world.at = d.world.layer + ':waystone';
@@ -267,7 +266,7 @@ export default function DungeonView() {
             <h2 style={{ margin: 0 }}>{dg.name}</h2>
             <div className="small muted">
               {dg.kind === 'labyrinth' ? `Labyrinth floor ${dg.floor} · Gatekeeper on floor ${dg.floors}` : dg.kind === 'rift' ? `Red Rift depth ${dg.floor} of ${dg.floors} · No escape` : `Floor ${dg.floor} of ${dg.floors}`}
-              {' '}· Wild level {dg.lvl}{dg.types?.length ? ' · ' + dg.types.map(T).join('/') : ''} · Team money {money(s.storage.poke)}
+              {' '}· Wild level {dg.lvl}{dg.types?.length ? ' · ' + dg.types.map(T).join('/') : ''}
             </div>
           </div>
           {dm ? (

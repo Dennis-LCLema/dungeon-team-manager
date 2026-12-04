@@ -8,6 +8,7 @@
 import { G, getUi, remote, replaceFromRemote, setLocalChangeHandler, setRemote, toast, trimLog } from './store';
 import type { Char, LogEntry, Shared, SharedDocKey } from './types';
 import { stable, uid } from '../lib/util';
+import { START_MONEY } from './rules';
 import { FIREBASE_CONFIG, firebaseDb, gameCode } from './firebase';
 
 const DOCS: Record<SharedDocKey, string> = {
@@ -162,7 +163,27 @@ function mergeLog(a: Shared['log'], b: Shared['log']) {
 export function mergeWorld(mine: Shared['world'], theirs: Shared['world'], myName: string | null): Shared['world'] {
   const votes = { ...theirs.votes };
   if (myName) { if (mine.votes?.[myName]) votes[myName] = mine.votes[myName]; else delete votes[myName]; }
-  return { ...theirs, votes };
+  // Something I just bought stays sold, so two players buying at the same moment can't both get the same item.
+  type Stocked = { stock?: { id: string; sold?: boolean }[] };
+  const keepSold = <T extends Stocked>(m: T | undefined, t: T): T => {
+    const sold = new Set((m?.stock || []).filter(l => l.sold).map(l => l.id));
+    return sold.size && t.stock ? { ...t, stock: t.stock.map(l => (sold.has(l.id) ? { ...l, sold: true } : l)) } : t;
+  };
+  const shop = Object.fromEntries(Object.entries(theirs.shop || {}).map(([id, t]) => [id, keepSold(mine.shop?.[id], t)]));
+  const area = Object.fromEntries(Object.entries(theirs.area || {}).map(([id, t]) => [id, keepSold(mine.area?.[id], t)]));
+  return { ...theirs, votes, shop, area };
+}
+
+/** Two phones changed money or team storage at once. Money: each wallet takes their number plus whatever I added or
+    spent since we last agreed, so nobody's purchase or gift is lost. Items: mine if I changed them, otherwise theirs. */
+export function mergeStorage(base: Shared['storage'] | null, mine: Shared['storage'], theirs: Shared['storage']): Shared['storage'] {
+  const wallets = { ...(theirs.wallets || {}) };
+  Object.entries(mine.wallets || {}).forEach(([k, v]) => {
+    const b = base?.wallets?.[k] ?? START_MONEY;
+    if (v !== b) wallets[k] = Math.max(0, (theirs.wallets?.[k] ?? START_MONEY) + (v - b));
+  });
+  const items = base && stable(mine.items) !== stable(base.items) ? mine.items : theirs.items;
+  return { ...theirs, items, wallets };
 }
 
 function watchDoc(k: SharedDocKey, path: string) {
@@ -172,12 +193,13 @@ function watchDoc(k: SharedDocKey, path: string) {
     if (!snap.exists) { scheduleFlush(); return; }
     const d = clone(snap.data());
     if (k === 'game') { onGame(d, first); return; }
-    const s = G(), mine = stable(s[k]), j = stable(d), dirty = !first && mine !== known[k];
+    const s = G(), mine = stable(s[k]), j = stable(d), base = known[k], dirty = !first && mine !== base;
     known[k] = j;
     if (j === mine) return; // nothing new: skip the redraw
     if (!dirty) replaceFromRemote({ ...s, [k]: d });
     else if (k === 'log') replaceFromRemote({ ...s, log: mergeLog(s.log, d) });
     else if (k === 'world') { replaceFromRemote({ ...s, world: mergeWorld(s.world, d, getUi().meName) }); scheduleFlush(); }
+    else if (k === 'storage') { replaceFromRemote({ ...s, storage: mergeStorage(base ? JSON.parse(base) : null, s.storage, d) }); scheduleFlush(); }
     // shortcut: other documents are last-writer-wins; fine while one person acts at a time (turns, DM-only screens).
     else scheduleFlush();
   }, () => setTimeout(() => watchDoc(k, path), 3000)); // an errored listener stops for good: listen again

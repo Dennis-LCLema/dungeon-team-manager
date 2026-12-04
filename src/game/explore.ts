@@ -194,6 +194,7 @@ export function rollHavenShop(k: number, t: string | null | undefined, markup?: 
   };
   const theme = (THEME[t || ''] || THEME.normal).map(id => ITEM_BY_ID[id]).filter(Boolean);
   for (let i = 0; i < 3 && theme.length; i++) add(theme[roll(theme.length) - 1]);
+  add(ITEM_BY_ID.adventurepack); // every haven sells the basics for a trip
   add(ITEM_BY_ID.oran);
   add(ITEM_BY_ID.potion);
   for (let i = 0; i < 3; i++) { const rr = rollRarity(tier, 5); add(pickItem(rr.r, tier)); }

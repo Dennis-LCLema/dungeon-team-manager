@@ -2,33 +2,46 @@ import { useState } from 'react';
 import { Catalog } from '../components/Catalog';
 import { Avatar, RarChip, run } from '../components/common';
 import { ITEMS } from '../game/data';
-import { addItemTo, defOf, looseDef, nameOf } from '../game/rules';
+import { addItemTo, defOf, earn, looseDef, nameOf } from '../game/rules';
 import { addLog, canEdit, isDM, me, players, toast, update, useGame } from '../game/store';
 import { addWallet, walletOf } from '../components/Shop';
 import { money } from '../lib/util';
 import { PLOTS, RESTS_TO_GROW, WATER_TOOL, farmUnlocked, harvest, hasTool, plant } from '../game/farm';
 
-/** Each player's own money (spent in shops on their own Pokémon), and the team bank that loot and quest money go into. */
+/** Everyone's own money. There is no shared pot: loot and quest money is split evenly, and a player can hand some of theirs to a teammate. */
 function Wallets() {
-  const s = useGame(), dm = isDM(), who = me(), ps = players();
+  const s = useGame(), who = me(), ps = players(), mine = (n: string) => who?.name.toLowerCase() === n.toLowerCase();
+  const others = ps.filter(u => !mine(u.name)), player = !!who && who.role !== 'dm';
+  const [amt, setAmt] = useState(''), [to, setTo] = useState('');
+  const dest = others.find(u => u.name === to)?.name || others[0]?.name || '';
   if (!ps.length) return null;
-  const share = () => update(d => {
-    const each = Math.floor((d.storage.poke || 0) / ps.length);
-    if (!each) return toast('Not enough in the team bank to share.', 'bad');
-    ps.forEach(u => addWallet(d, u.name, each));
-    d.storage.poke -= each * ps.length;
-    addLog(`The team bank was shared out: ${money(each)} each.`, 'item');
+  const give = () => run(() => {
+    const a = Math.round(+amt);
+    if (!(a > 0) || !dest || !who) throw new Error('Type how much to give.');
+    update(d => {
+      if (walletOf(d, who.name) < a) throw new Error(`You only have ${money(walletOf(d, who.name))}.`);
+      addWallet(d, who.name, -a); addWallet(d, dest, a);
+      addLog(`${who.name} gave ${money(a)} to ${dest}.`, 'item');
+    });
+    setAmt('');
   });
   return (
     <section className="card">
-      <div className="row between"><h2 style={{ margin: 0 }}>💰 Money</h2>{dm ? <button className="btn sm" onClick={share}>Share the team bank evenly</button> : null}</div>
-      <p className="small muted tip" style={{ margin: '4px 0 8px' }}>Everyone has their own money for shops; what they buy goes into their own Pokémon's bag. Loot and quest money goes to the team bank until Dennis shares it out.</p>
+      <h2 style={{ margin: 0 }}>💰 Money</h2>
+      <p className="small muted tip" style={{ margin: '4px 0 8px' }}>Everyone has their own money. What you buy goes into your own Pokémon's bag. Loot and quest money is split evenly between the players.</p>
       {ps.map(u => (
         <div className="list-item" key={u.name}>
-          <span className="grow">{u.name}{who?.name.toLowerCase() === u.name.toLowerCase() ? ' (you)' : ''}</span>
+          <span className="grow">{u.name}{mine(u.name) ? ' (you)' : ''}</span>
           <b className="mono">{money(walletOf(s, u.name))}</b>
         </div>
       ))}
+      {player && others.length ? (
+        <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <label style={{ width: 100 }}>Give ₽<input type="number" min={1} value={amt} onChange={e => setAmt(e.target.value)} /></label>
+          <label style={{ flex: '1 1 120px' }}>To<select value={dest} onChange={e => setTo(e.target.value)}>{others.map(u => <option key={u.name}>{u.name}</option>)}</select></label>
+          <button className="btn" disabled={!amt} onClick={give}>Give</button>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -91,7 +104,7 @@ export default function Storage() {
     if (!it || !pr) return toast("Kecleon won't buy that.", 'bad');
     it.qty -= 1;
     if (it.qty <= 0) d.storage.items.splice(i, 1);
-    d.storage.poke = (d.storage.poke || 0) + pr;
+    earn(d, pr);
     addLog(`${me()?.name} sold 1 ${it.name} for ${money(pr)}.`);
   });
   const dropOne = (i: number) => update(d => { const it = d.storage.items[i]; if (!it) return; it.qty -= 1; if (it.qty <= 0) d.storage.items.splice(i, 1); });
@@ -109,7 +122,7 @@ export default function Storage() {
   return (
     <>
       <section className="card">
-        <div className="row between"><h2 style={{ margin: 0 }}>Team storage</h2><span className="mono" style={{ fontWeight: 700 }}>{money(st.poke)}</span></div>
+        <h2 style={{ margin: 0 }}>Team storage</h2>
         <p className="small muted tip" style={{ margin: '4px 0 10px' }}>Shared by the whole team. Take items into a bag before a dungeon.</p>
         {mine.length ? (
           <label style={{ marginBottom: 8 }}>Take items into

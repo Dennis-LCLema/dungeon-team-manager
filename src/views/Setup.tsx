@@ -25,6 +25,7 @@ export default function Setup({ c }: { c: Char | null }) {
             <h2 style={{ margin: 0 }}>Get {nameOf(c)} ready</h2>
             <div className="small">Step {step} of 2: {step === 1 ? 'roll and place its stats' : 'take the personality quiz'}</div>
             <div className="small muted">{c.scores ? '✔ Stats locked in' : '① Stats'} · {c.persona ? '✔ Quiz done' : '② Personality quiz'}</div>
+            <div className="small muted">🔒 The rest of the app opens when both are done.</div>
           </div>
         </div>
       </section>

@@ -508,3 +508,30 @@ main{padding-bottom:84px}
 .gpulse{animation:throb 2.6s ease-in-out infinite}
 .gswirl{transform-box:fill-box;transform-origin:center;animation:gswirl 2.7s ease-in-out infinite}
 @keyframes gswirl{0%{transform:scale(1.15);opacity:0}40%{opacity:1}100%{transform:scale(.15);opacity:0}}
+
+/* Dungeon floor takes the look of its layer */
+.mapwrap.themed{position:relative;border-radius:14px;background-size:cover;background-position:center;padding:16px 6px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dg-glow) 30%,transparent),inset 0 0 40px rgba(0,0,0,.55)}
+.mapwrap.themed.rift{--dg-glow:#ff5a5a;--dg-mid:#5a1420;--dg-ground:#2a0a10}
+.themed .mc.room{background:color-mix(in srgb,var(--dg-ground) 70%,#05070d);border-color:color-mix(in srgb,var(--dg-glow) 40%,transparent);color:#c9d1e3}
+.themed .mc.room.vis{background:color-mix(in srgb,var(--dg-mid) 62%,#0a0e18);color:#fff;box-shadow:inset 0 -6px 10px rgba(0,0,0,.35)}
+.themed .mc.room.fog{background:rgba(6,8,16,.6)}
+.themed .mc.room:not([disabled]){border-color:var(--dg-glow);box-shadow:0 0 0 3px color-mix(in srgb,var(--dg-glow) 30%,transparent),0 0 14px color-mix(in srgb,var(--dg-glow) 45%,transparent)}
+.themed .mc.room:not([disabled]):hover{background:color-mix(in srgb,var(--dg-glow) 28%,var(--dg-ground))}
+.themed .mc.room.here{border-color:var(--gold);box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 45%,transparent)}
+.themed .cor.h,.themed .cor.v{background:color-mix(in srgb,var(--dg-glow) 50%,transparent)}
+.themed .t-enemy>span,.themed .t-house>span{color:#ff8f8f}
+.themed .t-boss>span{color:#d9a8ff}
+.themed .t-treasure>span{color:#ffd76a}
+.themed .t-stairs>span{color:var(--dg-glow)}
+.themed .t-rest>span,.themed .t-shop>span{color:#8df0a8}
+.themed .t-trap>span{color:#ffb86b}
+.themed .mc.room.t-stairs{animation:stairglow 1.8s ease-in-out infinite}
+@keyframes stairglow{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--dg-glow) 55%,transparent)}50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--dg-glow) 0%,transparent),0 0 18px var(--dg-glow)}}
+.descend{animation:descend .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes descend{0%{transform:translateY(46px) scale(.72);opacity:0}45%{opacity:0}100%{transform:none;opacity:1}}
+.descent{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;background:rgba(4,6,12,.82);color:var(--dg-glow);border-radius:14px;animation:descentfade 1.3s ease-out both}
+.descent i{font-style:normal;font-size:22px;line-height:.8;opacity:0;animation:chev .9s ease-in both}
+.descent i:nth-child(2){animation-delay:.15s}.descent i:nth-child(3){animation-delay:.3s}
+.descent b{font:700 20px/1.2 var(--f-display);color:#fff;margin-top:8px;letter-spacing:.04em}
+@keyframes descentfade{0%{opacity:0}15%,65%{opacity:1}100%{opacity:0;visibility:hidden}}
+@keyframes chev{0%{opacity:0;transform:translateY(-14px)}50%{opacity:1}100%{opacity:0;transform:translateY(14px)}}

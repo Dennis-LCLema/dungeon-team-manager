@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Avatar, HpBar, TypeChip, run } from '../components/common';
+import { sceneUrl } from '../components/mapDecor';
 import { SellList, ShopDm, ShopList } from '../components/Shop';
 import { CAST, LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
@@ -244,6 +245,9 @@ function PlanForm() {
 
 export default function DungeonView() {
   const s = useGame(), dg = s.dungeon, dm = isDM();
+  // Play the descent only when the floor changes while this screen is open, not on every visit.
+  const [seen, setSeen] = useState(dg.floor), [fell, setFell] = useState(0);
+  if (seen !== dg.floor) { setSeen(dg.floor); setFell((dg.floor || 1) > 1 ? dg.floor || 0 : 0); }
   if (dg.state === 'idle') {
     return dm ? <PlanForm /> : (
       <section className="card"><h2>Dungeon</h2><p className="small muted" style={{ margin: 0 }}>No dungeon right now. When Dennis calls the team, you'll lock in your moves here and watch the map fill in as you explore.</p></section>
@@ -251,7 +255,7 @@ export default function DungeonView() {
   }
   if (dg.state === 'prep') return <LockPanel dg={dg} />;
   if (!dg.map) return <section className="card"><p>The dungeon map is missing. {dm ? <button className="btn" onClick={() => update(() => leaveDungeon(`The team left ${dg.name}.`))}>Leave dungeon</button> : null}</p></section>;
-  const party = partyChars();
+  const party = partyChars(), lk = dg.layer ?? s.world.layer, pal = LAYERS[lk]?.pal || LAYERS[0].pal, drop = fell === dg.floor;
   const leave = () => run(async () => {
     if (!(await ask(`Leave ${dg.name} now? Moves unlock and this map is lost.`, 'Leave dungeon'))) return;
     update(() => leaveDungeon(`The team left ${dg.name}. Moves are unlocked.`));
@@ -288,7 +292,10 @@ export default function DungeonView() {
       </section>
       <div className="dgrid">
         <section className="card">
-          <div className="mapwrap"><FloorGrid m={dg.map} /></div>
+          <div className={`mapwrap themed ${dg.kind === 'rift' ? 'rift' : ''}`} style={{ '--dg-glow': pal.glow, '--dg-mid': pal.mid, '--dg-ground': pal.ground, backgroundImage: `linear-gradient(rgba(6,8,16,.5),rgba(6,8,16,.72)), ${sceneUrl(lk)}` } as React.CSSProperties}>
+            <div key={dg.floor} className={drop ? 'descend' : ''}><FloorGrid m={dg.map} /></div>
+            {drop ? <div key={'d' + dg.floor} className="descent" aria-hidden="true"><i>▼</i><i>▼</i><i>▼</i><b>Floor {dg.floor}</b></div> : null}
+          </div>
           <div className="legend small muted">
             {['start', 'enemy', 'house', 'treasure', 'trap', 'rest', 'medic', 'shop', 'stairs', 'boss'].map(t => <span key={t}><b className={`t-${t}`}>{ROOM[t].g}</b> {ROOM[t].n}</span>)}
             <span><b>?</b> Unexplored</span>

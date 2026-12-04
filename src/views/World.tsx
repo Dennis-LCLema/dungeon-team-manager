@@ -8,6 +8,7 @@ import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById
 import { addItemTo, addLoot, addWallet, chargeTeam, defByName, gachaChances, gachaPrice, nameOf, payTeam, pullTM, walletOf, bondOf, haggleOff, healPrice, longRest, lootTeam, processLevelUps, rollChest } from '../game/rules';
 import { G, addLog, ask, isDM, me, owns, setUi, toast, update, useGame } from '../game/store';
 import { growFarm } from '../game/farm';
+import { themedShop } from '../game/ai';
 import type { Enemy, Fighter, World } from '../game/types';
 import { getPokemonAny } from '../game/dex';
 import { T, money, uid } from '../lib/util';
@@ -127,7 +128,15 @@ function DmShop() {
   const s = useGame(), dm = isDM(), sh = s.world.shop.dm;
   const [kind, setKind] = useState('travel');
   const [name, setName] = useState('');
+  const [theme, setTheme] = useState(''), [busy, setBusy] = useState(false);
   if (!sh && !dm) return null;
+  // The AI invents the shop (name, greeting, stock) from the DM's description; the app only lets real items in.
+  const aiOpen = () => {
+    setBusy(true);
+    themedShop(theme, s.world.layer, LAYERS[s.world.layer].n)
+      .then(shop => { update(d => { d.world.shop.dm = shop; addLog(`The team found a shop: ${shop.name}. “${shop.note}”`, 'story'); }); setTheme(''); })
+      .catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false));
+  };
   const open = () => { update(d => { const n = name.trim() || SHOP_KINDS[kind].n; d.world.shop.dm = { name: n, stock: rollDmShop(kind, d.world.layer) }; addLog(`The team found a shop: ${n}.`, 'story'); }); setName(''); };
   if (!sh) return (
     <details className="card">
@@ -138,12 +147,18 @@ function DmShop() {
         <label style={{ flex: '1 1 180px' }}>Name (optional)<input value={name} maxLength={40} placeholder={SHOP_KINDS[kind].n} onChange={e => setName(e.target.value)} /></label>
         <button className="btn primary" onClick={open}>Open it</button>
       </div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 10 }}>
+        <label style={{ flex: '1 1 240px' }}>Or describe one and let the AI stock it<input value={theme} maxLength={300} placeholder="e.g. a sleepy ghost who sells candles and charms" onChange={e => setTheme(e.target.value)} /></label>
+        <button className="btn" disabled={busy || theme.trim().length < 3} onClick={aiOpen}>{busy ? <><span className="spin" /> Stocking the shelves…</> : '🤖 Create with AI'}</button>
+      </div>
+      <p className="small muted" style={{ margin: '6px 0 0' }}>You can still change prices, add items or close it afterwards.</p>
     </details>
   );
   return (
     <section className="card callout">
       <div className="row between"><h2 style={{ margin: 0 }}>🛒 {sh.name || 'Shop'}</h2>
         {dm ? <button className="btn sm" onClick={() => update(d => { delete d.world.shop.dm; })}>Close shop</button> : null}</div>
+      {sh.note ? <p className="small" style={{ margin: '4px 0 8px' }}><i>“{sh.note}”</i></p> : null}
       {sh.off ? <p className="small" style={{ margin: '4px 0 8px' }}><b>{sh.off}% off</b></p> : null}
       {dm ? <ShopDm find={d => d.world.shop.dm} /> : null}
       <ShopList find={d => d.world.shop.dm} />

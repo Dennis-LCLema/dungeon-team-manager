@@ -144,7 +144,7 @@ export interface TrapResult { n: string; r: number; m: number; tot: number; ok: 
 /** A player asked a shop for an item it didn't show, with their d20 roll. The DM adds it or says no. */
 export interface ItemAsk { id: string; who: string; item: string; roll: number }
 /** Any shop: a haven's, one the DM opened, a wandering merchant, a Kecleon Shop in a dungeon. */
-export interface ShopBox { stock: LootLine[]; off?: number; name?: string; asks?: ItemAsk[] }
+export interface ShopBox { stock: LootLine[]; off?: number; name?: string; asks?: ItemAsk[]; /** What the shopkeeper says (AI-made shops). */ note?: string }
 export interface CellEv { off?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
 export interface Cell { t: string; v?: boolean; done?: boolean; ev?: CellEv }
 export interface FloorMap {

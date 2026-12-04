@@ -5,7 +5,8 @@ import { sfx } from '../lib/sfx';
 import { CAST, FIELD_KINDS, FIELD_PRESETS, STATUS, SURPRISE, TCOL } from '../game/data';
 import { STAGE_NAME, STUNTS, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, callAssist, giveCharms, joinBattle, summonFriend, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
 import { sceneUrl } from '../components/mapDecor';
-import { M, MAX_LEVEL, defOf, abilityFxText, lootTeam, applyItem, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
+import { suggestStunt, type StuntRuling } from '../game/ai';
+import { M, MAX_LEVEL, defOf, typesOf, abilityFxText, lootTeam, applyItem, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
 import { G, addLog, announce, ask, isDM, owns, setUi, toast, update, useGame, useUi } from '../game/store';
 import type { Battle, Char, Enemy, FieldFx, Fighter, Move, OrderEntry, Shared, Status } from '../game/types';
 import { T, fmt, roll, slug, uid } from '../lib/util';
@@ -439,6 +440,7 @@ function TurnPanel({ b }: { b: Battle }) {
               </select>
               {Object.entries(STUNTS).map(([k, v]) => <button key={k} className="btn sm primary" title={`Works: ${v.win} on the next attack. Fails: disadvantage.`} onClick={() => ruleStunt(k)}>{v.n} ({v.dc})</button>)}
               <button className="btn sm ghost" onClick={() => update(d => { if (d.game.battle) { blog('Dennis says no to the stunt.'); delete d.game.battle.stunt; } })}>Not this time</button>
+              <StuntAdvice key={b.stunt.text} text={b.stunt.text} actor={actor} target={tgt} onUse={(level, stat) => { update(d => { const st = d.game.battle?.stunt; if (st) st.stat = stat; }); ruleStunt(level); }} />
             </div>
           ) : <div className="small" style={{ marginTop: 4 }}><span className="spin" /> Waiting for Dennis to say how hard it is.</div>) : (
             <>
@@ -665,6 +667,28 @@ function DmBattleTools() {
       </div>
       <div style={{ marginTop: 10 }}><button className="btn gold" onClick={win}>🏆 Team wins now</button></div>
     </details>
+  );
+}
+
+const STAT_SHORT: Record<string, string> = { atk: 'STR', spe: 'DEX', def: 'CON', spa: 'INT', spd: 'WIS', heart: 'CHA' };
+/** The DM can ask the AI how hard a stunt should be. It only suggests: the DM taps to use it, or rules it another way. */
+function StuntAdvice({ text, actor, target, onUse }: { text: string; actor: Fighter; target: Fighter | null; onUse: (level: string, stat: string) => void }) {
+  const [busy, setBusy] = useState(false), [r, setR] = useState<StuntRuling | null>(null);
+  const go = () => {
+    setBusy(true); setR(null);
+    suggestStunt({ text, actor: T(actor.species), actorTypes: typesOf(actor), level: actor.level, target: target ? T(target.species) : undefined, targetTypes: target ? typesOf(target) : undefined })
+      .then(setR).catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false));
+  };
+  return (
+    <div style={{ flexBasis: '100%' }}>
+      <button className="btn sm" disabled={busy} onClick={go}>{busy ? <><span className="spin" /> The AI is thinking…</> : '🤖 Ask the AI for a ruling'}</button>
+      {r ? (
+        <div className="small" style={{ marginTop: 6 }} role="status">
+          <b>AI suggests: {r.level === 'no' ? 'not possible' : `${STUNTS[r.level].n} (${STUNTS[r.level].dc})`}, {STAT_SHORT[r.stat]} check.</b> {r.reason}{' '}
+          {r.level !== 'no' ? <button className="btn sm primary" onClick={() => onUse(r.level, r.stat)}>Use this ruling</button> : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

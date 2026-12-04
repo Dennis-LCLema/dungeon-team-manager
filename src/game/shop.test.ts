@@ -104,3 +104,24 @@ it('two players acting at once: both wallets and both sold items survive', () =>
   const w = G().world, mine = { ...w, shop: { a: { stock: [line('x', true), line('y')] } } }, theirs = { ...w, shop: { a: { stock: [line('x'), line('y', true)] } } };
   expect(mergeWorld(mine, theirs, 'Luis').shop.a.stock.map(l => l.sold)).toEqual([true, true]);
 });
+
+it('an AI-made shop only stocks real items for the layer, once each, at sane prices', async () => {
+  const { buildAiShop, shopCatalog, askAI } = await import('./ai');
+  const cat = shopCatalog(0), cheap = cat.find(i => i.id === 'oran')!, rare = ITEM_BY_ID.fullrestore;
+  expect(cat.some(i => i.id === rare.id)).toBe(false); // too rare for the surface
+  const shop = buildAiShop({ name: 'x'.repeat(60), greeting: 'Welcome!', items: [
+    { id: 'oran', price: 0 }, { id: 'oran', price: 20 }, { id: 'nothing-real', price: 5 }, { id: rare.id, price: 1 }, { id: 'potion', price: 99999 },
+  ] }, 0);
+  expect(shop.stock.map(l => [l.name, l.price])).toEqual([['Oran Berry', cheap.v], ['Potion', ITEM_BY_ID.potion.v * 2]]);
+  expect(shop.name).toHaveLength(40);
+  expect(() => buildAiShop({ name: 'Empty', greeting: '', items: [{ id: rare.id, price: 1 }] }, 0)).toThrow(/didn't pick/);
+  await expect(askAI('s', 'u', {})).rejects.toThrow(/shared game/); // no game code on this device: nothing is sent
+});
+
+it('an AI balance check keeps only a bonus the app knows, and short text', async () => {
+  const { cleanReview } = await import('./ai');
+  const fx = { hit: '+1 to hit' };
+  expect(cleanReview({ verdict: 'strong', fx: 'hit', desc: 'd'.repeat(300), reason: 'r' }, fx)).toEqual({ verdict: 'strong', fx: 'hit', desc: 'd'.repeat(200), reason: 'r' });
+  expect(cleanReview({ verdict: 'fair', fx: 'win-the-game', desc: 'ok', reason: '' }, fx).fx).toBe('');
+  expect(() => cleanReview({ verdict: 'approve it' as 'fair', fx: '', desc: '', reason: '' }, fx)).toThrow(/could not use/);
+});

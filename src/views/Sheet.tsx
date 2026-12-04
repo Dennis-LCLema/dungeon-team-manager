@@ -12,6 +12,7 @@ import { activeChar, addLog, ask, canEdit, exportFile, isDM, me, players, setUi,
 import type { AbilityFx, Branch, Char, Move, MoveClass, Shared, StatKey } from '../game/types';
 import { T, setPath, slug, toID, fmt, readImage, roll } from '../lib/util';
 import { moveHelp, traitLabels } from '../game/battle';
+import { reviewIdea, type Review } from '../game/ai';
 
 const DM_FIELD = /^(shiny|player|evoChoice|evoLevel|bonus\.|heart|types\.|awakenedType|base\.|abilitiesText|nickname|tree\..*\.(label|name|desc)$)/;
 
@@ -170,7 +171,11 @@ export function HomebrewDmButtons({ c, sm }: { c: Char; sm?: boolean }) {
   }));
   const k = sm ? 'btn sm' : 'btn';
   return c.homebrew?.state === 'pending' ? (
-    <div className="row"><button className={k + ' primary'} onClick={() => set('approved')}>Approve</button><button className={k} onClick={() => set('draft')}>Ask for changes</button></div>
+    <>
+      <div className="row"><button className={k + ' primary'} onClick={() => set('approved')}>Approve</button><button className={k} onClick={() => set('draft')}>Ask for changes</button></div>
+      <BalanceCheck check={() => reviewIdea({ what: 'homebrew ability', pokemon: T(c.species), types: typesOf(c), level: c.level, name: c.homebrew!.name, desc: c.homebrew!.desc, bonus: abilityFxText(c.homebrew!.fx), context: 'It replaces the preset ability ' + T(c.ability || c.abilities[0] || '') + '. The automatic effect is fixed; judge the description.' }, {})}
+        onUse={r => update(s => { const x = s.chars.find(y => y.id === c.id); if (x?.homebrew && isDM()) x.homebrew.desc = r.desc; })} />
+    </>
   ) : c.homebrew?.state === 'approved' ? <button className={k} onClick={() => set('draft')}>Turn off homebrew</button> : null;
 }
 
@@ -681,7 +686,34 @@ export function TreePropButtons({ c, b, i }: { c: Char; b: Branch; i: number }) 
     delete nd.prop;
     clampHP(x);
   }));
-  return <div className="row" style={{ gap: 6, marginTop: 4 }}><button className="btn sm primary" onClick={() => set(true)}>Approve</button><button className="btn sm" onClick={() => set(false)}>Reject</button></div>;
+  const n = c.tree[b].nodes[i], p = n.prop;
+  return (
+    <>
+      <div className="row" style={{ gap: 6, marginTop: 4 }}><button className="btn sm primary" onClick={() => set(true)}>Approve</button><button className="btn sm" onClick={() => set(false)}>Reject</button></div>
+      {p ? <BalanceCheck key={p.name + p.desc + (p.fx || '')} options={TREE_FX}
+        check={() => reviewIdea({ what: 'skill tree entry', pokemon: T(c.species), types: typesOf(c), level: c.level, name: p.name, desc: p.desc, bonus: p.fx ? TREE_FX[p.fx] : 'none', context: `Branch "${c.tree[b].label}", step ${i + 1} of 10 (later steps may be stronger). It replaces "${n.name}: ${n.desc}". It is a permanent perk once unlocked.` }, TREE_FX)}
+        onUse={r => update(s => { const pr = s.chars.find(y => y.id === c.id)?.tree[b].nodes[i].prop; if (pr && isDM()) { pr.desc = r.desc; if (r.fx) pr.fx = r.fx; else delete pr.fx; } })} /> : null}
+    </>
+  );
+}
+
+const VERDICT = { fair: '✅ Fair as written', strong: '⚠️ Too strong as written', weak: '🔻 On the weak side' };
+/** The DM asks the AI whether something a player wrote is balanced. It suggests wording; the DM still approves or rejects. */
+function BalanceCheck({ check, onUse, options = {} }: { check: () => Promise<Review>; onUse: (r: Review) => void; options?: Record<string, string> }) {
+  const [busy, setBusy] = useState(false), [r, setR] = useState<Review | null>(null);
+  const go = () => { setBusy(true); setR(null); check().then(setR).catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false)); };
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button className="btn sm" disabled={busy} onClick={go}>{busy ? <><span className="spin" /> Checking the balance…</> : '🤖 Check balance with AI'}</button>
+      {r ? (
+        <div className="small" style={{ marginTop: 6 }} role="status">
+          <b>{VERDICT[r.verdict]}.</b> {r.reason}
+          <div style={{ margin: '4px 0' }}><b>Suggested:</b> {r.desc}{r.fx ? ` (${options[r.fx]}, applied automatically)` : ''}</div>
+          <button className="btn sm" onClick={() => { onUse(r); setR(null); toast('Changed to the AI\'s version. Approve it when you\'re happy.'); }}>Use the AI's version</button>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 /** One skill-tree entry's text and bonus. The DM's changes apply at once; a player's go to the DM for approval. */

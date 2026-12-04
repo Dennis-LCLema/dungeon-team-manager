@@ -723,9 +723,15 @@ describe('real dice and several Pokémon per player', () => {
     b = tryIt('easy', 1);
     expect(b.last!.save).toMatch(/It failed!/);
     expect(attack(heroId, foeId)!.dis).toBe(true);
+  });
+
+  // Its own duel: the attacks in the test above can end that battle.
+  it('a stunt aimed at a foe lowers its stat, or fires it up when it fails', () => {
+    const { heroId, foeId } = duel();
+    setUi({ meName: 'Dennis' });
     const flex = (d20: number) => { update(s => { s.game.battle!.stunt = { id: heroId, text: 'I flex', stat: 'heart', level: 'tricky', target: foeId, effect: 'def', win: 'Fang flexed!', fail: 'Fang tried to flex!' }; resolveStunt(d20); }); return G().game.battle!; };
     update(s => { const f = s.game.battle!.enemies.find(e => e.id === foeId)!; f.hpCur = f.hpMax; }); // the attacks above may have knocked it out
-    b = flex(20);
+    let b = flex(20);
     expect(b.stage![foeId].def).toBe(-1);
     expect(b.last!.save).toMatch(/^Fang flexed! .*Guard drops by 1\./);
     b = flex(1);

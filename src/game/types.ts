@@ -95,6 +95,7 @@ export interface AttackResult {
   cls?: MoveClass;
   /** HP restored, for the green number on the battle scene. */
   heal?: number;
+  healedById?: Record<string, number>;
 }
 /** A creative moment in battle (e.g. Fire on Water makes Steam Fog). Helps `side` until `rounds` runs out. */
 export interface FieldFx { id: string; name: string; side: 'team' | 'enemy'; kind: 'adv' | 'dis' | 'hit' | 'dmg'; amt: number; rounds: number; note?: string }
@@ -103,7 +104,6 @@ export interface Replay {
   frames: { round: number; title: string; detail: string; hp?: number; max?: number }[];
 }
 export interface Battle {
-  dmTurn?: string;
   id: string; phase: 'intro' | 'fight'; surprise: 'normal' | 'ambush' | 'jump'; why: string; round: number; turn: number;
   order: OrderEntry[]; enemies: Enemy[]; log: string[]; result: null | 'win' | 'lose';
   room: { pos?: string; floor?: number; boss?: boolean; world?: string } | null;

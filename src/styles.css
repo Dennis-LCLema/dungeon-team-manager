@@ -662,13 +662,8 @@ main,.tabs,.mobile-section{max-width:1000px}
 @keyframes arrival-ring{to{transform:scale(1.65);opacity:0}}
 
 /* Keep the effect layer outside the targeting hit boxes. */
-.trail-host{display:contents}
-.move-trail{position:absolute;inset:0;z-index:3;pointer-events:none}
-.move-trail i{position:absolute;width:18px;height:18px;margin:-9px;border-radius:50%;background:radial-gradient(#fff 10%,var(--tc) 66%,transparent);box-shadow:0 0 15px 5px var(--tc)}
-.impact-rays,.impact-rays>i,.restore-wave{position:absolute;left:50%;top:calc(var(--fs) / 2);pointer-events:none;z-index:2}
-.impact-rays>i{top:0;left:0}
-.impact-rays>i::before{content:"";display:block;position:absolute;width:3px;height:14px;border-radius:50%;background:white;box-shadow:0 0 7px 2px var(--tc);animation:scatter .46s .69s ease-out both}
-@keyframes scatter{from{transform:translateY(4px) scaleY(.2);opacity:0}20%{opacity:1}to{transform:translateY(50px) scaleY(.5);opacity:0}}
+.combat-fx{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
+.restore-wave{position:absolute;left:50%;top:calc(var(--fs) / 2);pointer-events:none;z-index:2}
 .restore-wave{color:#caffdf;font:26px var(--f-display);text-shadow:0 0 9px #39d88c;animation:restore-rise 1s ease-out both}
 @keyframes restore-rise{from{transform:translate(-50%,0) scale(.4);opacity:0}40%{opacity:1}to{transform:translate(-50%,-50px);opacity:0}}
-@media(prefers-reduced-motion:reduce){.move-trail,.impact-rays,.restore-wave,.themed .here::before,.descent,.fig .float{display:none}*::before,*::after{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.combat-fx,.restore-wave,.themed .here::before,.descent,.fig .float{display:none}*::before,*::after{animation:none!important;transition:none!important}}

@@ -1,4 +1,5 @@
 rules_version = '2';
+// Optional device registration for groups who want it. Not required for the hosted game.
 // Before publishing, register each private DM browser using the Firebase console.
 // Create dmAccess/{gameCode}/devices/{Firebase UID} with enabled = true (boolean).
 // Get that UID in the game's DM Account > DM device registration. Clients cannot grant access.
@@ -20,15 +21,19 @@ service cloud.firestore {
       let changed = next.diff(old).affectedKeys();
       let setup = old.get('scores', null) == null && next.get('scores', null) is map;
       let game = /databases/$(database)/documents/games/$(code)/game/current;
-      return !changed.hasAny(['id', 'player', 'base', 'bonus', 'heart', 'level', 'species'])
-        && next.get('status', null) == old.get('status', null)
-        && (!changed.hasAny(['scores']) || setup)
-        && next.hpCur is number && next.hpCur >= 0 && next.hpCur <= old.hpCur
-        && (next.hpCur == old.hpCur || setup || (
-          get(game).data.battle.phase == 'fight'
-          && get(game).data.battle.result == null
-          && getAfter(game).data.rev == get(game).data.rev + 1
-        ));
+      // The client syncs a resolved turn alongside its character changes.
+      let turn = get(game).data.get('battle', null) != null
+        && get(game).data.battle.phase == 'fight'
+        && get(game).data.battle.result == null
+        && getAfter(game).data.rev == get(game).data.rev + 1;
+      let earned = turn || changed.hasAny(['items']);
+      let victory = turn && getAfter(game).data.battle.result == 'win';
+      return !changed.hasAny(['id', 'player', 'bonus', 'heart'])
+        && (victory || !changed.hasAny(['level', 'species', 'base']))
+        && (earned || next.get('status', null) == old.get('status', null))
+        && (!changed.hasAny(['scores']) || setup || victory)
+        && next.hpCur is number && next.hpCur >= 0
+        && (next.hpCur == old.hpCur || earned || (setup && next.hpCur < old.hpCur));
     }
 
     match /games/{code}/chars/{id} {

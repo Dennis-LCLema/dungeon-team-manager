@@ -83,26 +83,38 @@ function persist() {
   }
 }
 
-// Reject the entire player action, including any PP, items and combat rolls it spent.
-// The DM can then resolve the turn from the original state.
-function protectedChange(before: Shared, after: Shared, combat: boolean) {
+// Only resolved rule actions may change player resources. A generic sheet edit cannot.
+function protectedChange(before: Shared, after: Shared, effect: boolean) {
   if (before.chars === after.chars) return false;
   return before.chars.some(c => {
     const x = after.chars.find(y => y.id === c.id);
     if (!x) return true;
     if (x === c) return false;
+    if (effect) return false;
     if ((x.status ?? null) !== (c.status ?? null)) return true;
-    if (x.hpCur !== c.hpCur && !((combat || (!c.scores && x.scores)) && x.hpCur < c.hpCur)) return true;
+    if (x.hpCur !== c.hpCur && !((!c.scores && x.scores) && x.hpCur < c.hpCur)) return true;
     if (x.level !== c.level || x.heart !== c.heart || x.player !== c.player) return true;
     if (c.scores && stable(x.scores) !== stable(c.scores)) return true;
     if (stable(x.base) !== stable(c.base) || stable(x.bonus) !== stable(c.bonus)) return true;
     if (c.assists.some((a, i) => a.used && !x.assists[i]?.used)) return true;
-    return !(combat && after.game.battle?.result) && c.moves.some(m => (x.moves.find(v => v.name === m.name)?.ppCur ?? 0) > m.ppCur);
+    return c.moves.some(m => (x.moves.find(v => v.name === m.name)?.ppCur ?? 0) > m.ppCur);
   });
 }
 
 /** Change shared state. Nested calls run inside the outer draft. */
-export function update(recipe: (s: Shared) => void) {
+export function update(recipe: (s: Shared) => void) { commit(recipe, false); }
+export function applyGameplay(recipe: (s: Shared) => void) { commit(recipe, true); }
+
+// The Worker runs each request synchronously in isolation. Never keep a draft across an await.
+export function simulate(s: Shared, name: string, resolve: () => void) {
+  if (draft) throw new Error('Nested simulation');
+  const previous = uiState;
+  draft = s;
+  uiState = { ...previous, meName: name };
+  try { resolve(); } finally { draft = null; uiState = previous; }
+}
+
+function commit(recipe: (s: Shared) => void, effect: boolean) {
   if (draft) { recipe(draft); return; }
   const [next, , undoPatches] = produceWithPatches(current, d => {
     draft = d;
@@ -112,19 +124,9 @@ export function update(recipe: (s: Shared) => void) {
     } finally { draft = null; }
   });
   if (next === current) return;
-  if (me()?.role === 'player') {
-    const b = current.game.battle, changed = next.game.battle;
-    const combat = !!b && b.phase === 'fight' && !b.result && b.id === changed?.id && changed !== b;
-    if (protectedChange(current, next, combat)) {
-      if (combat && !b.dmTurn) {
-        const move = changed.last?.id !== b.last?.id ? changed.last?.move : null;
-        update(s => {
-          s.game.battle!.dmTurn = (move || 'This turn') + ' requires a DM to resolve party health or conditions. The action was cancelled.';
-        });
-      }
-      toast('Action cancelled. Ask the DM to resolve it.', 'bad');
-      return;
-    }
+  if (me()?.role === 'player' && protectedChange(current, next, effect)) {
+    toast('Only the DM can make manual adjustments.', 'bad');
+    return;
   }
   undoStack.push(undoPatches);
   if (undoStack.length > 20) undoStack.shift();

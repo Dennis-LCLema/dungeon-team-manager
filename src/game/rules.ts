@@ -522,7 +522,7 @@ export const avgLevel = () => { const p = lootTeam(); return p.length ? Math.max
 export const battleItem = (d: ItemDef) => {
   const f = d.fx || {};
   if (slotOf(d) || f.autoRevive || f.keep) return false;
-  return !!(f.heal || f.cure || f.pp || f.revive || f.throw || f.save || f.heart || f.purify || f.summon) || (d.cat === 'orb' && !Object.keys(f).length);
+  return !!(f.heal || f.teamHeal || f.cure || f.pp || f.revive || f.throw || f.save || f.heart || f.purify || f.summon) || (d.cat === 'orb' && !Object.keys(f).length);
 };
 /** The bag items usable on a battle turn. An item the app doesn't know (one the DM made up) stays usable. */
 export const usableBag = (c: Char) =>
@@ -667,16 +667,16 @@ export function giveLine(l: LootLine, to: string) {
   else { addItemTo(s.storage.items, def, l.qty || 1); addLog(`${l.name} went into team storage.`); }
 }
 
-/** Restoratives and permanent upgrades require the DM, even when the target is an ally. */
+/** Permanent level and evolution overrides remain DM actions. */
 export function dmItem(it: BagItem) {
   const f = looseDef(it).fx;
-  return !!(f.heal || f.teamHeal || f.revive || f.autoRevive || f.cure || f.pp || f.levelUp || f.evo || f.evoTrade);
+  return !!(f.levelUp || f.evo || f.evoTrade);
 }
 
 /** Use an item from a bag. Works outside battle (target = self) and in battle (target picked). Call inside update(). */
 export function applyItem(user: Char, idx: number, target0: Fighter | null, inBattle: boolean): { ok: boolean; msg: string } | null {
   const it = user.items[idx];
-  if (!it) return null;
+  if (!it || !Number.isInteger(it.qty) || it.qty < 1) return null;
   if (!isDM() && dmItem(it)) return { ok: false, msg: 'Ask the DM to use this item.' };
   const def = looseDef(it), fx = def.fx || {}, who = nameOf(user);
   let target: Fighter = target0 || user;
@@ -717,6 +717,7 @@ export function applyItem(user: Char, idx: number, target0: Fighter | null, inBa
     return { ok: true, msg };
   }
   if (fx.revive) {
+    if (!ally) return { ok: false, msg: 'Select a fainted teammate.' };
     if (target.hpCur > 0) return { ok: false, msg: `${def.n} only works on a fainted Pokémon.` };
     take();
     target.hpCur = Math.max(1, Math.ceil(hpMaxOf(target) * fx.revive));

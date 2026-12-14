@@ -70,11 +70,11 @@ export default function Play() {
   </>;
   return (
     <>
-      <section className={`card now now-${now.kind}`} role="status" aria-live="polite">
+      {!b && <section className={`card now now-${now.kind}`} role="status" aria-live="polite">
         <div className="now-t">{now.title}</div>
         {now.sub ? <div className="small" style={{ marginTop: 4 }}>{now.sub}</div> : null}
         {now.kind === 'idle' ? <button className="btn primary" style={{ marginTop: 10 }} onClick={() => setUi({ tab: 'world' })}>🗺️ Vote where to go</button> : null}
-      </section>
+      </section>}
       {mine.map(c => <InCharacter key={c.id} c={c} />)}
       {body}
     </>

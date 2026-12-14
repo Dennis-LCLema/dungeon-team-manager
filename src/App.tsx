@@ -48,7 +48,7 @@ function useBattleNotices() {
     const live = b && !b.result ? b.id : null;
     if (live && live !== seen.current.battle) {
       setUi({ tab: 'play' });
-      toast(b!.surprise === 'ambush' ? 'Ambush! A battle started.' : 'A battle started!');
+      if (b!.surprise === 'ambush') toast('Ambush! Roll for initiative.');
       sfx('start');
       try { navigator.vibrate?.([120, 60, 120]); } catch { /* not supported */ }
     }
@@ -63,7 +63,7 @@ function useBattleNotices() {
   const key = mt && b ? b.round + ':' + b.turn : '';
   useEffect(() => {
     if (key && key !== seen.current.turn && mt) {
-      toast(`It's ${nameOf(mt)}'s turn!`);
+      if (!['play', 'battle'].includes(getUi().tab)) toast(`It's ${nameOf(mt)}'s turn!`);
       sfx('turn');
       try { navigator.vibrate?.(150); } catch { /* not supported */ }
     }
@@ -227,7 +227,7 @@ export default function App() {
     <>
       <header className="top">
         <div className="topin gutter">
-          <div className="logo">Dungeon <span>Team</span> Manager</div>
+          <div className="logo"><svg width="32" height="34" viewBox="0 0 36 38" aria-hidden="true"><path d="M18 2 33 10 30 28 18 36 6 28 3 10Z" fill="#173f58" stroke="#f3cc83" strokeWidth="2"/><path d="M18 5 22 15 31 18 22 21 18 33 14 21 5 18 14 15Z" fill="#f3cc83"/><path d="M18 12 22 18 18 24 14 18Z" fill="#143551"/></svg><div>Dungeon <span>Team</span> Manager</div></div>
           <span className={`sync ${remote.live && !remote.readOnly ? 'live' : ''}`}>
             {remote.live ? (remote.readOnly ? 'Shared · view only' : 'Shared team') : 'This device'}
           </span>

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { TCOL } from '../game/data';
 import type { AttackResult } from '../game/types';
 import { stillMotion } from './Dice';
@@ -7,7 +7,7 @@ const tau = Math.PI * 2;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 /** One short-lived canvas per resolved action. Coordinates follow both rows and wrapped parties. */
-export function BattleFX({ hit }: { hit: AttackResult }) {
+function Effect({ hit }: { hit: AttackResult }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = ref.current, stage = canvas?.closest('.stage'), g = canvas?.getContext('2d');
@@ -107,3 +107,6 @@ export function BattleFX({ hit }: { hit: AttackResult }) {
   }, [hit]);
   return <canvas ref={ref} className="combat-fx" aria-hidden="true" />;
 }
+
+// Sync can replace the battle object while keeping the same last action.
+export const BattleFX = memo(Effect, (a, b) => a.hit.id === b.hit.id);

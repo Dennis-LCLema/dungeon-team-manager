@@ -5,6 +5,7 @@
    A battle change goes out at once, together with the HP and PP it changed, as one all-or-nothing commit that the
    database only accepts if nobody changed the battle first (where the database supports it: Firebase does).
    So a move is never half-applied, and a phone that was asleep can't overwrite newer turns with an old one. */
+import { combineRolls } from './initiative';
 import { G, getUi, remote, replaceFromRemote, setLocalChangeHandler, setRemote, toast, trimLog } from './store';
 import type { Char, LogEntry, Shared, SharedDocKey } from './types';
 import { stable, uid } from '../lib/util';
@@ -133,8 +134,19 @@ function onGame(raw: GameDoc, first = false) {
     baseRev = Math.max(baseRev, rev || 0);
     if (unsent || j === mine) return;
   } else if (rev != null && rev < baseRev && !first) return; // older than what this device already has
+  if (!first && rev === baseRev && j === known.game && !batch) return;
+  const base = batch?.before.game ?? known.game;
   baseRev = rev || 0;
   known.game = j;
+  if (unsent && !first && base && (!batch || batch.writes.length === 1)) {
+    const battle = combineRolls(JSON.parse(base).battle, s.game.battle, d.battle);
+    if (battle) {
+      batch = null;
+      replaceFromRemote({ ...s, game: { ...d, battle } });
+      scheduleFlush();
+      return;
+    }
+  }
   if (unsent && !first) {
     const chars = s.chars.slice(), docs: Partial<Shared> = {};
     if (batch) unsend(batch);

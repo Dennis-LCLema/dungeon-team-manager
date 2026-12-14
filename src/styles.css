@@ -742,9 +742,22 @@ header.top{background:linear-gradient(115deg,#0c2139,#173b50);color:#fff;border:
 .plan-move>summary .row{grid-column:1/-1;font-weight:400;gap:7px}
 .plan-empty{color:var(--bad);font-weight:700}
 .plan-good{color:var(--accent)}
+.avatar.pic{position:relative}
+.worn-gear{position:absolute;inset:0;pointer-events:none;--offset:var(--torso-x,0%)}
+.stage .team .worn-gear{--offset:calc(-1 * var(--torso-x,0%))}
+.worn-gear svg{position:absolute;height:auto;display:block}
+.worn-gear .mantle{top:calc(50% + var(--torso-y,0%));left:calc(50% + var(--offset));width:var(--cloth,41%);transform:translateX(-50%)}
+.gear-hand{width:21%;left:calc(58% + var(--offset));top:34%;transform:rotate(23deg);transform-origin:50% 80%}
+.gear-charm{width:16%;right:calc(59% - var(--offset));top:53%}
+.lineup .worn-gear{display:none}
+@media(prefers-reduced-motion:no-preference){
+  .fig.turn .mantle g{transform-origin:40px 6px;animation:drape 1.8s ease-in-out infinite alternate}
+  .fig:is(.lunge-l,.lunge-r) .gear-hand{animation:gear-swing .48s .3s ease-out}
+}
+@keyframes gear-swing{0%,100%{transform:rotate(23deg)}30%{transform:rotate(-16deg)}60%{transform:rotate(62deg)}}
 .poncho{width:48px;height:48px;float:left;margin-right:8px}
 @media(prefers-reduced-motion:no-preference){
-  .poncho g{transform-origin:36px 8px;animation:drape 3s ease-in-out infinite alternate}
+  .poncho g{transform-origin:40px 6px;animation:drape 3s ease-in-out infinite alternate}
 }
 @keyframes drape{from{transform:skewX(-2deg)}to{transform:skewX(2deg)}}
 .tactics{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:10px}

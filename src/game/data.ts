@@ -114,7 +114,7 @@ export const ITEMS: ItemDef[] = [
   It('twinrings', 'Twin Rings', 'weapon', 'u', 425, 'Physical and special moves get +1 damage.', { wDmg:1 }),
   It('tidalscepter', 'Tidal Scepter', 'weapon', 'r', 950, 'Special moves get +2 to hit and +1 damage.', { wHit:2, wDmg:1, wCls:'special' }),
   It('sunbracers', 'Sun Bracers', 'weapon', 'r', 950, 'Physical moves get +2 to hit and +1 damage.', { wHit:2, wDmg:1, wCls:'physical' }),
-  It('marianponcho', 'Marian Poncho', 'armor', 'u', 475, 'A blue and gold mantle embroidered with the Virgin Mary. +1 Guard and +1 Sp. Guard.', { guard:1, spguard:1 }),
+  It('marianponcho', 'Marian Poncho', 'armor', 'u', 475, 'An ivory poncho with green and red panels and an embroidered Virgin Mary. +1 Guard and +1 Sp. Guard.', { guard:1, spguard:1 }),
   It('cloudweave', 'Cloudweave Vest', 'armor', 'r', 1200, '+1 Guard and +2 Sp. Guard.', { guard:1, spguard:2 }),
   It('stonebark', 'Stonebark Mail', 'armor', 'r', 1150, '+3 Guard against physical moves.', { guard:3 }),
   It('silkveil', 'Moon Silk Veil', 'armor', 'r', 1150, '+3 Sp. Guard against special moves.', { spguard:3 }),

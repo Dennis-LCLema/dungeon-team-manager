@@ -48,7 +48,7 @@ function WorldMap({ k, nodes, sel, onSel }: { k: number; nodes: WorldNode[]; sel
         <filter id="wglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" /></filter>
       </defs>
       <rect width="1000" height="640" fill={`url(#wsky${k})`} />
-      <g dangerouslySetInnerHTML={{ __html: mapDecor(k) }} />
+      <g opacity=".74" dangerouslySetInnerHTML={{ __html: mapDecor(k) }} />
       <rect width="1000" height="640" fill="url(#wvig)" />
       {nodes.filter(n => n !== way).map(n => curve(way, n))}
       {stairs ? nodes.filter(n => n.kind === 'wild').map(n => curve(n, stairs)) : null}

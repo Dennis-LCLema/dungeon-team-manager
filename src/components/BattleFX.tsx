@@ -43,7 +43,7 @@ function Effect({ hit }: { hit: AttackResult }) {
       if (ms > 1850 || stillMotion()) return;
       g.globalCompositeOperation = 'lighter';
       g.shadowColor = color;
-      g.shadowBlur = 8;
+      g.shadowBlur = 2;
       if (ms < 410) {
         const p = ms / 410;
         g.globalAlpha = Math.sin(Math.PI * p);

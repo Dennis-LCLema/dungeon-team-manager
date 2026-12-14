@@ -59,6 +59,7 @@ export interface Char extends Mon {
   homebrew?: { name: string; desc: string; state: 'draft' | 'pending' | 'approved'; fx?: AbilityFx };
 }
 export interface Enemy extends Mon {
+  role?: 'alpha' | 'warden' | 'duelist';
   kind: 'enemy'; side: 'enemy' | 'npc'; name: string; shadow: boolean; heartGauge: number; hpMax: number;
   boss?: boolean; gatekeeper?: boolean; rift?: boolean; minion?: boolean; outReason?: string; killer?: string; overworld?: boolean;
   /** The hero who last reached out to this Shadow Pokémon. It becomes their Assist if nobody lands the final blow (a burn, say). */
@@ -104,6 +105,7 @@ export interface Replay {
   frames: { round: number; title: string; detail: string; hp?: number; max?: number }[];
 }
 export interface Battle {
+  tactics?: 'easy' | 'normal' | 'hard';
   id: string; phase: 'intro' | 'fight'; surprise: 'normal' | 'ambush' | 'jump'; why: string; round: number; turn: number;
   order: OrderEntry[]; enemies: Enemy[]; log: string[]; result: null | 'win' | 'lose';
   room: { pos?: string; floor?: number; boss?: boolean; world?: string } | null;
@@ -128,7 +130,7 @@ export interface Battle {
   ask?: { move: number; target: string };
   /** Stat changes from moves like Growl and Swords Dance, by fighter id: -3 to +3 each, until the battle ends. */
   stage?: Record<string, Record<string, number>>;
-  /** Background image name (public/backgrounds/<bg>.webp) and the layer whose drawn scene shows until that image exists. */
+  /** Landscape family and layer palette. */
   bg?: string; scene?: number;
 }
 

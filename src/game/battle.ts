@@ -126,12 +126,13 @@ export function startBattle(pcIds: string[], enemiesIn: Enemy[], room: Battle['r
   const { bg, scene } = battleBackground(s, room);
   s.game.battle = { id: uid(), phase: 'intro', surprise: sp, why: why || '', round: 1, turn: 0, order, enemies, log: [], result: null, room: room || null, boost: {}, megaUsed: {}, flags: {}, bg, scene };
   blog(`${SURPRISE[sp].n}${why ? ' ' + why : ''} Initiative: ` + order.map(o => `${nameOf(bGet(o)!)} ${o.wait ? '?' : o.init}`).join(', '));
+  enemies.forEach(introduceOpponent);
   addLog('A battle started against ' + enemies.filter(e => e.side !== 'npc').map(e => e.name).join(', ') + '.');
   if (isOut(bGet(order[0]))) nextTurn();
   checkEnd();
 }
 
-/** Which background image a battle uses (public/backgrounds/<bg>.webp), and which drawn layer scene shows until it exists. */
+/** Scene family and palette used to draw the battlefield. */
 export function battleBackground(s: Shared, room: Battle['room']) {
   const dg = s.dungeon, layer = s.world.layer;
   if (room?.world) return { bg: `overworld-${layer}`, scene: layer };
@@ -852,6 +853,12 @@ export function joinBattle(e: Enemy) {
   b.order.sort(byInit);
   b.turn = b.phase === 'intro' ? 0 : Math.max(0, b.order.indexOf(cur));
   blog(`${e.name} joins the battle${e.side === 'npc' ? " on the team's side" : ''}! Initiative ${o.init}.`);
+  introduceOpponent(e);
+}
+
+function introduceOpponent(e: Enemy) {
+  if (e.role === 'warden') blog('Mira plants her feet. “My patrol is still out there. You’ll have to get through me.”');
+  if (e.role === 'duelist') blog('Vale studies the team. “Show me how you cover each other’s weaknesses.”');
 }
 
 /** Use a Friend Charm: the purified Pokémon fights for the rest of this battle, and the hero's player takes its turns. */
@@ -1105,7 +1112,75 @@ function resolveOhko(actor: Fighter, mv: Move, target: Fighter, res: AttackResul
   return record();
 }
 
-/** Enemy or NPC picks a target and a move on its own: usually the best type match, sometimes random. */
+/** The DM can apply one role to any opposing species. */
+export type EncounterRole = 'wild' | 'alpha' | 'warden' | 'duelist';
+
+export const encounterRoles = {
+  wild: ['Wild', 'Standard opponent'],
+  alpha: ['Alpha', '50% extra HP. Presses wounded targets.'],
+  warden: ['Mira · Warden', 'Protects her patrol. Can use Recover twice.'],
+  duelist: ['Vale · Duelist', 'Hunts type weaknesses. Carries a draining attack.'],
+} as const;
+
+export function specialize(e: Enemy, role: EncounterRole) {
+  if (e.side !== 'enemy' || role === 'wild' || e.role) return e;
+  e.role = role;
+  if (role === 'alpha') {
+    e.hpCur = e.hpMax = Math.round(e.hpMax * 1.5);
+    e.name = 'Alpha ' + e.name;
+  } else {
+    const skill = toTableMove(getMove(role === 'warden' ? 'recover' : 'giga-drain'));
+    skill.ppMax = skill.ppCur = role === 'warden' ? 2 : 3;
+    e.moves = [skill, ...e.moves.filter(m => m.name !== skill.name).sort((a,b) => Number(!!b.dice) - Number(!!a.dice))].slice(0,4);
+    e.name = role === 'warden' ? 'Mira' : 'Vale';
+  }
+  return e;
+}
+
+// Score legal move/target pairs without rolling dice or mutating the battle.
+export function chooseTactic(actor: Fighter, targets: Fighter[], allies: Fighter[], mode: NonNullable<Battle['tactics']>, locked?: Move) {
+  const enemy = actor.kind === 'enemy' ? actor : undefined;
+  const ready = actor.moves.filter(m => m.ppMax == null || m.ppCur > 0);
+  const attacks = locked ? [locked] : ready.filter(m => m.dice);
+  const hard = mode === 'hard';
+  const options = attacks.flatMap(m => {
+    const tr = moveTraits(m);
+    const estimate = (x: Fighter) => {
+      if (BT()?.flags?.[x.id]?.vanish || (m.type === 'fire' && abilityOf(x) === 'flash-fire')) return 0;
+      const dice = /^(\d+)d(\d+)([+-]\d+)?/.exec(moveDice(actor,m,x) || '');
+      const base = dice ? Number(dice[1]) * (Number(dice[2])+1)/2 + Number(dice[3] || 0) : 1;
+      const bonus = typesOf(actor).includes(m.type) ? prof(actor.level) : 0;
+      const hit = toHit(actor,m,x);
+      const chance = tr.sure ? 1 : tr.area ? .8 : Math.min(.95, Math.max(.05,(21+hit.bonus-hit.def)/20));
+      const hits = tr.hits ? (tr.hits[0]+tr.hits[1])/2 : 1;
+      const damage = (base+bonus)*effectiveness(m.type,x)*hits;
+      const finish = hard && damage >= x.hpCur ? 10 : 0;
+      return (Math.min(x.hpCur,damage)+finish)*chance;
+    };
+    const splash = tr.area ? targets.reduce((sum,x)=>sum+estimate(x),0) : 0;
+    const risk = tr.area === 'all' ? allies.reduce((sum,x)=>sum+estimate(x),0) : 0;
+    return targets.map(t => {
+      const value = tr.area ? splash : estimate(t);
+      let score = value - risk*(hard || enemy?.role === 'warden' ? 1.5 : .7);
+      if (tr.charge) score *= .6;
+      if (hard || enemy?.role === 'duelist') {
+        score += Math.min(hpMaxOf(actor)-actor.hpCur, value*(tr.drain || 0));
+        score -= value*(tr.recoil || 0)*(actor.hpCur < hpMaxOf(actor)/3 ? 2 : 1);
+      }
+      if (enemy?.role === 'alpha' || hard) score *= 1 + .4*(1-t.hpCur/hpMaxOf(t));
+      if (enemy?.role === 'duelist') score *= Math.min(2,effectiveness(m.type,t));
+      if (enemy?.focus === t.id && effectiveness(m.type,t)>=1 && !hard) score += 50;
+      return {m,t,score,value};
+    });
+  }).filter(o=>o.value>0).sort((a,b)=>b.score-a.score);
+  const best = options[0];
+  if (mode === 'easy' && best) return options[roll(options.length)-1];
+  const heal = ready.find(m=>['recover','roost','soft-boiled','slack-off','milk-drink'].includes(m.name));
+  if (!locked && heal && mode !== 'easy' && actor.hpCur <= hpMaxOf(actor)*(hard ? .45 : .3)
+      && (!best || best.score < hpMaxOf(actor)*.45)) return {m:heal,t:actor};
+  return best || {m: locked || struggle(), t:targets[0]};
+}
+
 export function autoTurn() {
   const b = BT();
   if (!b || b.result) return;
@@ -1123,25 +1198,9 @@ export function autoTurn() {
     nextTurn();
     return;
   }
-  const smart = actor.kind === 'enemy' && !!actor.rival;
-  // How hard this fighter's best damaging move hits a target (Flash Fire soaks up Fire).
-  const punch = (x: Fighter) => Math.max(0, ...actor.moves.filter(m => m.dice && (m.ppMax == null || m.ppCur > 0))
-    .map(m => (m.type === 'fire' && abilityOf(x) === 'flash-fire' ? 0 : effectiveness(m.type, x))));
-  let focus = actor.kind === 'enemy' && actor.focus ? targets.find(x => x.id === actor.focus) : undefined;
-  if (smart && focus && punch(focus) < 1) focus = undefined; // a smart rival doesn't keep hitting a wall
-  // Rivals otherwise pick the target they hit hardest, then the weakest; everyone else picks at random.
-  const plan = () => targets.slice().sort((p, q) => punch(q) - punch(p) || p.hpCur / hpMaxOf(p) - q.hpCur / hpMaxOf(q))[0];
-  const t = focus || (smart ? plan() : targets[roll(targets.length) - 1]);
-  const usable = actor.moves.filter(m => m.dice && (m.ppMax == null || m.ppCur > 0));
-  // Out of damaging moves (no PP left): Struggle, as in the games, so a fight can't stall forever.
-  const pool = usable.length ? usable : [struggle()];
-  // The most effective type first; between equally effective moves, the one that hits hardest (dice, plus same-type bonus).
-  const eff = (m: Move) => (m.type === 'fire' && abilityOf(t) === 'flash-fire' ? 0 : effectiveness(m.type, t));
-  const avg = (m: Move) => { const dm = /^(\d+)d(\d+)/.exec(m.dice || ''); return (dm ? (+dm[1] * (+dm[2] + 1)) / 2 : 0) + (typesOf(actor).includes(m.type) ? prof(actor.level) : 0); };
-  let mv = lkMv || pool.slice().sort((p, q) => eff(q) - eff(p) || avg(q) - avg(p))[0];
-  // Nothing it knows can touch this target: Struggle too.
-  if (!lkMv && pool.every(m => effectiveness(m.type, t) === 0)) mv = struggle();
-  resolveMove(actor, mv, t);
+  const allies = b.order.filter(o => o.id !== actor.id && sideOf(o) === side && !isOut(bGet(o))).map(o => bGet(o)!);
+  const {m,t} = chooseTactic(actor, side === 'team' ? [targets[roll(targets.length)-1]] : targets, allies, side === 'enemy' ? b.tactics || 'normal' : 'normal', lkMv || undefined);
+  resolveMove(actor, m, t);
   checkEnd();
   nextTurn();
 }

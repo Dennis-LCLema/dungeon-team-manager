@@ -16,6 +16,7 @@ import {
 import { activeChar, addLog, ask, canEdit, exportFile, isDM, me, players, setUi, toast, update, useGame } from '../game/store';
 import type { AbilityFx, Branch, Char, Move, MoveClass, Shared, StatKey } from '../game/types';
 import { T, setPath, slug, toID, fmt, readImage, roll } from '../lib/util';
+import { Poncho } from '../components/Poncho';
 import { moveHelp, traitLabels } from '../game/battle';
 import { aiReady, reviewIdea, type Review } from '../game/ai';
 
@@ -491,7 +492,7 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
           <div className="held" key={slot}><span className="small muted">{label}</span>
             {it ? (
               <div className="row between" style={{ marginTop: 2, flexWrap: 'nowrap' }}>
-                <span style={{ minWidth: 0 }}><b>{it.name}</b> <span className="small muted">{defOf(it)?.d || ''}</span></span>
+                <span style={{ minWidth: 0 }}>{it.itemId === 'marianponcho' && <Poncho />}<b>{it.name}</b> <span className="small muted">{defOf(it)?.d || ''}</span></span>
                 <button className="btn sm" onClick={() => unhold(slot)}>Take off</button>
               </div>
             ) : <div className="small muted">Nothing. {empty}</div>}
@@ -508,7 +509,7 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
         const offer = tmPrice(d0?.v || 0, rate);
         return (
           <div className="list-item trade-row" key={it.name}>
-            <div className="grow"><b>{it.name}</b> {d0 ? <RarChip r={d0.r} /> : null} <span className="mono small">×{it.qty}</span><div className="small muted">{it.tm ? d0?.d : it.note || d0?.d || ''}</div>
+            <div className="grow">{it.itemId === 'marianponcho' && <Poncho />}<b>{it.name}</b> {d0 ? <RarChip r={d0.r} /> : null} <span className="mono small">×{it.qty}</span><div className="small muted">{it.tm ? d0?.d : it.note || d0?.d || ''}</div>
               {tm ? <div className="small">PP counts uses before a refill. Learning consumes one TM.</div> : null}
             </div>
             {it.tm ? <>

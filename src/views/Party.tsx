@@ -1,3 +1,4 @@
+import { TeamMoves } from '../components/TeamMoves';
 import { useState } from 'react';
 import { Avatar, HpBar, Types, run } from '../components/common';
 import { createChar, createManual, equippedOf, MAX_LEVEL, maxHP, nameOf, xpNeed, MAX_TEAM, activeTeam, setReserve } from '../game/rules';
@@ -140,6 +141,7 @@ export default function Party() {
         </div>
       </section>
       <TeamBanners />
+      <TeamMoves team={team} />
       {s.chars.length ? <>
         <section className="roster-tools" aria-label="Find Pokémon">
           <label className="team-search">Search your team<input type="search" placeholder="Name, species, player or type…" value={query} onChange={e => setQuery(e.target.value)} /></label>

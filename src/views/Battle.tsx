@@ -1,3 +1,4 @@
+import { BattleMoves } from '../components/TeamMoves';
 import { BattleFX } from '../components/BattleFX';
 import { submit } from '../game/submit';
 import { Minimap } from '../components/Minimap';
@@ -933,6 +934,7 @@ export default function BattleView() {
         </div>
         <div className="battle-panel">{panel}</div>
       </div>
+      <BattleMoves />
       <FieldCard b={b} />
       {!b.result && s.dungeon.state === 'in' && s.dungeon.map && <Minimap m={s.dungeon.map} floor={s.dungeon.floor} battle />}
       {/* The stage already shows everyone's HP, so players start with these folded to save scrolling. */}

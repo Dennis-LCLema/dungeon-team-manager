@@ -110,6 +110,14 @@ export const ITEMS: ItemDef[] = [
   It('everstone', 'Everstone', 'held', 'c', 100, 'Hold: you will not evolve while holding this.', { noEvo:true }),
 
   // Weapons and armor: their own slots, worn alongside a held item.
+  It('dawnwand', 'Dawn Wand', 'weapon', 'c', 150, 'Special moves get +1 to hit.', { wHit:1, wCls:'special' }),
+  It('twinrings', 'Twin Rings', 'weapon', 'u', 425, 'Physical and special moves get +1 damage.', { wDmg:1 }),
+  It('tidalscepter', 'Tidal Scepter', 'weapon', 'r', 950, 'Special moves get +2 to hit and +1 damage.', { wHit:2, wDmg:1, wCls:'special' }),
+  It('sunbracers', 'Sun Bracers', 'weapon', 'r', 950, 'Physical moves get +2 to hit and +1 damage.', { wHit:2, wDmg:1, wCls:'physical' }),
+  It('marianponcho', 'Marian Poncho', 'armor', 'u', 475, 'A blue and gold mantle embroidered with the Virgin Mary. +1 Guard and +1 Sp. Guard.', { guard:1, spguard:1 }),
+  It('cloudweave', 'Cloudweave Vest', 'armor', 'r', 1200, '+1 Guard and +2 Sp. Guard.', { guard:1, spguard:2 }),
+  It('stonebark', 'Stonebark Mail', 'armor', 'r', 1150, '+3 Guard against physical moves.', { guard:3 }),
+  It('silkveil', 'Moon Silk Veil', 'armor', 'r', 1150, '+3 Sp. Guard against special moves.', { spguard:3 }),
   It('ironclaws', 'Iron Claws', 'weapon', 'c', 150, 'Weapon: +1 to hit with physical moves.', { wHit:1, wCls:'physical' }),
   It('spikedbracer', 'Spiked Bracer', 'weapon', 'u', 400, 'Weapon: +2 damage with physical moves.', { wDmg:2, wCls:'physical' }),
   It('focuscrystal', 'Focus Crystal', 'weapon', 'u', 400, 'Weapon: +2 damage with special moves.', { wDmg:2, wCls:'special' }),
@@ -266,11 +274,11 @@ export const RING: Record<string, string> = { dark:'#c2a58f', ghost:'#b7a0e6', d
 export const ringOf = (t: string) => RING[t] || TCOL[t];
 export const KIND: Record<string, { n: string; g: string; c: string }> = { waystone:{ n:'Waystone', g:'✧', c:'#d8b8ff' }, town:{ n:'Town', g:'🏘️', c:'#ffb38a' }, haven:{ n:'Safe Zone', g:'⌂', c:'#ffd37a' }, wild:{ n:'Wild area', g:'❖', c:'#8ef0a7' }, rift:{ n:'Red Rift', g:'◈', c:'#ff4d6d' }, stairs:{ n:'Labyrinth', g:'▼', c:'#8fb2ff' } };
 export const THEME: Record<string, string[]> = {
-  normal:['silkscarf', 'potion', 'apple', 'escaperope', 'escapeorb', 'explorerkit'], fire:['charcoal', 'firestone', 'sunstone', 'rawst', 'blastseed'], water:['mysticwater', 'waterstone', 'sitrus', 'kingsrock'],
+  normal:['twinrings', 'silkscarf', 'potion', 'apple', 'escaperope', 'escapeorb', 'explorerkit'], fire:['charcoal', 'firestone', 'sunstone', 'rawst', 'blastseed'], water:['tidalscepter', 'mysticwater', 'waterstone', 'sitrus', 'kingsrock'],
   grass:['miracleseed', 'leafstone', 'sunstone', 'oran', 'lum', 'leafcloak'], bug:['silverpowder', 'sleepseed', 'stunseed', 'pecha'], electric:['magnet', 'thunderstone', 'cheri', 'quickclaw'],
-  flying:['sharpbeak', 'warpseed', 'luminous'], ice:['nevermeltice', 'icestone', 'aspear'], ground:['softsand', 'mapfrag', 'trapsee'], rock:['hardstone', 'focussash', 'defensescarf', 'shellplate'],
-  ghost:['spelltag', 'duskstone', 'revive', 'reviver'], dark:['blackglasses', 'duskstone', 'razorclaw', 'vileseed'], psychic:['twistedspoon', 'dawnstone', 'persim', 'purifycharm', 'heartbandana', 'focuscrystal', 'mirrormantle'],
-  fairy:['fairyfeather', 'moonstone', 'shinystone', 'soothebell'], steel:['metalcoat', 'linkingcord', 'powerband', 'specialband', 'ironscalemail', 'ironclaws'], fighting:['blackbelt', 'powerband', 'focussash', 'scopelens', 'ironclaws', 'spikedbracer'],
+  flying:['marianponcho', 'cloudweave', 'sharpbeak', 'warpseed', 'luminous'], ice:['nevermeltice', 'icestone', 'aspear'], ground:['softsand', 'mapfrag', 'trapsee'], rock:['stonebark', 'hardstone', 'focussash', 'defensescarf', 'shellplate'],
+  ghost:['spelltag', 'duskstone', 'revive', 'reviver'], dark:['blackglasses', 'duskstone', 'razorclaw', 'vileseed'], psychic:['dawnwand', 'twistedspoon', 'dawnstone', 'persim', 'purifycharm', 'heartbandana', 'focuscrystal', 'mirrormantle'],
+  fairy:['silkveil', 'fairyfeather', 'moonstone', 'shinystone', 'soothebell'], steel:['metalcoat', 'linkingcord', 'powerband', 'specialband', 'ironscalemail', 'ironclaws'], fighting:['marianponcho', 'sunbracers', 'blackbelt', 'powerband', 'focussash', 'scopelens', 'ironclaws', 'spikedbracer'],
   poison:['poisonbarb', 'pecha', 'healseed', 'lifeorb'], dragon:['dragonfang', 'dragonscale', 'maxelixir', 'leftovers', 'dragonhide']
 };
 export const RESCUES = ['A lost Pichu is stuck in a thorn bush and crying for its mother.', 'An injured Bidoof is trapped under fallen rocks.', 'A Wooper wandered too far from its pond and cannot find the way back.', 'Two young Eevee are surrounded by a Shadow Pokémon scout.', 'A Chingling fell into a pit and its bell is cracked.', 'An old Torkoal is out of breath halfway up a cliff.'];

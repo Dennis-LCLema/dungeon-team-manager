@@ -6,8 +6,8 @@ import { Avatar, HpBar, TypeChip, Types, run } from '../components/common';
 import { Die, stillMotion } from '../components/Dice';
 import { sfx } from '../lib/sfx';
 import { CAST, FIELD_KINDS, FIELD_PRESETS, STATUS, SURPRISE, TCOL } from '../game/data';
-import { STAGE_NAME, STUNTS, STUNT_EFFECTS, stuntStakes, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, giveCharms, joinBattle, resolveStunt, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
-import { sceneUrl } from '../components/mapDecor';
+import { specialize, encounterRoles, type EncounterRole, STAGE_NAME, STUNTS, STUNT_EFFECTS, stuntStakes, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, giveCharms, joinBattle, resolveStunt, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
+import { landscape } from '../components/mapDecor';
 import { aiReady, suggestStunt, type StuntRuling } from '../game/ai';
 import { M, MAX_LEVEL, defOf, typesOf, abilityFxText, lootTeam, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
 import { G, applyGameplay, addLog, announce, ask, isDM, owns, setUi, toast, update, useGame, useUi } from '../game/store';
@@ -57,13 +57,40 @@ function RivalBattle() {
   );
 }
 
+function RolePicker({role, change}: {role: EncounterRole; change: (r: EncounterRole)=>void}) {
+  return <label>Opponent
+    <select value={role} onChange={ev=>change(ev.target.value as EncounterRole)}>
+      {Object.entries(encounterRoles).map(([k,[title]])=><option key={k} value={k}>{title}</option>)}
+    </select>
+    <span className="small muted">{encounterRoles[role][1]}</span>
+  </label>;
+}
+
+function Tactics({b}: {b: Battle}) {
+  const mode = b.tactics || 'normal';
+  const tips = { easy:'Varies attacks and targets.', normal:'Weighs damage, accuracy and healing.', hard:'Looks for knockouts and avoids hitting allies.' };
+  return <div className="tactics">
+    <div className="row between"><b>Enemy AI</b>
+      <div className="commands" role="group" aria-label="Enemy AI">
+        {(['easy','normal','hard'] as const).map(k=><button key={k} aria-pressed={mode===k} onClick={()=>update(s=>{
+          const active = s.game.battle;
+          if (isDM() && active?.id === b.id && !active.result) active.tactics = k;
+        })}>{T(k)}</button>)}
+      </div>
+    </div>
+    <small className="muted">{tips[mode]}</small>
+  </div>;
+}
+
 function Setup() {
+  const [role, setRole] = useState<EncounterRole>('wild');
+
   const s = useGame(), bs = s.game.bsetup;
   const [e, setE] = useState({ species: '', level: 1, side: 'enemy' as 'enemy' | 'npc', shadow: true });
   const [surprise, setSurprise] = useState('normal');
   const add = () => run(() => {
     if (!e.species.trim()) return toast('Type a species.', 'bad');
-    update(d => { d.game.bsetup.enemies.push(buildEnemy(e.species, Math.max(1, Math.min(MAX_LEVEL, e.level || 1)), e.shadow, e.side)); });
+    update(d => { d.game.bsetup.enemies.push(specialize(buildEnemy(e.species.trim(), Math.max(1, Math.min(MAX_LEVEL, e.level || 1)), e.shadow, e.side), role)); });
   });
   const start = () => update(d => {
     const pcs = d.game.bsetup.pcs.map(id => d.chars.find(x => x.id === id)).filter(x => x && !x.reserve) as Char[];
@@ -94,6 +121,7 @@ function Setup() {
         <div className="grid2 stack">
           <label>Species<input list="speciesList" placeholder="e.g. Houndour" autoComplete="off" value={e.species} onChange={ev => setE({ ...e, species: ev.target.value })} /></label>
           <label>Level<input type="number" min={1} max={20} value={e.level} onChange={ev => setE({ ...e, level: +ev.target.value })} /></label>
+          {e.side === 'enemy' && <RolePicker role={role} change={setRole} />}
           <label>Side<select value={e.side} onChange={ev => setE({ ...e, side: ev.target.value as 'enemy' | 'npc' })}><option value="enemy">Enemy</option><option value="npc">Ally NPC (fights with the team)</option></select></label>
           <label className="row" style={{ flexDirection: 'row', fontSize: 14, color: 'var(--ink)', alignSelf: 'end' }}>
             <input type="checkbox" checked={e.shadow} onChange={ev => setE({ ...e, shadow: ev.target.checked })} /> Shadow Pokémon (enemies only)
@@ -102,7 +130,7 @@ function Setup() {
         <button className="btn" style={{ marginTop: 10 }} onClick={add}>Add</button>
         {bs.enemies.map((x, i) => (
           <div className="list-item" key={x.id}><Avatar c={x} size={32} />
-            <span className="grow">{x.name} <span className="small muted">{x.side === 'npc' ? 'Ally NPC' : 'Enemy'} · Lv {x.level} · HP {x.hpMax}</span> <Types x={x} /></span>
+            <span className="grow">{x.name} <span className="small muted">{x.side === 'npc' ? 'Ally NPC' : x.role ? encounterRoles[x.role][0] + ' · ' + T(x.species) : 'Enemy'} · Lv {x.level} · HP {x.hpMax}</span> <Types x={x} /></span>
             <button className="btn sm ghost danger" aria-label="Remove" onClick={() => update(d => { d.game.bsetup.enemies.splice(i, 1); })}>✕</button>
           </div>
         ))}
@@ -650,10 +678,12 @@ function FieldCard({ b }: { b: Battle }) {
 
 /** For when the players do something nobody planned: call the fight for the team, or bring someone new into it. */
 function DmBattleTools() {
+  const [role, setRole] = useState<EncounterRole>('wild');
+
   const [e, setE] = useState({ species: '', level: 1, side: 'enemy' as 'enemy' | 'npc', shadow: false });
   const add = () => run(() => {
     if (!e.species.trim()) throw new Error('Type a species.');
-    update(() => joinBattle(buildEnemy(e.species, Math.max(1, Math.min(MAX_LEVEL, e.level || 1)), e.shadow, e.side)));
+    update(() => joinBattle(specialize(buildEnemy(e.species.trim(), Math.max(1, Math.min(MAX_LEVEL, e.level || 1)), e.shadow, e.side), role)));
     setE({ ...e, species: '' });
   });
   const win = () => run(async () => {
@@ -674,6 +704,7 @@ function DmBattleTools() {
         <label style={{ flex: '2 1 150px' }}>Add a Pokémon<input list="speciesList" placeholder="Species" value={e.species} onChange={ev => setE({ ...e, species: ev.target.value })} /></label>
         <label style={{ width: 70 }}>Level<input type="number" min={1} max={MAX_LEVEL} value={e.level} onChange={ev => setE({ ...e, level: +ev.target.value })} /></label>
         <label style={{ flex: '1 1 110px' }}>Side<select value={e.side} onChange={ev => setE({ ...e, side: ev.target.value as 'enemy' | 'npc' })}><option value="enemy">Foe</option><option value="npc">Ally</option></select></label>
+        {e.side === 'enemy' && <RolePicker role={role} change={setRole} />}
         {e.side === 'enemy' ? <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={e.shadow} onChange={ev => setE({ ...e, shadow: ev.target.checked })} /> Shadow</label> : null}
         <button className="btn" onClick={add}>Add to battle</button>
       </div>
@@ -709,7 +740,7 @@ function Combatant({ b, o, k }: { b: Battle; o: OrderEntry; k: number }) {
   if (!x) return null;
   const e = x.kind === 'enemy' ? x : null;
   const status = e?.outReason || (x.hpCur <= 0 ? 'Fainted' : '');
-  const label = o.ref === 'pc' ? (x as Char).player || 'DM' : e?.side === 'npc' ? (e.owner ? `${e.owner}'s friend` : 'Ally NPC') : e?.boss ? 'Boss' : e?.minion ? 'Minion' : 'Enemy';
+  const label = o.ref === 'pc' ? (x as Char).player || 'DM' : e?.side === 'npc' ? (e.owner ? `${e.owner}'s friend` : 'Ally NPC') : e?.role ? encounterRoles[e.role][0] : e?.boss ? 'Boss' : e?.minion ? 'Minion' : 'Enemy';
   const acting = k === b.turn && !b.result;
   const hit = b.last && b.last.hit && b.last.target === nameOf(x);
   const hp = (d: number) => update(s => {
@@ -822,7 +853,7 @@ function Stage({ b }: { b: Battle }) {
   const quake = (from: string) => (landed && last!.actorSide === from ? last!.id : ''), big = landed && (!!last!.crit || !!last!.ko);
   return (
     <div className={`stage n${most <= 2 ? 2 : most <= 4 ? 4 : 6}`} aria-label="Battle scene. Tap a Pokémon to target it."
-      style={{ '--fs': size + 'px', backgroundImage: `url(backgrounds/${b.bg || 'battle'}.webp), url(backgrounds/battle.webp), ${sceneUrl(b.scene ?? 0)}` } as React.CSSProperties}>
+      style={{ '--fs': size + 'px', backgroundImage: landscape(b.scene ?? 0, b.bg) } as React.CSSProperties}>
       <div key={'team' + quake('enemy')} className={`side team ${quake('enemy') ? 'quake' : ''} ${big ? 'big' : ''}`}>{team.map(([o, k]) => fig(o, k))}</div>
       <div key={'foes' + quake('team')} className={`side foes ${quake('team') ? 'quake' : ''} ${big ? 'big' : ''}`}>{foes.map(([o, k]) => fig(o, k))}</div>
       {last && <BattleFX key={last.id} hit={last} />}
@@ -896,6 +927,7 @@ export default function BattleView() {
       <div className="battle-layout">
         <div className="arena">
           <Stage b={b} />
+          {dm && !b.result && <Tactics b={b} />}
           <div id="hitslot" />
           {b.phase === 'fight' && !b.result && <div className="last-action"><small>Latest</small><span>{b.log.find(l => !l.startsWith('—'))}</span></div>}
         </div>

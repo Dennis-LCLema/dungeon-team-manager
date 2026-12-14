@@ -556,7 +556,7 @@ main,.tabs,.mobile-section{max-width:1000px}
 .mobile-section{display:none;margin:0 auto}
 .skip-link{position:fixed;left:16px;top:-100px;z-index:100;padding:12px 18px;background:var(--card);color:var(--ink);border:2px solid var(--accent);border-radius:10px}
 .skip-link:focus{top:12px}
-.team-hero,.welcome-hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(90deg,rgba(10,24,40,.94),rgba(10,24,40,.64)),url('/backgrounds/overworld-0.webp') center 48%/cover;color:#fff;border-radius:22px;padding:30px;margin-bottom:24px}
+.team-hero,.welcome-hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(108deg,#11293e 35%,#215359 100%);color:#fff;border-radius:22px;padding:30px;margin-bottom:24px}
 .eyebrow{font:700 11px var(--f-body);letter-spacing:.17em;color:#f6d48a}
 .team-hero h1,.welcome-hero h1{font:600 clamp(27px,4.8vw,40px)/1.12 var(--f-display);letter-spacing:-.02em;margin:12px 0}
 .team-hero p,.welcome-hero p{color:#d1dce7;font-size:14px;margin:0;max-width:390px}
@@ -715,7 +715,7 @@ header.top{background:linear-gradient(115deg,#0c2139,#173b50);color:#fff;border:
 .arena .fig>span:not(.avatar),.fig-hp{padding:2px 6px;border-radius:6px;background:#081627ca;max-width:100%}
 .fig-hp{font:600 10px/1.1 var(--f-body)}
 .arena .fig .avatar{background:radial-gradient(ellipse at bottom,#0a203d66,transparent 74%)!important;box-shadow:0 2px 0 #ffffff50}
-.arena .fig.turn .avatar{box-shadow:0 0 0 2px #ffde8b,0 0 18px #ffd37380}
+.arena .fig.turn .avatar{box-shadow:0 0 0 3px #ffde8b}
 .arena .fig.sel .avatar{box-shadow:0 0 0 2px #fff,0 0 0 4px #168074}
 .last-action{display:flex;gap:12px;align-items:baseline;padding:11px 14px;background:var(--card);border:1px solid var(--line);margin-top:8px;border-radius:12px;font-size:13px;overflow-wrap:anywhere}
 .last-action small,.cmd-title{color:var(--accent)}
@@ -728,6 +728,10 @@ header.top{background:linear-gradient(115deg,#0c2139,#173b50);color:#fff;border:
 .command h2{font-size:23px}
 .target-picker{margin:12px 0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;font-size:14px;font-weight:700;color:var(--ink)}
 .target-picker select,.bag-use select{min-width:0;width:100%;max-width:100%!important}
+.tactics{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:10px}
+.tactics .commands{margin:0;min-width:min(195px,100%)}
+.tactics .commands button{padding:9px 7px}
+.tactics small{display:block;margin-top:6px}
 .commands{display:flex;gap:4px;background:var(--soft);padding:4px;border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
 .commands button{flex:auto;border:0;background:none;color:var(--muted);font:700 13px var(--f-body);padding:10px 4px;border-radius:8px;cursor:pointer}
 .commands button:hover:not([aria-pressed=true]){color:var(--ink);background:var(--chip)}

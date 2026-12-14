@@ -7,13 +7,13 @@ export function mapDecor(k: number){
   if(mapCache[k]) return mapCache[k];
   const L = LAYERS[k], R = rng(k * 7919 + 13), P = L.pal, W = 1000, H = 640, r = (a: number, b: number) => a + R() * (b - a);
   let s = '';
-  const glowDots = (n: number, col: string, y0: number, y1: number, rad: [number, number]) => { for(let i = 0; i < n; i++) s += `<circle cx="${r(0, W) | 0}" cy="${r(y0, y1) | 0}" r="${r(rad[0], rad[1]).toFixed(1)}" fill="${col}" opacity="${r(.25, .8).toFixed(2)}"/>`; };
+  const glowDots = (n: number, col: string, y0: number, y1: number, rad: [number, number]) => { for(let i = 0; i < Math.floor(n / 5); i++) s += `<circle cx="${r(0, W) | 0}" cy="${r(y0, y1) | 0}" r="${r(rad[0], rad[1]).toFixed(1)}" fill="${col}" opacity="${r(.25, .8).toFixed(2)}"/>`; };
   switch(L.motif){
     case 'town':
       s += `<path d="M0 360 Q 250 300 500 350 T 1000 330 V640 H0Z" fill="${P.ground}" opacity=".9"/><path d="M0 420 Q 300 380 600 430 T 1000 410 V640 H0Z" fill="#24382c"/>`;
       for(let i = 0; i < 30; i++){ const x = r(30, 970), y = r(350, 600), w = r(26, 44), h = r(20, 30); if(x < 660) continue; if(x < 330 && y < 470 && x > 170) continue; s += `<rect x="${x | 0}" y="${y | 0}" width="${w | 0}" height="${h | 0}" fill="#3a2a2a" opacity=".85"/><path d="M${(x - 4) | 0} ${y | 0} L${(x + w / 2) | 0} ${(y - h * .8) | 0} L${(x + w + 4) | 0} ${y | 0}Z" fill="#6b2f3a"/><rect x="${(x + w / 2 - 4) | 0}" y="${(y + 8) | 0}" width="8" height="8" fill="${P.glow}" opacity=".9"/>`; }
       glowDots(40, '#fff6d6', 0, 260, [.6, 1.6]);
-      { const trees: [number, number][] = []; for(let i = 0; i < 46; i++) trees.push([r(10, 640) | 0, r(345, 630) | 0]); trees.sort((a, b) => a[1] - b[1]).forEach(([x, y], i) => { if(x > 400 && y > 440) return; s += wildProp('forest', x, y, i % 4 === 3 ? i + 1 : i, P.glow); }); }
+      { const trees: [number, number][] = []; for(let i = 0; i < 17; i++) trees.push([r(10, 640) | 0, r(345, 630) | 0]); trees.sort((a, b) => a[1] - b[1]).forEach(([x, y], i) => { if(x > 400 && y > 440) return; s += wildProp('forest', x, y, i % 4 === 3 ? i + 1 : i, P.glow); }); }
       { // The Explorers' Guild: a stone hall with banners (left). Lumen Market: striped stalls under lanterns (right).
         const win = (x: number, y: number) => `<rect x="${x}" y="${y}" width="14" height="18" rx="7" fill="#ffd37a"/>`;
         s += `<ellipse cx="195" cy="262" rx="150" ry="26" fill="#2b3a35"/><rect x="95" y="178" width="200" height="84" fill="#4b4660"/><path d="M82 180 L195 104 L308 180Z" fill="#6d3b3b"/><rect x="72" y="150" width="34" height="112" fill="#5a5474"/><rect x="284" y="150" width="34" height="112" fill="#5a5474"/><path d="M68 152 L89 116 L110 152Z M280 152 L301 116 L322 152Z" fill="#6d3b3b"/><path d="M89 116 V84 l30 9 -30 10 M301 116 V84 l30 9 -30 10" stroke="#ffd37a" stroke-width="3" fill="#e0a13a"/>${win(118, 200)}${win(140, 200)}${win(236, 200)}${win(258, 200)}`;
@@ -67,13 +67,43 @@ export function mapDecor(k: number){
   return mapCache[k] = s;
 }
 
-const urlCache: Record<number, string> = {};
-/** The drawn scene for a layer as a CSS background, used until a real background image exists. */
-export function sceneUrl(k: number) {
-  if (urlCache[k]) return urlCache[k];
-  const P = (LAYERS[k] || LAYERS[0]).pal;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.sky}"/><stop offset=".55" stop-color="${P.mid}"/><stop offset="1" stop-color="${P.ground}"/></linearGradient><filter id="wglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs><rect width="1000" height="640" fill="url(#s)"/>${mapDecor(LAYERS[k] ? k : 0)}</svg>`;
-  return (urlCache[k] = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+// Layered silhouettes leave both corners clear for combatants and labels.
+const prints = new Map<string,string>();
+export function landscape(layer: number, setting = 'battle') {
+  const k = LAYERS[layer] ? layer : 0;
+  const inside = setting.startsWith('labyrinth') || setting === 'dungeon';
+  const rift = setting.startsWith('rift');
+  const key = [k,inside,rift].join('/');
+  if (prints.has(key)) return prints.get(key)!;
+  const p = LAYERS[k].pal;
+  const [sky, light, far, near, earth, sun] = rift
+    ? ['#302338','#d18a78','#904654','#612f46','#351e36','#ffdbac']
+    : inside ? ['#132d40',p.mid,'#315267','#203c51','#122736',p.glow]
+    : k === 0 ? ['#528898','#fad694','#809890','#466e70','#234950','#ffefbc']
+    : [p.sky,p.mid,p.ground,p.ground,'#152637',p.glow];
+  const pine = '<path d="M0 0l-20 50h9l-23 44h12l-26 52h43v22H6v-22h40l-25-52h12L12 50h9Z"/>';
+  const edge = inside
+    ? '<path fill="#0e2030" fill-rule="evenodd" d="M0 0H1000V450H0ZM185 410H810V276A312 235 0 0 0 185 276Z"/><path fill="#25405a" d="M0 0h140l-28 218-46 104L0 365ZM1000 0H872l32 226 96 147Z"/>'
+    : ['town','forest','grave'].includes(LAYERS[k].motif)
+    ? [[12,80,2.1],[105,176,1.2],[154,244,.8],[930,200,1.1],[998,91,1.9]].map(([x,y,z])=>`<g transform="translate(${x} ${y}) scale(${z})">${pine}</g>`).join('')
+    : '<path d="M0 40l75 101 54 181 79 70H0ZM1000 60l-80 138-29 140-85 54h194Z"/>';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice">
+    <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset=".54" stop-color="${light}"/></linearGradient></defs>
+    <path fill="url(#sky)" d="M0 0H1000V640H0Z"/>
+    <circle fill="${sun}" cx="${320+k*24}" cy="182" r="65"/>
+    <path fill="#fff" opacity=".26" d="M145 155q62-9 81-4l37 3 127 3H127ZM421 114l128-5 103 5Z"/>
+    <path fill="${far}" opacity=".63" d="M0 283L168 196 245 252 297 236 418 286 589 138 644 186 691 170 822 256 946 192 1000 238V452H0Z"/>
+    <path fill="${sun}" opacity=".56" d="M477 235l112-97-22 42-33 13-6 17ZM648 199l43-29-13 21Z"/>
+    <path fill="${near}" d="M0 235Q190 237 387 328L478 316 555 320Q773 226 1000 269V640H0Z"/>
+    <path fill="${light}" opacity=".35" d="M230 331h589L564 359l-91 4 50 10-251-4 119-18Z"/>
+    <g fill="${earth}">${edge}<path d="M0 319Q203 322 458 402Q716 342 1000 348V640H0Z"/></g>
+    <path fill="${near}" opacity=".62" d="M0 470Q250 402 584 439T1000 424V640H0Z"/>
+    <path fill="${sun}" opacity=".18" d="M140 435Q469 400 829 465Q531 431 140 435Z"/>
+    <path fill="${earth}" d="M0 578Q170 588 287 640H0ZM1000 503L897 554 772 586 682 640H1000Z"/>
+  </svg>`;
+  const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  prints.set(key,url);
+  return url;
 }
 
 /* ---------- A small scene under every place, so the map shows what each one is ---------- */

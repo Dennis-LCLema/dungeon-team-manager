@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rollDice } from '../lib/util';
-import { controls, sideOf, summonFriend, moveDice, autoTurn, beginBattle, buildRivals, checkEnd, chooseInit, grownSpecies, abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
+import { chooseTactic, specialize, controls, sideOf, summonFriend, moveDice, autoTurn, beginBattle, buildRivals, checkEnd, chooseInit, grownSpecies, abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
 import { setDex } from './dex';
 import { musicFor } from './music';
 import { AC, M, usableBag, grantMoves, owedMoves, needsMigration, MAX_TEAM, activeTeam, lootTeam, setReserve, realDice, cleanChar, forgetMove, learnMove, longRest, toTableMove, changeLevel, createChar, effectiveness, equippedOf, haggleOff, healPrice, lockScores, maxHP, quizResult, score } from './rules';
@@ -24,6 +24,33 @@ function duel() {
   const b = G().game.battle!;
   return { heroId: hero.id, foeId: b.enemies[0].id };
 }
+it('specializes opponents without changing the base encounter or allied HP', () => {
+  const foe = buildEnemy('Bulbasaur', 5, false, 'enemy');
+  const hp = foe.hpMax;
+  specialize(foe, 'alpha');
+  expect(foe.hpCur).toBe(Math.round(hp * 1.5));
+  expect(specialize(foe, 'alpha').hpMax).toBe(foe.hpCur);
+  expect(specialize(buildEnemy('Bulbasaur', 5, false, 'npc'), 'alpha').role).toBeUndefined();
+  expect(specialize(buildEnemy('Bulbasaur', 5, false, 'enemy'), 'duelist').moves[0].name).toBe('giga-drain');
+});
+
+it('lets a wounded warden heal on hard and spends exactly one PP', () => {
+  duel();
+  update(s => {
+    const b = s.game.battle!, foe = specialize(b.enemies[0], 'warden');
+    foe.hpCur = 2;
+    foe.moves = [foe.moves[0], toTableMove(getMove('tackle'))];
+    b.turn = b.order.findIndex(o=>o.id===foe.id);
+    expect(chooseTactic(foe,s.chars,[],'easy').m.name).toBe('tackle');
+    b.tactics = 'hard';
+    autoTurn();
+    expect(foe.hpCur).toBeGreaterThan(2);
+    expect(foe.moves[0].ppCur).toBe(1);
+    foe.moves[0].ppCur = 0;
+    expect(chooseTactic(foe,s.chars,[],'hard').m.name).toBe('tackle');
+  });
+});
+
 it('keeps a bounded replay after closing combat and ignores unrelated writes', () => {
   for (let i = 0; i < 4; i++) duel();
   expect(G().game.replays).toHaveLength(3);

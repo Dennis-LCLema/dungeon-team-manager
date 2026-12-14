@@ -1,7 +1,7 @@
 import { Minimap } from '../components/Minimap';
 import { useState } from 'react';
 import { Avatar, HpBar, TypeChip, run } from '../components/common';
-import { labyrinthUrl, sceneUrl } from '../components/mapDecor';
+import { labyrinthUrl, landscape } from '../components/mapDecor';
 import { ShopDm, ShopList } from '../components/Shop';
 import { CAST, LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
@@ -293,7 +293,7 @@ export default function DungeonView() {
       <Minimap m={dg.map} floor={dg.floor} />
       <div className="dgrid">
         <section className="card">
-          <div id="floor-map" className={`mapwrap themed ${dg.kind === 'rift' ? 'rift' : ''}`} style={{ '--dg-glow': pal.glow, '--dg-mid': pal.mid, '--dg-ground': pal.ground, backgroundImage: `linear-gradient(rgba(6,8,16,.32),rgba(6,8,16,.62)), url(backgrounds/${dg.kind === 'labyrinth' ? 'labyrinth-' + (dg.to ?? Math.min(8, lk + 1)) : dg.kind === 'rift' ? 'rift-' + Math.max(1, lk) : 'dungeon'}.webp), ${dg.kind === 'labyrinth' ? labyrinthUrl(lk) : sceneUrl(lk)}` } as React.CSSProperties}>
+          <div id="floor-map" className={`mapwrap themed ${dg.kind === 'rift' ? 'rift' : ''}`} style={{ '--dg-glow': pal.glow, '--dg-mid': pal.mid, '--dg-ground': pal.ground, backgroundImage: `linear-gradient(#0e192960,#0e1929b8), ${dg.kind === 'labyrinth' ? labyrinthUrl(lk) : landscape(lk,dg.kind)}` } as React.CSSProperties}>
             <div key={dg.floor} className={drop ? 'descend' : ''}><FloorGrid m={dg.map} /></div>
             {drop ? <div key={'d' + dg.floor} className="descent" aria-hidden="true"><i>▼</i><i>▼</i><i>▼</i><b>Floor {dg.floor}</b></div> : null}
           </div>

@@ -328,6 +328,21 @@ describe('graduation spar', () => {
 });
 
 describe('weapons and armor', () => {
+  it('applies both poncho defenses and the matching move bonus from the new shop gear', async () => {
+    const { SAC, weaponHit, heldDmg, slotOf } = await import('./rules');
+    const { ITEM_BY_ID } = await import('./data');
+    const c = createChar('Aron', '', 'Luis', 5);
+    const guard = AC(c), special = SAC(c);
+    const wear = (itemId: string) => ({ itemId, name: ITEM_BY_ID[itemId].n });
+    c.armor = wear('marianponcho');
+    expect([AC(c), SAC(c)]).toEqual([guard + 1, special + 1]);
+    c.weapon = wear('tidalscepter');
+    const physical = toTableMove(getMove('tackle')), magic = toTableMove(getMove('swift'));
+    expect([weaponHit(c, magic), heldDmg(c, magic)]).toEqual([2, 1]);
+    expect([weaponHit(c, physical), heldDmg(c, physical)]).toEqual([0, 0]);
+    for (const id of ['dawnwand','twinrings','tidalscepter','sunbracers']) expect(slotOf(ITEM_BY_ID[id])).toBe('weapon');
+    for (const id of ['marianponcho','cloudweave','stonebark','silkveil']) expect(slotOf(ITEM_BY_ID[id])).toBe('armor');
+  });
   it('armor raises Guard; a physical weapon helps physical moves only', async () => {
     const { AC, SAC, weaponHit, heldDmg } = await import('./rules');
     const c = createChar('Aron', '', 'Luis', 5);

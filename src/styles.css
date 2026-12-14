@@ -728,6 +728,25 @@ header.top{background:linear-gradient(115deg,#0c2139,#173b50);color:#fff;border:
 .command h2{font-size:23px}
 .target-picker{margin:12px 0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;font-size:14px;font-weight:700;color:var(--ink)}
 .target-picker select,.bag-use select{min-width:0;width:100%;max-width:100%!important}
+.planner{margin-block:12px}
+.planner .plan-filter{gap:10px;align-items:end}
+.plan-filter label{flex:1 1 185px;min-width:0}
+.plan-filter input,.plan-filter select{width:100%;min-width:0}
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px}
+.plan-grid section{min-width:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.plan-grid h3{background:var(--soft);margin:0;padding:12px;font-size:16px}
+.plan-move{padding:10px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.plan-move>summary{display:grid;grid-template-columns:1fr auto;gap:5px;cursor:pointer;font-size:14px;margin:0}
+.plan-move>summary strong:before{content:'▸ ';color:var(--muted)}
+.plan-move[open]>summary strong:before{content:'▾ '}
+.plan-move>summary .row{grid-column:1/-1;font-weight:400;gap:7px}
+.plan-empty{color:var(--bad);font-weight:700}
+.plan-good{color:var(--accent)}
+.poncho{width:48px;height:48px;float:left;margin-right:8px}
+@media(prefers-reduced-motion:no-preference){
+  .poncho g{transform-origin:36px 8px;animation:drape 3s ease-in-out infinite alternate}
+}
+@keyframes drape{from{transform:skewX(-2deg)}to{transform:skewX(2deg)}}
 .tactics{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:10px}
 .tactics .commands{margin:0;min-width:min(195px,100%)}
 .tactics .commands button{padding:9px 7px}

@@ -1,3 +1,4 @@
+import { Table } from '../components/Table';
 import { TeamMoves } from '../components/TeamMoves';
 import { useState } from 'react';
 import { Avatar, HpBar, Types, run } from '../components/common';
@@ -140,6 +141,7 @@ export default function Party() {
           <div><b>{hpMax ? Math.round(hp / hpMax * 100) : '—'}{hpMax ? <small>%</small> : null}</b><span>Team HP</span></div>
         </div>
       </section>
+      <Table />
       <TeamBanners />
       <TeamMoves team={team} />
       {s.chars.length ? <>

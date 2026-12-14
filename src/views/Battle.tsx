@@ -1,3 +1,5 @@
+import { ReadBattle } from '../components/ReadBattle';
+import { Table } from '../components/Table';
 import { BattleMoves } from '../components/TeamMoves';
 import { BattleFX } from '../components/BattleFX';
 import { submit } from '../game/submit';
@@ -843,7 +845,7 @@ function Stage({ b }: { b: Battle }) {
         {float ? <i className={`float ${last!.heal ? 'heal' : !last!.hit ? 'miss' : last!.crit ? 'crit' : 'dmg'}`}>{float}</i> : null}
         {isTarget && last?.heal ? <i className="restore-wave" aria-hidden="true">✦</i> : null}
         {struck && phys ? <i className="slash" /> : null}
-        <Avatar c={x} size={size} />
+        <Avatar c={x} size={x.kind==='enemy' && x.hunt==='titan'?size+22:x.kind==='enemy' && x.hunt?size+8:size} />
         <span>{x.status ? STATUS[x.status].g + ' ' : ''}{n}</span>
         <HpBar cur={x.hpCur} max={hpMaxOf(x)} />
         <small className="fig-hp">{x.hpCur}/{hpMaxOf(x)}</small>
@@ -883,6 +885,14 @@ export default function BattleView() {
     if (room) setUi({ tab: dm ? (room.world ? 'world' : 'dungeon') : 'play' });
   });
   let panel: React.ReactNode;
+  const pause=()=>update(d=>{
+    const x=d.game.battle;
+    if(isDM() && x && x.id===b.id){x.paused=!x.paused;delete x.reveal;}
+  });
+  if(b.paused) return <section className="card intermission"><small>Battle paused · Round {b.round}</small>
+    <h2>{b.reveal||'The party takes a moment'}</h2>
+    {dm && <button className="btn primary" onClick={pause}>Resume battle</button>}
+    <BattleMoves /></section>;
   if (b.phase === 'intro') panel = <Intro b={b} />;
   else if (b.result) {
     panel = (
@@ -928,12 +938,14 @@ export default function BattleView() {
       <div className="battle-layout">
         <div className="arena">
           <Stage b={b} />
-          {dm && !b.result && <Tactics b={b} />}
+          {dm && !b.result && <><Tactics b={b} /><button className="btn sm" onClick={pause}>Pause battle</button></>}
           <div id="hitslot" />
           {b.phase === 'fight' && !b.result && <div className="last-action"><small>Latest</small><span>{b.log.find(l => !l.startsWith('—'))}</span></div>}
         </div>
         <div className="battle-panel">{panel}</div>
       </div>
+      {!b.result && <ReadBattle b={b} />}
+      {!b.result && <Table battle />}
       <BattleMoves />
       <FieldCard b={b} />
       {!b.result && s.dungeon.state === 'in' && s.dungeon.map && <Minimap m={s.dungeon.map} floor={s.dungeon.floor} battle />}

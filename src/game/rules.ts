@@ -138,8 +138,18 @@ export const abilityOf = (x: Fighter | Mon) => {
   const c = x as Char;
   return c.homebrew?.state === 'approved' ? 'homebrew' : c.ability || c.abilities?.[0] || '';
 };
-export const AC = (c: Mon) => 11 + M(c, 'def') + (abilityOf(c) === 'heavy-metal' ? 2 : 0) + (armorFx(c).guard || 0) + treeFx(c, 'guard');
-export const SAC = (c: Mon) => 11 + M(c, 'spd') + (armorFx(c).spguard || 0) + treeFx(c, 'spguard');
+export const rankOf = (x:Mon,id?:string)=>id ? Math.min(2,Math.max(0,x.forge?.[id]||0)) : 0;
+export const matchedSet = (x:Mon)=> (x.weapon?.itemId==='dawnwand' && x.armor?.itemId==='cloudweave') ||
+  (x.weapon?.itemId==='ironclaws' && x.armor?.itemId==='ironscalemail');
+export function forgeGear(c:Char,slot:'weapon'|'armor') {
+  const id=c[slot]?.itemId, rank=rankOf(c,id), mat=c.items.find(i=>i.itemId===(rank?'nugget':'pearl') && i.qty>0);
+  if(!id || !mat || rank>=2) return false;
+  if(!--mat.qty) c.items.splice(c.items.indexOf(mat),1);
+  (c.forge ||= {})[id]=rank+1;
+  return true;
+}
+export const AC = (c: Mon) => 11 + M(c, 'def') + (abilityOf(c) === 'heavy-metal' ? 2 : 0) + rankOf(c,c.armor?.itemId) + (armorFx(c).guard || 0) + treeFx(c, 'guard');
+export const SAC = (c: Mon) => 11 + M(c, 'spd') + rankOf(c,c.armor?.itemId) + (armorFx(c).spguard || 0) + treeFx(c, 'spguard');
 export const typesOf = (c: Fighter | Mon) => {
   const m = megaOf(c as Fighter);
   return [...new Set([...(m ? m[1] : c.types || []), c.awakenedType].filter(Boolean) as string[])];
@@ -315,7 +325,7 @@ export const xpNeed = (l: number) => 250 * l;
 export const XP_FINISH = 1.15;
 const bstOf = (x: Mon) => Object.values(x.base || {}).reduce((a, v) => a + (+v || 0), 0) || 300;
 export const enemyXP = (e: import('./types').Enemy) =>
-  Math.max(1, Math.round((bstOf(e) * e.level) / 30 * (e.shadow ? 1.5 : 1) * (e.boss ? 3 : 1) * (e.minion ? 0.5 : 1) * (e.rift || e.overworld ? 1.5 : 1) * (e.gatekeeper ? 1.5 : 1) * (/Purified/.test(e.outReason || '') ? 1.2 : 1)));
+  Math.max(1, Math.round((bstOf(e) * e.level) / 30 * (e.shadow ? 1.5 : 1) * (e.boss ? 3 : e.hunt==='mega'?2:e.hunt==='alpha'?1.5:1) * (e.minion ? 0.5 : 1) * (e.rift || e.overworld ? 1.5 : 1) * (e.gatekeeper ? 1.5 : 1) * (/Purified/.test(e.outReason || '') ? 1.2 : 1)));
 // Level cap: 4 before the first Gatekeeper, +2 for each Gatekeeper beaten (20 after floor 40).
 export const levelCap = () => Math.min(MAX_LEVEL, 4 + 2 * Math.floor((G().world?.deepest || 0) / 5));
 export const pointsOf = (c: Char) => c.level + (c.blessings || 0) - spentPoints(c);
@@ -479,7 +489,7 @@ const weaponFor = (x: Mon, mv: Move) => { const f = x.weapon ? defOf(x.weapon)?.
 export const weaponHit = (x: Mon, mv: Move) => weaponFor(x, mv).wHit || 0;
 export const heldDmg = (x: Mon, mv: Move) => {
   const f = heldFx(x), w = weaponFor(x, mv);
-  return (f.typeDmg && f.typeDmg === mv.type ? 2 : 0) + (f.lifeOrb ? roll(6) : 0) + (w.wDmg || 0) + (w.wDie ? rollDice(w.wDie) : 0);
+  return rankOf(x,x.weapon?.itemId) + (matchedSet(x)?1:0) + (x.weapon?.itemId==='oathstar' && x.hpCur*2<=maxHP(x)?3:0) + (f.typeDmg && f.typeDmg === mv.type ? 2 : 0) + (f.lifeOrb ? roll(6) : 0) + (w.wDmg || 0) + (w.wDie ? rollDice(w.wDie) : 0);
 };
 /** Which slot an item goes in when equipped, or null if it is used up instead. */
 export const slotOf = (def: { cat: string } | null | undefined) => (def && ['held', 'weapon', 'armor'].includes(def.cat) ? def.cat as 'held' | 'weapon' | 'armor' : null);
@@ -508,6 +518,13 @@ export function completeQuest(d: Shared, id: string) {
   const q = d.world.quests.find(x => x.id === id);
   if (!q || q.done) return;
   q.done = true;
+  (d.world.history ||= []).unshift({at:Date.now(), text:'Completed “'+q.title+'”. The guild sent a Pearl to storage.'});
+  addItemTo(d.storage.items,ITEM_BY_ID.pearl,1);
+  if(!d.world.relic && d.world.quests.filter(x=>x.done).length>=3){
+    d.world.relic=true;
+    addItemTo(d.storage.items,ITEM_BY_ID.oathstar,1);
+    addLog('The guild awarded Oathstar to team storage for three completed quests.');
+  }
   lootTeam().filter(x => x.hpCur > 0).forEach(x => { x.xp = (x.xp || 0) + q.xp; });
   payTeam(d, q.poke);
   const def = q.item ? defByName(q.item) : null;
@@ -631,11 +648,19 @@ export function lootLine(def: ItemDef, src: string, rollTxt: string): LootLine {
 const moneyLine = (amt: number, src: string, rollTxt: string): LootLine => ({ id: uid(), kind: 'money', money: amt, src, roll: rollTxt, to: 'storage', why: 'Split evenly between the players' });
 const rarTxt = (rr: ReturnType<typeof rollRarity>) => `rarity d100 ${rr.roll}${rr.total !== rr.roll ? ' (+' + (rr.total - rr.roll) + ')' : ''} → ${RAR[rr.r]}`;
 
-export function rollDrop(e: { name: string; level: number; shadow?: boolean; rift?: boolean; overworld?: boolean }, o: { purified?: boolean; boss?: boolean } = {}) {
+export function rollDrop(e: { hunt?:import('./types').Enemy['hunt']; name: string; level: number; shadow?: boolean; rift?: boolean; overworld?: boolean }, o: { purified?: boolean; boss?: boolean } = {}) {
   const tier = TIER(e.level), out: LootLine[] = [], src = e.name;
   const d = roll(100), bonus = (e.shadow ? 10 : 0) + (o.purified ? 10 : 0) + (o.boss ? 30 : 0) + (e.rift ? 15 : 0) + (e.overworld ? 10 : 0), adj = d + bonus;
   const tag = `d100 ${d}${bonus ? ' (+' + bonus + ')' : ''}`;
-  if (adj <= 30) addLog(`${src} dropped nothing (${tag}).`);
+  if(e.hunt){
+    const raid=e.hunt==='titan'||e.hunt==='guardian';
+    out.push(lootLine(ITEM_BY_ID[raid?'bignugget':e.hunt==='mega'?'bigpearl':'nugget'],src,'Guaranteed hunt reward'));
+    if(raid){
+      const rewards=['stonebark','cloudweave','sunbracers','tidalscepter'];
+      out.push(lootLine(ITEM_BY_ID[rewards[roll(rewards.length)-1]],src,'Raid equipment'));
+    }
+  }
+  if (adj <= 30) { if(!e.hunt) addLog(`${src} dropped nothing (${tag}).`); }
   else if (adj <= 55) out.push(moneyLine((roll(10) + roll(10)) * 5 * tier * (e.shadow ? 2 : 1) * (e.rift ? 2 : 1), src, `${tag} → Poké`));
   else { const rr = rollRarity(tier, (e.shadow ? 5 : 0) + (o.boss ? 25 : 0) + (e.rift ? 10 : 0)); out.push(lootLine(pickItem(rr.r, tier), src, `${tag} → item, ${rarTxt(rr)}`)); }
   if (e.shadow && roll(2) === 1) out.push(lootLine(ITEM_BY_ID.shadowshard, src, 'Shadow drop (50%)'));

@@ -728,6 +728,14 @@ header.top{background:linear-gradient(115deg,#0c2139,#173b50);color:#fff;border:
 .command h2{font-size:23px}
 .target-picker{margin:12px 0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;font-size:14px;font-weight:700;color:var(--ink)}
 .target-picker select,.bag-use select{min-width:0;width:100%;max-width:100%!important}
+.table-status select{width:auto;max-width:100%}
+.table-status .row{gap:10px;flex-wrap:wrap}
+body[data-speed=instant] :is(.stage,.stage *,.hitpop,.die20,.gear-hand){animation:none!important;transition:none!important}
+body[data-speed=fast] .stage :is(.fig,.avatar,.gear-hand,.float,.ring,.burst,.slash){animation-duration:.28s!important;animation-delay:.1s!important}
+@media(prefers-reduced-motion:reduce){.stage *{animation:none!important;transition:none!important}}
+.battle-read{display:grid;gap:6px;padding:12px 14px;margin:10px 0;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.battle-read summary{cursor:pointer;font-weight:700}
+.battle-read select{width:100%;margin:10px 0}
 .planner{margin-block:12px}
 .planner .plan-filter{gap:10px;align-items:end}
 .plan-filter label{flex:1 1 185px;min-width:0}
@@ -791,6 +799,10 @@ header.top{background:linear-gradient(115deg,#0c2139,#173b50);color:#fff;border:
   .command .mv-n{font-size:16px}
   .arena .stage.n6 .fig{width:calc(var(--fs) + 6px)}
 }
+.director label,.director textarea{display:block;width:100%;margin:.6rem 0}
+.director summary,.director button{overflow-wrap:anywhere}
+.intermission{background:radial-gradient(ellipse at top,#334568,#121b2b 75%);color:#fff;padding:clamp(1rem,5vw,4rem);text-align:center;overflow-wrap:anywhere}
+.intermission h2{font-size:clamp(1.4rem,4vw,3rem);max-width:28ch;margin:1em auto;color:#ffe6a5;text-wrap:balance}
 @media(max-width:450px){
   .lineup{gap:2px}
   .lineup li{gap:4px;padding:5px 6px;font-size:12px}

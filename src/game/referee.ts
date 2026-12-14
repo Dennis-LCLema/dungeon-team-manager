@@ -36,6 +36,7 @@ export function adjudicate(input: Shared, action: Action) {
   const player = input.users.list[0].name;
   return produce(input, s => simulate(s, player, () => {
     const b = s.game.battle;
+    if (b?.paused) throw new Error('Battle paused by the DM.');
     if (action.kind === 'bag') {
       const c = s.chars.find(x => x.id === action.actor);
       if (!c || !canEdit(c) || c.items[action.index]?.name !== action.name) throw new Error('Check your bag again.');

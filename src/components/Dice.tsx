@@ -29,4 +29,4 @@ export function Die({ value, rolling, size = 40, tone = '', sides = 20, ms = 900
   );
 }
 
-export const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const stillMotion = () => document.body.dataset.speed==='instant' || matchMedia('(prefers-reduced-motion: reduce)').matches;

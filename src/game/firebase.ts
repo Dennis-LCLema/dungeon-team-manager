@@ -2,6 +2,7 @@
    It gives sync.ts the same doc/collection calls the Claude database has, so the sync logic stays the same.
    Every game lives under games/<game code>/ in Firestore. */
 import { lsGet, lsSet } from '../lib/util';
+import { gameRoot } from './environment';
 import { LS_KEY } from './store';
 
 /** Paste the web app config from the Firebase console here. Null keeps the app device-only. These values are public, not secrets. */
@@ -48,7 +49,7 @@ export async function firebaseDb(code: string) {
   let store: ReturnType<typeof fs.getFirestore>;
   try { store = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
   catch { store = fs.getFirestore(app); /* private browsing: no device cache */ }
-  const root = `games/${code}`;
+  const root = gameRoot(code);
   // A phone that was locked can sit on a dead connection for a long time. Reconnect as soon as the app is back on screen.
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {

@@ -49,6 +49,8 @@ function LootCard() {
   );
 }
 
+import {Director} from '../components/Director';
+import { Table } from '../components/Table';
 export default function DM() {
   const s = useGame();
   const [lr, setLr] = useState({ lvl: avgLevel(), src: 'wild', n: 1 });
@@ -132,6 +134,8 @@ export default function DM() {
 
   return (
     <>
+      <Table />
+      <Director />
       <section className="card dashboard">
         <div className="row between"><h2>DM dashboard</h2><button className="btn sm" onClick={() => go('log')}>Recap & replay</button></div>
         <div className="desk">

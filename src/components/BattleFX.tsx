@@ -38,7 +38,8 @@ function Effect({ hit }: { hit: AttackResult }) {
     const began = performance.now();
     let frame = 0;
     const paint = (now: number) => {
-      const ms = now - began;
+      const ms = (now - began)*(document.body.dataset.speed==='fast'?2:1);
+      if(document.hidden) return;
       g.clearRect(0, 0, box.width, box.height);
       if (ms > 1850 || stillMotion()) return;
       g.globalCompositeOperation = 'lighter';

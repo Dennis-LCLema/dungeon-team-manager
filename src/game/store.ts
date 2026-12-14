@@ -114,16 +114,41 @@ export function simulate(s: Shared, name: string, resolve: () => void) {
   try { resolve(); } finally { draft = null; uiState = previous; }
 }
 
+export const deskKey=()=> 'guild-desk:'+lsGet('pmd-game-code','local')+':'+uiState.meName;
+type Checkpoint={at:number; label:string; state:Omit<Shared,'users'>};
+export const checkpoint=()=>lsGet<Checkpoint|null>(deskKey()+':checkpoint',null);
+export function snapshot(label:string){
+  if(!isDM()) return;
+  const {chars,game,dungeon,world,storage,loot,log,rules}=current;
+  if(!lsSet(deskKey()+':checkpoint',{at:Date.now(),label,state:{chars,game,dungeon,world,storage,loot,log,rules}}))
+    toast('Checkpoint could not be saved on this device.','bad');
+  setUi({});
+}
+export function restoreCheckpoint(){
+  const saved=checkpoint();
+  if(!isDM()||!saved)return;
+  update(d=>{Object.assign(d,saved.state,{users:d.users});});
+}
 function commit(recipe: (s: Shared) => void, effect: boolean) {
   if (draft) { recipe(draft); return; }
   const [next, , undoPatches] = produceWithPatches(current, d => {
     draft = d;
     try {
       recipe(d);
+      const b=d.game.battle;
+      if(b?.result==='win' && current.game.battle?.id===b.id && !current.game.battle.result && b.enemies.some(e=>e.rival)){
+        d.world.rematches=(d.world.rematches||0)+1;
+        (d.world.history ||= []).unshift({at:Date.now(),text:'Team Razorwind returned to training after defeat '+d.world.rematches+'.'});
+      }
       recordBattle(current.game.battle, d.game, d.chars);
     } finally { draft = null; }
   });
   if (next === current) return;
+  if(current.game.battle?.paused && !isDM() && (next.game.battle!==current.game.battle || next.chars!==current.chars)){
+    toast('Battle paused by the DM.','bad');return;
+  }
+  if(isDM() && next.game.battle && next.game.battle.id!==current.game.battle?.id) snapshot('Before battle');
+  else if(isDM() && next.dungeon.state==='in' && current.dungeon.floor!==next.dungeon.floor) snapshot('Before floor '+next.dungeon.floor);
   if (me()?.role === 'player' && protectedChange(current, next, effect)) {
     toast('Only the DM can make manual adjustments.', 'bad');
     return;

@@ -42,8 +42,12 @@ export default {
       const ok = !!(env.ANTHROPIC_API_KEY && env.GAME_CODE && recovery);
       return Response.json({ ok, recovery, version: 'referee-1' }, { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } });
     }
+    const preview = env.APP_ENV === 'preview';
+    if (preview && env.ASSETS && (request.method === 'GET' || request.method === 'HEAD')) {
+      return env.ASSETS.fetch(request);
+    }
     const origin = request.headers.get('Origin') || '';
-    const allowed = origin === SITE || /^http:\/\/localhost(:\d+)?$/.test(origin);
+    const allowed = (preview ? origin === new URL(request.url).origin : origin === SITE) || /^http:\/\/localhost(:\d+)?$/.test(origin);
     const cors = {
       'Access-Control-Allow-Origin': allowed ? origin : SITE,
       'Access-Control-Allow-Methods': 'POST, OPTIONS',

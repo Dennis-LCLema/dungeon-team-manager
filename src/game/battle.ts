@@ -1,4 +1,5 @@
 /* Battle engine. State-changing functions run inside update(). */
+import { fieldDamage, linked, pairs } from './tactics';
 import { byInit } from './initiative';
 import { T, clampN, fmt, roll, rollDice, uid } from '../lib/util';
 import { ABILITY_RULES, CAST, LAYERS, STATUS, STATUS_MOVES, STATUS_SAVE, SURPRISE } from './data';
@@ -196,6 +197,20 @@ function onBattleWon(b: Battle) {
 export function nextTurn(depth = 0) {
   const b = BT();
   if (!b || b.result) return;
+  for (const enemy of [...b.enemies]) {
+    if ((!enemy.boss && enemy.role !== 'alpha') || enemy.side==='npc' || isOut(enemy) ||
+        enemy.hpCur*2>enemy.hpMax || b.enraged?.includes(enemy.id)) continue;
+    (b.enraged ||= []).push(enemy.id);
+    blog(nameOf(enemy)+' enters phase two! Its attacks gain 2 damage.');
+    if (b.enemies.filter(x=>x.side==='enemy'&&!isOut(x)).length<5 && enemy.boss && !enemy.minion) {
+      const guard = buildEnemy(enemy.species, Math.max(1,Math.floor(enemy.level/2)),false,'enemy');
+      guard.name = 'Guard ' + (b.enemies.length+1);
+      guard.minion=true;
+      guard.hpMax=guard.hpCur=Math.ceil(guard.hpMax/2);
+      joinBattle(guard);
+    }
+  }
+  if (b.combo && b.combo.actor!==b.order[b.turn]?.id) delete b.combo;
   delete b.ask;
   delete b.stunt;
   for (let i = 0; i < b.order.length; i++) {
@@ -317,6 +332,7 @@ export function toHit(actor: Fighter, mv: Move, target: Fighter) {
   const ab = abilityOf(actor), f = BT()?.flags?.[actor.id] || {};
   let bonus = prof(actor.level) + M(actor, mv.cls === 'physical' ? 'atk' : 'spa') + fieldFor(BT(), onTeam(actor)).hit + weaponHit(actor, mv)
     + stageOf(actor, mv.cls === 'physical' ? 'atk' : 'spa') + stageOf(actor, 'acc') + treeFx(actor, 'hit');
+  if (BT()?.weather==='dark' && !['dark','ghost'].includes(mv.type)) bonus-=2;
   if (ab === 'unburden' && !actor.held) bonus += 1;
   if (ab === 'steadfast' && f.steady) bonus += 2;
   if (ab === 'infiltrator' && target.hpCur >= hpMaxOf(target)) bonus += 2;
@@ -328,7 +344,15 @@ export function toHit(actor: Fighter, mv: Move, target: Fighter) {
     `manual` holds a player's own dice: the d20 they rolled, and their damage dice total if it hits. */
 export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: number; dmg?: number }, bonus?: boolean): AttackResult | null {
   const bt = BT(), tr = moveTraits(mv), locked = bt?.lock?.[actor.id];
+  const combo = linked(bt, actor, target, mv);
   const res = resolveCore(actor, mv, target, manual, bonus);
+  if (bt && res) {
+    delete bt.combo;
+    if (res.hit && res.dmg && !res.area && !res.ohko && !tr.fixed && actor.kind!=='enemy' && target.kind==='enemy' && target.side==='enemy') {
+      if (combo) blog('Combo! '+nameOf(actor)+' added 3 damage with '+T(mv.name)+'.');
+      if (pairs[mv.type] && !isOut(target)) bt.combo={actor:actor.id,target:target.id,type:mv.type,round:bt.round};
+    }
+  }
   if (!res || !bt || (res.status && !res.ohko)) return res;
   const who = nameOf(actor), add = (t: string) => { res.extra = `${res.extra || ''} ${t}`.trim(); blog(t); };
   // A streak with a growing move (Rollout, Fury Cutter): a hit extends it; a miss or any other move ends it.
@@ -467,6 +491,8 @@ function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: 
   // A quick move thrown in as a bonus action is a jab: its smaller dice, with no ability modifier or same-type bonus.
   let dmg = dice + (asBonus ? 0 : M(actor, key) + (stab ? prof(actor.level) : 0)) + heldDmg(actor, mv);
   if (ab === 'rock-head' && mv.cls === 'physical') dmg += 2;
+  dmg += fieldDamage(bt,mv.type) + (bt?.enraged?.includes(actor.id) ? 2 : 0);
+  if (!tr.fixed && linked(bt,actor,target,mv)) { dmg+=3; extra+=' Team combo +3.'; }
   dmg += fld.dmg + stageOf(actor, key) + treeFx(actor, 'dmg');
   if (pow) { const pb = rollDice(wild ? '2d6' : '1d6'); dmg += pb; extra += ` +${pb} bonus damage.`; }
   if (ab === 'flash-fire' && mv.type === 'fire' && flag(actor.id).flash) { const fb = rollDice('1d6'); dmg += fb; extra += ` Flash Fire adds ${fb}.`; }
@@ -1050,7 +1076,7 @@ function resolveArea(actor: Fighter, mv: Move, tr: MoveTraits, res: AttackResult
   const dc = 8 + prof(actor.level) + M(actor, key), stab = typesOf(actor).includes(mv.type);
   let base = (manual?.dmg != null ? manual.dmg : rollDice(moveDice(actor, mv, only || null))) + M(actor, key) + (stab ? prof(actor.level) : 0) + heldDmg(actor, mv) + fld.dmg + stageOf(actor, key) + treeFx(actor, 'dmg');
   if (ab === 'rock-head' && mv.cls === 'physical') base += 2;
-  base = Math.max(1, base);
+  base = Math.max(1, base + fieldDamage(bt,mv.type) + (bt.enraged?.includes(actor.id) ? 2 : 0));
   // `only`: the second turn of a two-turn move, which always lands on its one target (a DEX save halves it).
   const caught = only ? [only].filter(x => !isOut(x)) : bt.order.map(o => bGet(o)).filter((x): x is Fighter => !!x && x.id !== actor.id && !isOut(x) && (tr.area === 'all' || onTeam(x) !== aTeam));
   const each: Record<string, number> = {}, lines: string[] = [];
@@ -1199,7 +1225,7 @@ export function autoTurn() {
     return;
   }
   const allies = b.order.filter(o => o.id !== actor.id && sideOf(o) === side && !isOut(bGet(o))).map(o => bGet(o)!);
-  const {m,t} = chooseTactic(actor, side === 'team' ? [targets[roll(targets.length)-1]] : targets, allies, side === 'enemy' ? b.tactics || 'normal' : 'normal', lkMv || undefined);
+  const {m,t} = chooseTactic(actor, side === 'team' ? [targets[roll(targets.length)-1]] : targets, allies, side === 'enemy' ? b.enraged?.includes(actor.id) && b.tactics!=='easy' ? 'hard' : b.tactics || 'normal' : 'normal', lkMv || undefined);
   resolveMove(actor, m, t);
   checkEnd();
   nextTurn();
@@ -1252,7 +1278,7 @@ export function buildRivals(ids: string[]): Enemy[] {
     // A rival trained as hard as its target: it gets the same lift (or drop) the hero's rolled stats gave.
     if (mark) (['atk', 'def', 'spa', 'spd', 'spe'] as const).forEach(key => { e.bonus[key] = rolledEdge(mark, key); });
     // Fellow graduates: they get the same HP formula as the heroes, so it's an even fight.
-    e.hpMax = e.hpCur = maxHP({ ...e, kind: undefined } as unknown as Char);
+    e.hpMax = e.hpCur = maxHP({ ...e, kind: undefined } as unknown as Char) + Math.min(2,s.world.rematches||0);
     s.world.met[r.id] = true;
     return e;
   });

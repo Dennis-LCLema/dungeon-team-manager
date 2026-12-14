@@ -37,10 +37,13 @@ export function joinFromLink() {
 export const validCode = (c: string) => /^[a-z0-9-]{8,40}$/.test(c.trim().toLowerCase());
 
 type Snap = { exists: boolean; data: () => any };
+let deviceUid = '';
+export const firebaseDeviceId = () => deviceUid;
 export async function firebaseDb(code: string) {
   const [{ initializeApp }, fs, auth] = await Promise.all([import('firebase/app'), import('firebase/firestore'), import('firebase/auth')]);
   const app = initializeApp(FIREBASE_CONFIG!);
-  await auth.signInAnonymously(auth.getAuth(app));
+  const session = await auth.signInAnonymously(auth.getAuth(app));
+  deviceUid = session.user.uid;
   // Keep a copy on the device: reopening is instant, and changes made during a Wi-Fi drop sync when it returns.
   let store: ReturnType<typeof fs.getFirestore>;
   try { store = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }

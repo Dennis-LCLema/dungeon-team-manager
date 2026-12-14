@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { run } from '../components/common';
-import { FIREBASE_CONFIG, gameCode, inviteLink } from '../game/firebase';
+import { FIREBASE_CONFIG, firebaseDeviceId, gameCode, inviteLink } from '../game/firebase';
 import { InviteButton } from './Login';
 import { nameOf, parseBackup } from '../game/rules';
 import { LAYERS } from '../game/data';
@@ -27,7 +27,7 @@ const HOUSE_RULES = [
   'Stat moves resolve themselves too: Growl, Leer, Swords Dance, Harden and the like change to-hit and damage (Attack, Sp. Atk) or Guard by 1 per stage, up to 3, until the battle ends. Speed changes count as Dodge at half strength.',
   'A damaging move with a status chance (Ember 10% burn, Body Slam 30% paralysis) rolls that chance itself on every hit.',
   'Abilities the app does not run by itself are triggered by their player on their turn: once per battle, without using up the turn. A homebrew ability does what its maker picked; any other gives advantage on the next attack.',
-  'Every status move resolves itself. Heals restore half of max HP (a quarter for whole-team heals), Protect blocks the next attack, cures clear status. Anything stranger: a foe rolls a WIS save or attacks next with disadvantage, and an ally attacks next with advantage.',
+  'Ask the DM to use healing items, revives, draining moves and cures. Only the DM can adjust HP, conditions, PP and assist availability. Heals restore half of max HP (a quarter for whole-team heals), Protect blocks the next attack, cures clear status. Anything stranger: a foe rolls a WIS save or attacks next with disadvantage, and an ally attacks next with advantage.',
   'Skill tree entries can carry a bonus the app applies while unlocked: +1 to hit, +1 damage, +1 Guard, +1 Sp. Guard, +4 max HP, +2 initiative or +1 ability use per battle. Players can write their own entries; the DM approves each one.',
   'Real dice: a player can tick “I’ll roll my own dice” before picking a move (or the DM switches it on for everyone). They then roll attacks, Purify and ability checks at the table and the DM types the numbers in. The choice comes before the roll: once the app has rolled, that roll stands. The DM can always type a real d20 for an ability check or initiative.',
   'The travelling team holds 6 Pokémon, players’ own included. One player can run several; each acts on its own turn. Extra Pokémon wait in the Safe Zone (no battles, loot or XP) and can be swapped in on the Team tab while the team is in a Safe Zone.',
@@ -122,6 +122,7 @@ export default function Account() {
       <section className="card">
         <h2>{u.name}</h2>
         <p className="small muted" style={{ marginTop: 0 }}>{dm ? 'Dungeon Master. You control enemies, NPCs, levels and evolutions.' : 'Player. You control your own Pokémon.'}</p>
+        {dm && !u.hash && <p className="banner">Choose a private DM password before sharing the campaign. The default password is easy to guess.</p>}
         <form className="grid2 stack" onSubmit={e => { e.preventDefault(); changePw(); }}>
           <label>Current password<input type="password" autoComplete="current-password" value={oldPw} onChange={e => setOldPw(e.target.value)} /></label>
           <label>New password<input type="password" autoComplete="new-password" value={newPw} onChange={e => setNewPw(e.target.value)} /></label>
@@ -136,6 +137,12 @@ export default function Account() {
           {FIREBASE_CONFIG && !window.claude?.use && gameCode() ? (
             <section className="card callout">
               <h2>Invite players</h2>
+              {firebaseDeviceId() && <details>
+                <summary>DM device registration</summary>
+                <p className="small">Firebase user ID for this browser</p>
+                <code style={{ overflowWrap: 'anywhere' }}>{firebaseDeviceId()}</code>
+                <p className="small muted">Register only your private DM browser in Firebase. Clearing site data or switching browsers may require a new registration. This ID alone does not grant access.</p>
+              </details>}
               <p className="small" style={{ marginTop: 0 }}>Send this link. Tapping it joins game <b className="mono">{gameCode()}</b> with no code to type.</p>
               <p className="small mono" style={{ wordBreak: 'break-all' }}>{inviteLink()}</p>
               <InviteButton big />

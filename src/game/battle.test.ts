@@ -40,6 +40,42 @@ it('keeps a bounded replay after closing combat and ignores unrelated writes', (
   expect(t.skipped).toBe(3);
 });
 
+it('blocks player restoration, item use, stat changes and undo, but lets the DM resolve the turn', async () => {
+  const { undo } = await import('./store');
+  const { addItemTo, applyItem } = await import('./rules');
+  const { ITEM_BY_ID } = await import('./data');
+  setUi({ meName: 'Dennis' });
+  duel();
+  update(s => {
+    const c = s.chars[0];
+    c.hpCur = 2;
+    c.status = 'burn';
+    c.assists = [{ name: 'A', move: 'Test', used: true, note: '' }];
+    addItemTo(c.items, ITEM_BY_ID.sitrus, 1);
+  });
+  const snapshot = G();
+  setUi({ meName: 'Luis' });
+  undo();
+  update(s => { s.chars[0].hpCur++; });
+  update(s => { s.chars[0].hpCur--; });
+  update(s => { s.chars[0].status = null; });
+  update(s => { s.chars[0].bonus.atk = 20; });
+  update(s => { s.chars[0].assists[0].used = false; });
+  update(s => longRest(s.chars[0]));
+  update(s => { expect(applyItem(s.chars[0], 0, null, false)?.ok).toBe(false); });
+  expect(G()).toBe(snapshot);
+  update(s => { s.game.battle!.round++; s.chars[0].hpCur++; s.chars[0].items = []; });
+  expect(G().game.battle!.dmTurn).toBeTruthy();
+  expect(G().game.battle!.round).toBe(snapshot.game.battle!.round);
+  expect(G().chars).toBe(snapshot.chars);
+  setUi({ meName: 'Dennis' });
+  update(s => { longRest(s.chars[0]); nextTurn(); });
+  expect(G().chars[0].hpCur).toBe(maxHP(G().chars[0]));
+  expect(G().chars[0].status).toBeNull();
+  expect(G().game.battle!.dmTurn).toBeUndefined();
+  setUi({ meName: null });
+});
+
 function attack(heroId: string, foeId: string): AttackResult | null {
   let res: AttackResult | null = null;
   update(s => {
@@ -372,6 +408,7 @@ function blankSharedWorld() { return { layer: 0, at: '0:waystone', unlocked: [0]
 
 describe('undo', () => {
   it("reverses the DM's last change, and is cleared when someone else changes the game", async () => {
+    setUi({ meName: 'Dennis' });
     const { undo, canUndo, replaceFromRemote } = await import('./store');
     update(s => { s.storage.poke = 100; });
     const layer = G().world.layer;
@@ -597,7 +634,9 @@ describe('PP', () => {
     learnMove(c, flame());
     expect(c.moves.find(m => m.name === 'surf')!.ppCur).toBe(1);
     forgetMove(c, 'surf');
+    setUi({ meName: 'Dennis' });
     longRest(c);
+    setUi({ meName: null });
     learnMove(c, flame());
     const again = c.moves.find(m => m.name === 'surf')!;
     expect(again.ppCur).toBe(again.ppMax);
@@ -918,8 +957,9 @@ describe('per-battle PP, multi-hit, battle items, rivals and auto turns', () => 
     const hero = createChar('Riolu', '', 'Juan', 3);
     const fight = () => update(s => { s.game.battle = null; startBattle([hero.id], [buildEnemy('Zubat', 3, false, 'enemy')], null, 'normal'); });
     const entry = () => G().game.battle!.order.find(o => o.id === hero.id)!;
-    setUi({ meName: 'Juan' });
+    setUi({ meName: 'Dennis' });
     update(s => { s.chars = [hero]; s.rules = { difficulty: 'normal' }; });
+    setUi({ meName: 'Juan' });
     fight();
     expect(entry().wait).toBe(true); // first battle: asks
     update(() => chooseInit(hero.id, false));

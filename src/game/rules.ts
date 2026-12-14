@@ -94,7 +94,7 @@ export function lockScores(c: Char, at: Record<string, number>) {
   if (c.scores) throw new Error('These stats are already locked in.');
   const idx = SCORE_KEYS.map(k => at[k]);
   if (c.rolled?.length !== 6 || new Set(idx).size !== 6 || idx.some(i => !(i >= 0 && i < 6))) throw new Error('Give every stat one of the rolls.');
-  const full = c.hpCur >= maxHP(c);
+  const full = c.hpCur >= maxHP(c) && me()?.role !== 'player';
   c.scores = Object.fromEntries(SCORE_KEYS.map(k => [k, c.rolled![at[k]]]));
   c.hpCur = full ? maxHP(c) : Math.min(c.hpCur, maxHP(c));
   addLog(`${nameOf(c)} locked in its rolled stats.`);
@@ -339,6 +339,7 @@ export function processLevelUps() {
 }
 
 export function longRest(c: Char) {
+  if (!isDM()) return;
   c.hpCur = maxHP(c);
   c.moves.forEach(m => { if (m.ppMax != null) m.ppCur = m.ppMax; });
   delete c.ppSpent;
@@ -666,10 +667,17 @@ export function giveLine(l: LootLine, to: string) {
   else { addItemTo(s.storage.items, def, l.qty || 1); addLog(`${l.name} went into team storage.`); }
 }
 
+/** Restoratives and permanent upgrades require the DM, even when the target is an ally. */
+export function dmItem(it: BagItem) {
+  const f = looseDef(it).fx;
+  return !!(f.heal || f.teamHeal || f.revive || f.autoRevive || f.cure || f.pp || f.levelUp || f.evo || f.evoTrade);
+}
+
 /** Use an item from a bag. Works outside battle (target = self) and in battle (target picked). Call inside update(). */
 export function applyItem(user: Char, idx: number, target0: Fighter | null, inBattle: boolean): { ok: boolean; msg: string } | null {
   const it = user.items[idx];
   if (!it) return null;
+  if (!isDM() && dmItem(it)) return { ok: false, msg: 'Ask the DM to use this item.' };
   const def = looseDef(it), fx = def.fx || {}, who = nameOf(user);
   let target: Fighter = target0 || user;
   const ally = target.kind !== 'enemy' || target.side === 'npc', tn = nameOf(target);

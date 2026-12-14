@@ -248,7 +248,7 @@ function TmTrader() {
 
 /** Every Safe Zone is a street of stores. Each phone picks its own; the stock is shared and renews when the team arrives. */
 function Stores({ n, k }: { n: WorldNode; k: number }) {
-  const s = useGame(), dm = isDM(), who = me(), guild = isGuild(n);
+  const s = useGame(), dm = isDM(), guild = isGuild(n);
   const list: [string, string][] = [
     ...(guild ? [['quests', '📜 Quest board'], ['guild', '🏅 Guild store']] : [
       ['main', '🛒 General'], ['berry', '🍓 Berries'], ['med', '🧪 Potions'], ['seed', '🌱 Seeds and orbs'], ['gear', '🎒 Outfitter'],
@@ -265,13 +265,15 @@ function Stores({ n, k }: { n: WorldNode; k: number }) {
     const to = c === 'main' ? n.id : `${n.id}/${c}`;
     if (c !== 'main' && c !== 'quests' && !s.world.shop[to]) update(d => { d.world.shop[to] ||= { stock: ['gacha', 'trader'].includes(c) ? [] : stockFor(c) }; });
   };
-  const rest = () => { update(d => { const own = d.chars.filter(owns); own.forEach(longRest); addLog(`${who!.name}'s Pokémon slept at the Explorers' Guild. HP, PP and assists are restored.`); }); toast('A free night at the Guild: your Pokémon are fully rested.'); };
-  const busy = !!s.game.battle && !s.game.battle.result;
   return (
     <>
-      {guild && who && !dm ? <div className="row" style={{ margin: '8px 0', gap: 8, flexWrap: 'wrap' }}><button className="btn primary" disabled={busy || !s.chars.some(owns)} onClick={rest}>🛏️ Sleep at the Guild (free)</button><span className="small muted">Guild members lodge here for free.</span></div> : null}
+      {guild && dm && <button className="btn" disabled={!!s.game.battle && !s.game.battle.result} onClick={() => update(() => {
+        if (!isDM() || (G().game.battle && !G().game.battle?.result)) return;
+        lootTeam().forEach(longRest);
+        addLog('The team rested at the Guild.');
+      })}>Rest the team at the Guild</button>}
       <h3>{guild ? 'Guild hall' : 'Stores'}</h3>
-      {guild ? <p className="small muted" style={{ marginTop: 0 }}>Take jobs, buy guild-only gear and sleep for free. Everyday shops and TMs are at the market.</p> : null}
+      {guild ? <p className="small muted" style={{ marginTop: 0 }}>Take jobs, buy guild-only gear and ask the DM for a free team rest. Everyday shops and TMs are at the market.</p> : null}
       <label className="store-select">Choose a destination
         <select value={cur} onChange={e => go(e.target.value)}>
           {list.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -493,7 +495,7 @@ function CastRow({ c, k }: { c: CastMember; k: number }) {
   const setBond = (v: number) => update(d => { d.world.bond[c.id] = Math.max(-2, Math.min(2, v)); });
   const price = healPrice(k, bond);
   const heal = () => run(() => update(d => {
-    if (price == null) return;
+    if (!isDM() || price == null) return;
     if (!chargeTeam(d, price)) { toast(`The team needs ${money(price)} between them for a field heal.`, 'bad'); return; }
     lootTeam().forEach(longRest);
     addLog(`The Rescue Corps healed the team${price ? ` for ${money(price)}` : ' for free'}. HP, PP and assists are restored.`);

@@ -7,7 +7,7 @@ import { Avatar, HpBar, InCharacter, RarChip, TypeChip, Types, XpBlock, run } fr
 import { ABILITY_FX, ABILITY_RULES, CHART, DEMEANORS, MASTERY, NATURES, QUIZ, STATS, STATUS, STORY_Q, TREE_FX, TYPES } from '../game/data';
 import { dex, dexInfo, evoLine, getMove, loadInfo } from '../game/dex';
 import {
-  AC, M, MAX_LEVEL, MEGA_LEVEL, SAC, addItemTo, applyItem, appLvl, canMegaInfo, changeLevel, clampHP, customMove, defByName, defOf, diceFor, equippedOf,
+  AC, M, MAX_LEVEL, MEGA_LEVEL, SAC, addItemTo, applyItem, dmItem, appLvl, canMegaInfo, changeLevel, clampHP, customMove, defByName, defOf, diceFor, equippedOf,
   evolve, fmtMega, gameLvl, heldFx, hitDie, longRest, looseDef, mastery, matchups, maxHP, megaBase, megaForms, megaOf, nameOf, pointsOf, prof,
   score, shortRestHeal, takeOne, toTableMove, typesOf, rollMoveOutside,
   slotOf, weaponHit, abilityFxText, realDice, forgetMove, learnMove, lockScores, natureText, quizResult, rollScores,
@@ -18,7 +18,7 @@ import { T, setPath, slug, toID, fmt, readImage, roll } from '../lib/util';
 import { moveHelp, traitLabels } from '../game/battle';
 import { aiReady, reviewIdea, type Review } from '../game/ai';
 
-const DM_FIELD = /^(shiny|player|evoChoice|evoLevel|bonus\.|heart|types\.|awakenedType|base\.|abilitiesText|nickname|tree\..*\.(label|name|desc)$)/;
+const DM_FIELD = /^(hpCur|status|scores|level|xp|shiny|player|evoChoice|evoLevel|bonus\.|heart|types\.|awakenedType|base\.|abilitiesText|nickname|tree\..*\.(label|name|desc)$)/;
 
 /** Change the active character inside update(), with the same permission rules as the original app. */
 function withChar(id: string, fn: (c: Char, s: Shared) => void) {
@@ -300,8 +300,8 @@ function MoveCard({ c, mv, slot }: { c: Char; mv: Move; slot: boolean }) {
           <div className="pips">{Array.from({ length: mv.ppMax }, (_, i) => <span key={i} className={`pip ${i < mv.ppCur ? '' : 'off'}`} />)}</div>
           <span className="small mono"><b>{mv.ppCur}</b>/{mv.ppMax} PP</span>
           <button className="btn sm primary" disabled={mv.ppCur <= 0} onClick={() => onMove((m, x) => rollMoveOutside(x, m))}>Use</button>
-          <button className="btn sm ghost" disabled={mv.ppCur <= 0} aria-label="Remove 1 PP" onClick={() => onMove(m => { if (m.ppCur > 0) m.ppCur--; })}>−1</button>
-          <button className="btn sm ghost" disabled={mv.ppCur >= mv.ppMax} aria-label="Add 1 PP" onClick={() => onMove(m => { if (m.ppCur < (m.ppMax || 0)) m.ppCur++; })}>+1</button>
+          {isDM() && <><button className="btn sm ghost" disabled={mv.ppCur <= 0} aria-label="Remove 1 PP" onClick={() => onMove(m => { if (m.ppCur > 0) m.ppCur--; })}>−1</button>
+          <button className="btn sm ghost" disabled={mv.ppCur >= mv.ppMax} aria-label="Add 1 PP" onClick={() => onMove(m => { if (m.ppCur < (m.ppMax || 0)) m.ppCur++; })}>+1</button></>}
         </div>
       )) : <div className="small muted">{mv.ppMax == null ? 'At-will' : mv.ppMax + ' PP per battle'}</div>}
       {traitLabels(mv).length ? <div className="small" style={{ marginTop: 4, fontWeight: 600 }}>{traitLabels(mv).join(' · ')}</div> : null}
@@ -469,6 +469,7 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
     });
   };
   const add = () => {
+    if (!isDM()) return;
     if (!found.name.trim()) return toast('Type an item name.', 'bad');
     const q = Math.max(1, found.qty || 1), def = defByName(found.name) || { n: found.name.trim(), id: '', fx: {} };
     withChar(c.id, x => { addItemTo(x.items, def, q, found.note); addLog(`${nameOf(x)} put ${q} ${def.n} in the bag.`); });
@@ -510,7 +511,7 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
               {owns(c) && offer ? <button className="btn sm" onClick={async () => {
                 if (await ask('Sell one ' + it.name + ' for ' + money(offer) + '?', 'Sell TM')) sellTM(c.id, it.name, offer);
               }}>Sell {money(offer)}</button> : null}
-            </> : slot ? <button className="btn sm" onClick={() => hold(i)}>{slot === 'held' ? 'Hold' : 'Equip'}</button> : <button className="btn sm primary" onClick={() => use(i)}>Use</button>}
+            </> : slot ? <button className="btn sm" onClick={() => hold(i)}>{slot === 'held' ? 'Hold' : 'Equip'}</button> : !isDM() && dmItem(it) ? <span className="tag">DM use only</span> : <button className="btn sm primary" onClick={() => use(i)}>Use</button>}
             <button className="btn sm ghost" onClick={() => store(i)}>Store</button>
             <button className="btn sm ghost danger" onClick={() => drop(i)} aria-label="Throw away one">✕</button>
           </div>
@@ -527,7 +528,7 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
           <button className="btn" onClick={giveTo}>Give to teammate</button>
         </div>
       ) : null}
-      <h3>Found something?</h3>
+      {isDM() && <><h3>Found something?</h3>
       <div className="grid3" style={{ gridTemplateColumns: '2fr 1fr' }}>
         <input list="itemList" placeholder="Item name" value={found.name} onChange={e => setFound({ ...found, name: e.target.value })} />
         <input type="number" min={1} aria-label="Quantity" value={found.qty} onChange={e => setFound({ ...found, qty: +e.target.value })} />
@@ -535,7 +536,7 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
       <div className="row" style={{ marginTop: 8 }}>
         <input placeholder="Notes (optional)" style={{ flex: 1 }} value={found.note} onChange={e => setFound({ ...found, note: e.target.value })} />
         <button className="btn" onClick={add}>Add to bag</button>
-      </div>
+      </div></>}
     </details>
   );
 }
@@ -830,7 +831,7 @@ function Assists({ c }: { c: Char }) {
       {c.assists.length ? c.assists.map((x, i) => (
         <div className="list-item" key={i}>
           <div className="grow"><b>{x.name}</b> <span className="small muted">{x.move}</span>{x.note ? <div className="small muted">{x.note}</div> : null}</div>
-          <button className={`btn sm ${x.used ? '' : 'primary'}`} onClick={() => withChar(c.id, y => { y.assists[i].used = !y.assists[i].used; })}>{x.used ? 'Used' : 'Ready'}</button>
+          {dm ? <button className={`btn sm ${x.used ? '' : 'primary'}`} onClick={() => withChar(c.id, y => { y.assists[i].used = !y.assists[i].used; })}>{x.used ? 'Used' : 'Ready'}</button> : <span className="tag">{x.used ? 'Used' : 'Ready'}</span>}
           {dm ? <button className="btn sm ghost danger" aria-label="Remove assist" onClick={() => withChar(c.id, y => { y.assists.splice(i, 1); })}>✕</button> : null}
         </div>
       )) : <p className="small muted">No assists yet.</p>}
@@ -912,7 +913,7 @@ export default function Sheet() {
   const max = maxHP(c), rank = mastery(c.level), edit = canEdit(c), dm = isDM(), avail = pointsOf(c);
   const targets = c.evo.targets || [];
   const friendEvo = targets.some(t => /friendship/i.test(t.how)), friend = Math.min(3, c.friend || 0);
-  const hp = (sign: number) => { const n = Math.abs(+hpAmt || 0); if (!n) return; withChar(c.id, x => { x.hpCur += n * sign; clampHP(x); }); setHpAmt(''); };
+  const hp = (sign: number) => { const n = Math.abs(+hpAmt || 0); if (!isDM() || !Number.isSafeInteger(n) || !n) return; withChar(c.id, x => { x.hpCur += n * sign; clampHP(x); }); setHpAmt(''); };
   const del = () => run(async () => {
     if (!(await ask(`Delete ${nameOf(c)}? This can't be undone.`, 'Delete'))) return;
     update(st => { st.chars = st.chars.filter(x => x.id !== c.id); st.game.bsetup.pcs = st.game.bsetup.pcs.filter(id => id !== c.id); });
@@ -994,17 +995,21 @@ export default function Sheet() {
         <section className="card">
           <div className="row between"><h2 style={{ margin: 0 }}>HP <span className="mono">{c.hpCur} / {max}</span></h2><span className="small muted">Hit die d{hitDie(c)}</span></div>
           <div style={{ margin: '8px 0' }}><HpBar cur={c.hpCur} max={max} /></div>
-          <div className="row">
+          {dm ? <div className="row">
             <input type="number" min={0} placeholder="Amount" aria-label="HP amount" style={{ width: 100 }} value={hpAmt} onChange={e => setHpAmt(e.target.value)} />
             <button className="btn" onClick={() => hp(-1)}>Damage</button>
             <button className="btn" onClick={() => hp(1)}>Heal</button>
             <span style={{ flex: 1 }} />
-            {/* Only the DM decides when the team rests. */}
-            {dm ? <>
+            <select aria-label="Condition" value={c.status || ''} onChange={e => {
+              const value = e.target.value;
+              withChar(c.id, x => { if (isDM()) x.status = (value || null) as Char['status']; });
+            }}>
+              <option value="">No condition</option>
+              {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.n}</option>)}
+            </select>
               <button className="btn sm" onClick={() => { const h = shortRestHeal(c); withChar(c.id, x => { x.hpCur += h; clampHP(x); }); toast(`Short rest: healed ${h} HP.`); }}>Short rest</button>
               <button className="btn sm primary" onClick={() => { withChar(c.id, x => { longRest(x); addLog(`${nameOf(x)} took a long rest.`); }); toast('Long rest: HP, PP and assists restored.'); }}>Long rest</button>
-            </> : null}
-          </div>
+          </div> : <p className="small muted"><b>{c.status ? STATUS[c.status].n : 'No condition'}</b> · Only the DM can adjust HP, conditions or rests.</p>}
           {canEdit(c) ? <AbilityChecks c={c} /> : null}
           <div className="grid3" style={{ marginTop: 12 }}>
             <div className="stat"><b>{AC(c)}</b><small>Guard (vs physical)</small></div>

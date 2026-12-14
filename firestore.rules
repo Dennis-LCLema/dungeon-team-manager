@@ -1,11 +1,45 @@
 rules_version = '2';
-// Paste into Firebase console → Firestore Database → Rules, then Publish.
-// Anyone signed in (the app signs in anonymously) can use a game, but only by knowing its game code.
-// shortcut: everyone in a game can change everything in it (no DM-only rules); fine among friends. Back up with Admin → Export whole game.
+// Before publishing, register each private DM browser using the Firebase console.
+// Create dmAccess/{gameCode}/devices/{Firebase UID} with enabled = true (boolean).
+// Get that UID in the game's DM Account > DM device registration. Clients cannot grant access.
+// The game code still grants shared play. This protects vitals, not the entire combat simulation.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /games/{code}/{document=**} {
-      allow read, write: if request.auth != null && code.size() >= 8;
+    function member(code) {
+      return request.auth != null && code.size() >= 8;
+    }
+
+    function dm(code) {
+      let grant = /databases/$(database)/documents/dmAccess/$(code)/devices/$(request.auth.uid);
+      return exists(grant) && get(grant).data.enabled == true;
+    }
+
+    function playerEdit(code) {
+      let old = resource.data;
+      let next = request.resource.data;
+      let changed = next.diff(old).affectedKeys();
+      let setup = old.get('scores', null) == null && next.get('scores', null) is map;
+      let game = /databases/$(database)/documents/games/$(code)/game/current;
+      return !changed.hasAny(['id', 'player', 'base', 'bonus', 'heart', 'level', 'species'])
+        && next.get('status', null) == old.get('status', null)
+        && (!changed.hasAny(['scores']) || setup)
+        && next.hpCur is number && next.hpCur >= 0 && next.hpCur <= old.hpCur
+        && (next.hpCur == old.hpCur || setup || (
+          get(game).data.battle.phase == 'fight'
+          && get(game).data.battle.result == null
+          && getAfter(game).data.rev == get(game).data.rev + 1
+        ));
+    }
+
+    match /games/{code}/chars/{id} {
+      allow read: if member(code);
+      allow create, delete: if member(code) && dm(code);
+      allow update: if member(code) && (dm(code) || playerEdit(code));
+    }
+
+    // Keep shared gameplay documents writable without a wildcard over character records.
+    match /games/{code}/{group}/{id} {
+      allow read, write: if member(code) && group in ['game', 'config'];
     }
   }
 }

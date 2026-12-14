@@ -4,10 +4,10 @@ import { Avatar, HpBar, TypeChip, Types, run } from '../components/common';
 import { Die, stillMotion } from '../components/Dice';
 import { sfx } from '../lib/sfx';
 import { CAST, FIELD_KINDS, FIELD_PRESETS, STATUS, SURPRISE, TCOL } from '../game/data';
-import { STAGE_NAME, STUNTS, STUNT_EFFECTS, stuntStakes, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, callAssist, giveCharms, joinBattle, summonFriend, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
+import { STAGE_NAME, STUNTS, STUNT_EFFECTS, stuntStakes, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, restorativeMove, moveTraits, traitLabels, abilityInfo, callAssist, giveCharms, joinBattle, summonFriend, resolveStunt, struggle, triggerAbility, autoTurn, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, resolveMove, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
 import { sceneUrl } from '../components/mapDecor';
 import { aiReady, suggestStunt, type StuntRuling } from '../game/ai';
-import { M, MAX_LEVEL, defOf, typesOf, abilityFxText, lootTeam, applyItem, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
+import { M, MAX_LEVEL, defOf, typesOf, abilityFxText, lootTeam, applyItem, dmItem, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
 import { G, addLog, announce, ask, isDM, owns, setUi, toast, update, useGame, useUi } from '../game/store';
 import type { Battle, Char, Enemy, FieldFx, Fighter, Move, OrderEntry, Shared, Status } from '../game/types';
 import { T, fmt, roll, slug, uid } from '../lib/util';
@@ -281,8 +281,8 @@ function TurnPanel({ b }: { b: Battle }) {
   const moves: Move[] = isPc ? equippedOf(hero!) : actor.moves;
   const shadowFoes = foes.map(o => bGet(o) as Enemy).filter(x => x?.shadow);
   const readyAssists = hero ? hero.assists.map((a, i) => [a, i] as const).filter(([a]) => !a.used) : [];
-  const downed = mySide === 'team' ? b.order.filter(o => o.ref === 'pc' && (bGet(o)?.hpCur || 0) <= 0).map(o => bGet(o) as Char) : [];
-  const bag = hero ? usableBag(hero) : [];
+  const downed = dm && mySide === 'team' ? b.order.filter(o => o.ref === 'pc' && (bGet(o)?.hpCur || 0) <= 0).map(o => bGet(o) as Char) : [];
+  const bag = hero ? usableBag(hero).filter(([it]) => dm || !dmItem(it)) : [];
   const abil = hero ? abilityInfo(hero) : null;
   const canMega = !!hero && hero.megaReady && hero.megaOn == null && !b.megaUsed?.[hero.id] && megaForms(hero).length > 0;
   const effTag = (m: Move) => {
@@ -408,7 +408,7 @@ function TurnPanel({ b }: { b: Battle }) {
   });
   const rally = (id: string) => onTurn((_bb, _c, a, s) => {
     const x = s.chars.find(y => y.id === id);
-    if (!x || x.hpCur > 0) return;
+    if (!isDM() || !x || x.hpCur > 0) return;
     x.hpCur = Math.min(maxHP(x), Math.max(1, roll(8) + M(a, 'heart')));
     blog(`${nameOf(a)} helps ${nameOf(x)} back up! ${nameOf(x)} is back with ${x.hpCur} HP.`);
     nextTurn();
@@ -541,8 +541,8 @@ function TurnPanel({ b }: { b: Battle }) {
           if (forced && m.name !== forced) return null;
           const out = m.ppMax != null && m.ppCur <= 0 && !forced, traits = traitLabels(m), spent = isPc && !!moveTraits(m).quick && quickUsed;
           return (
-            <button key={m.name} className="mv" style={{ '--tc': TCOL[m.type] || '#888' } as React.CSSProperties} disabled={out || spent} title={moveHelp(m)} onClick={() => pickMove(i)}>
-              <span className="mv-n">{T(m.name)}</span>
+            <button key={m.name} className="mv" style={{ '--tc': TCOL[m.type] || '#888' } as React.CSSProperties} disabled={out || spent || (!dm && restorativeMove(m))} title={moveHelp(m)} onClick={() => pickMove(i)}>
+              <span className="mv-n">{T(m.name)}{!dm && restorativeMove(m) ? ' · DM only' : ''}</span>
               <span className="mv-m"><TypeChip t={m.type} /><span className="mono">{m.dice ? diceOf(m) : 'status'}</span><span className="mono">{m.ppMax == null ? '∞' : `${m.ppCur}/${m.ppMax} PP`}</span></span>
               {traits.length ? <span className="mv-t">{traits.join(' · ')}</span> : null}
               {out ? <span className="eff none">Out of PP</span> : spent ? <span className="eff none">Used this turn</span> : effTag(m)}
@@ -579,7 +579,7 @@ function TurnPanel({ b }: { b: Battle }) {
               <button className="btn" onClick={assist}>Call assist</button>
             </span>
           ) : null}
-          {abil ? <button className="btn gold" disabled={abil.used} title={abilityFxText(abil.fx)} onClick={ability}>✨ {abil.used ? `${abil.name} used` : `Use ${abil.name}${abil.left > 1 ? ` (${abil.left} left)` : ''}`}</button> : null}
+          {abil ? <button className="btn gold" disabled={abil.used || (!dm && abil.fx?.kind === 'heal')} title={abilityFxText(abil.fx)} onClick={ability}>✨ {!dm && abil.fx?.kind === 'heal' ? 'DM only · ' + abil.name : abil.used ? `${abil.name} used` : `Use ${abil.name}${abil.left > 1 ? ` (${abil.left} left)` : ''}`}</button> : null}
           {canMega ? <button className="btn gold" onClick={mega}>Mega Evolve into {megaForms(hero)[hero!.megaForm || 0][0].replace(/-Mega.*/, '')}!</button> : null}
           {!isPc && dm ? <button className="btn gold" onClick={() => run(() => update(autoTurn))}>Auto turn</button> : null}
         </div>
@@ -713,6 +713,7 @@ function Combatant({ b, o, k }: { b: Battle; o: OrderEntry; k: number }) {
   const acting = k === b.turn && !b.result;
   const hit = b.last && b.last.hit && b.last.target === nameOf(x);
   const hp = (d: number) => update(s => {
+    if (!isDM()) return;
     const bb = s.game.battle!, xx = bGet(bb.order[k]);
     if (!xx) return;
     xx.hpCur = Math.max(0, Math.min(hpMaxOf(xx), xx.hpCur + d));
@@ -768,7 +769,7 @@ function Combatant({ b, o, k }: { b: Battle; o: OrderEntry; k: number }) {
           {dm && !b.result ? (
             <select aria-label={`Status for ${nameOf(x)}`} style={{ width: 'auto' }} value={x.status || ''} onChange={ev => {
               const st = (ev.target.value || null) as Status | null;
-              run(() => update(s => { const xx = bGet(s.game.battle!.order[k]); if (!xx) return; const msg = setStatus(xx, st); blog(msg); toast(msg, xx.status === st ? undefined : 'bad'); }));
+              run(() => update(s => { if (!isDM()) return; const xx = bGet(s.game.battle!.order[k]); if (!xx) return; const msg = setStatus(xx, st); blog(msg); toast(msg, xx.status === st ? undefined : 'bad'); }));
             }}>
               <option value="">No status</option>
               {Object.entries(STATUS).map(([key, v]) => <option key={key} value={key}>{v.g} {v.n}</option>)}
@@ -913,7 +914,7 @@ export default function BattleView() {
     panel = (
       <div className="card">
         <div className="row between"><h2 style={{ margin: 0 }}>{nameOf(actor!)}'s turn</h2><span className="small muted">Round {b.round}</span></div>
-        <p className="small muted" style={{ margin: '6px 0 0' }}>{cur.ref === 'pc' ? `Waiting for ${(actor as Char).player || 'the DM'} to pick a move.` : 'Dennis is moving this Pokémon.'}</p>
+        <p className="small muted" style={{ margin: '6px 0 0' }}>{b.dmTurn ? 'The DM is resolving this turn.' : cur.ref === 'pc' ? `Waiting for ${(actor as Char).player || 'the DM'} to pick a move.` : 'Dennis is moving this Pokémon.'}</p>
       </div>
     );
   } else panel = <TurnPanel key={b.round + ':' + b.turn} b={b} />;
@@ -927,6 +928,7 @@ export default function BattleView() {
       {/* The hit/miss card shows here, under the scene, so it never covers the animation. */}
       <div id="hitslot" />
       <FieldCard b={b} />
+      {b.dmTurn && !b.result && <div className="banner" role="status">{b.dmTurn} {dm ? 'Resolve this turn for the player.' : 'Waiting for the DM.'}</div>}
       {panel}
       {!b.result && s.dungeon.state === 'in' && s.dungeon.map && <Minimap m={s.dungeon.map} floor={s.dungeon.floor} battle />}
       {/* The stage already shows everyone's HP, so players start with these folded to save scrolling. */}

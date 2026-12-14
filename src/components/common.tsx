@@ -4,6 +4,7 @@ import { MAX_LEVEL, levelCap, megaOf, nameOf, natureText, typesOf, xpNeed } from
 import { addLog, isDM, toast, update } from '../game/store';
 import type { Char, Fighter } from '../game/types';
 import { spriteUrl } from '../game/pokeapi';
+import { Gear, fitGear } from './Gear';
 import { Sprite, hasSprite } from './sprites';
 
 /** Run a click handler and show any error as a toast instead of crashing. */
@@ -28,13 +29,15 @@ export function Avatar({ c, size = 48 }: { c: Fighter; size?: number }) {
   // A Mega Evolved Pokémon shows its Mega form's sprite, when the app has one.
   const mega = c.megaOn != null ? spriteUrl(megaOf(c)?.[0] || '', c.shiny) : null, own = mega ? '' : c.img;
   const api = own ? null : mega || spriteUrl(c.species, c.shiny), px = api && broken !== api ? api : null;
+  const dressed = size >= 40 && !!(c.weapon || c.armor || c.held);
   if (own || px || hasSprite(c.species)) {
     return (
       <div className="avatar-w">{sh}
         <div className={`avatar pic ${c.megaOn != null ? 'is-mega' : ''}`} style={{ width: size, height: size, background: `linear-gradient(135deg,${a}40,${b}40)`, '--t1': a, '--t2': b } as React.CSSProperties}>
           {own ? <img decoding="async" loading="lazy" src={own} alt="" />
-            : px ? <img decoding="async" className="px" src={px} alt="" onError={() => setBroken(px)} />
+            : px ? <img key={dressed ? 'gear' : 'plain'} onLoad={dressed ? ev=>fitGear(ev.currentTarget) : undefined} decoding="async" className="px" src={px} alt="" onError={() => setBroken(px)} />
             : <Sprite species={c.species} size={Math.round(size * 0.86)} />}
+          {dressed && <Gear c={c}/>}
         </div>
       </div>
     );

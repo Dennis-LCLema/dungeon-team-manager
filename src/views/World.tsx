@@ -15,7 +15,8 @@ import { T, money, uid } from '../lib/util';
 
 export function EnemyList({ list }: { list: Enemy[] | undefined }) {
   return <>{(list || []).map(e => (
-    <div className="list-item" key={e.id}><Avatar c={e} size={30} />
+    <div className="list-item" key={e.id} style={e.hunt?{flexWrap:'wrap',borderLeft:'3px solid #d9a646',paddingLeft:8}:undefined}><Avatar c={e} size={e.hunt?48:30} />
+      {e.hunt && <strong className="small" style={{flexBasis:'100%'}}>{e.boss?'Raid · 3× XP, Big Nugget, rare gear and purse · Expect reinforcements':e.hunt==='mega'?'Wild Mega · 2× XP and Big Pearl':'Alpha · 1.5× XP and Nugget'}</strong>}
       <span className="grow"><b>{e.name}</b> <span className="small muted">Lv {e.level} · HP {e.hpMax}</span></span>
       <span className="row" style={{ gap: 3 }}><Types x={e} /></span>
     </div>

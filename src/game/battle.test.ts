@@ -1,3 +1,4 @@
+import {huntRoll, empower, rollEncounter} from './explore';
 import {forgeGear, matchedSet, heldDmg, completeQuest} from './rules';
 import {fieldDamage,linked} from './tactics';
 import { readFileSync } from 'node:fs';
@@ -61,6 +62,46 @@ it('awards a single relic even when completing a quest twice',()=>{
  for(const id of ['a','b','c','c']) completeQuest(d,id);
  });
  expect(G().storage.items.find(x=>x.itemId==='oathstar')?.qty).toBe(1);
+});
+it('reserves 5 raid and 10 alpha rolls per hundred, unlocking Megas at 16',()=>{
+ for(const floor of [15,16]){
+   const rolls=Array.from({length:100},(_,i)=>huntRoll(floor,i+1));
+   expect(rolls.filter(x=>x==='titan')).toHaveLength(2);
+   expect(rolls.filter(x=>x==='guardian')).toHaveLength(3);
+   expect(rolls.filter(x=>x==='alpha')).toHaveLength(10);
+   expect(rolls.filter(x=>x==='mega')).toHaveLength(floor===15?0:8);
+ }
+ vi.spyOn(Math,'random').mockReturnValue(.17);
+ const dg={state:'in' as const,name:'Test',floor:16,lvl:9,types:['grass']};
+ const mega=rollEncounter(dg,'enemy')[0];
+ expect(mega.hunt).toBe('mega');
+ expect(mega.name).toContain('Mega');
+ expect(rollEncounter(dg,'boss').some(e=>e.hunt)).toBe(false);
+ expect(rollEncounter(dg,'house').some(e=>e.hunt)).toBe(false);
+});
+it('scales guardians, summons only one guard, grants raid treasure once and leaves stairs locked',()=>{
+ duel();
+ const e=buildEnemy('Bulbasaur',5,false,'enemy'), guard=AC(e), attack=M(e,'atk'), hp=e.hpMax;
+ empower(e,'guardian',4);
+ expect(e.name).toContain('Forest Guardian');
+ expect(e.hpMax).toBeGreaterThan(hp*3);
+ expect(AC(e)).toBeGreaterThan(guard);
+ expect(M(e,'atk')).toBeGreaterThan(attack);
+ update(s=>{
+   s.loot.lines=[];
+   startBattle([s.chars[0].id],[e],null,'normal');
+   const b=s.game.battle!;
+   b.phase='fight';b.enemies[0].hpCur=Math.floor(e.hpMax/2);
+   nextTurn();nextTurn();
+   expect(b.enemies).toHaveLength(2);
+   for(const x of b.enemies){x.hpCur=0;x.outReason='Fainted';}
+   checkEnd();checkEnd();
+ });
+ const drops=G().loot.lines;
+ expect(drops.filter(l=>l.roll==='Raid equipment')).toHaveLength(1);
+ expect(drops.some(l=>l.roll==='Boss purse')).toBe(true);
+ expect(drops.some(l=>l.itemId==='bignugget')).toBe(true);
+ expect(G().dungeon.cleared).toBeFalsy();
 });
 it('specializes opponents without changing the base encounter or allied HP', () => {
   const foe = buildEnemy('Bulbasaur', 5, false, 'enemy');

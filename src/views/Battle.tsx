@@ -845,7 +845,7 @@ function Stage({ b }: { b: Battle }) {
         {float ? <i className={`float ${last!.heal ? 'heal' : !last!.hit ? 'miss' : last!.crit ? 'crit' : 'dmg'}`}>{float}</i> : null}
         {isTarget && last?.heal ? <i className="restore-wave" aria-hidden="true">✦</i> : null}
         {struck && phys ? <i className="slash" /> : null}
-        <Avatar c={x} size={size} />
+        <Avatar c={x} size={x.kind==='enemy' && x.hunt==='titan'?size+22:x.kind==='enemy' && x.hunt?size+8:size} />
         <span>{x.status ? STATUS[x.status].g + ' ' : ''}{n}</span>
         <HpBar cur={x.hpCur} max={hpMaxOf(x)} />
         <small className="fig-hp">{x.hpCur}/{hpMaxOf(x)}</small>

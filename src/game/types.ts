@@ -61,6 +61,7 @@ export interface Char extends Mon {
   homebrew?: { name: string; desc: string; state: 'draft' | 'pending' | 'approved'; fx?: AbilityFx };
 }
 export interface Enemy extends Mon {
+  hunt?: 'titan'|'guardian'|'mega'|'alpha';
   role?: 'alpha' | 'warden' | 'duelist';
   kind: 'enemy'; side: 'enemy' | 'npc'; name: string; shadow: boolean; heartGauge: number; hpMax: number;
   boss?: boolean; gatekeeper?: boolean; rift?: boolean; minion?: boolean; outReason?: string; killer?: string; overworld?: boolean;

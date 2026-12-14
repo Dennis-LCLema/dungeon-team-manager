@@ -6,8 +6,8 @@ import { CAST, FLAVOR, ITEMS, ITEM_BY_ID, LAB_FLOORS, LAYERS, NODE_POS, TOWNS, R
 import { dex } from './dex';
 import { G, addLog, me } from './store';
 import type { AreaEv, Dungeon, Enemy, FloorMap, LootLine } from './types';
-import { TIER, addLoot, blessTeam, levelCap, lootLine, lootTeam, pickItem, randomTM, rollChest, rollRarity } from './rules';
-import { buildEnemy, buildRivals } from './battle';
+import { customMove, TIER, addLoot, blessTeam, levelCap, lootLine, lootTeam, pickItem, randomTM, rollChest, rollRarity } from './rules';
+import { buildEnemy, buildRivals, specialize } from './battle';
 
 export const ek = (a: string, b: string) => (a < b ? a + '|' + b : b + '|' + a);
 export const partyChars = () => { const p = G().chars.filter(c => c.inDungeon); return p.length ? p : G().chars.filter(c => c.player && !c.reserve); };
@@ -81,10 +81,46 @@ function speciesPoolRaw(dg: Pick<Dungeon, 'lvl' | 'types' | 'extra'>) {
   return pool;
 }
 
+// One roll per unexplored combat room. Story bosses and Monster Houses keep their own rules.
+export function huntRoll(floor:number, die:number): Enemy['hunt'] {
+  if(die<=2)return 'titan';
+  if(die<=5)return 'guardian';
+  if(die<=15)return 'alpha';
+  if(floor>=16 && die<=23)return 'mega';
+}
+const titles:Record<string,string>={grass:'Forest Guardian',water:'Keeper of the Tides',fire:'Lord of Embers',electric:'Storm Herald',ice:'Frost Sovereign',rock:'Mountain Sentinel',ghost:'Keeper of Lost Souls',dragon:'Sky Warden',ground:'Dune Walker',bug:'Briar Queen',fairy:'Moonlit Oracle'};
+export function empower(e:Enemy,kind:NonNullable<Enemy['hunt']>,size:number) {
+  if(e.hunt || e.side!=='enemy' || e.boss || e.minion)return e;
+  if(kind==='mega'){
+    const forms=dex().mg?.[toID(e.species)];
+    if(!forms?.length)return e;
+    const [name,types,[hp,atk,def,spa,spd,spe]]=forms[roll(forms.length)-1];
+    e.base={hp,atk,def,spa,spd,spe};
+    e.types=[...types];
+    e.name='Wild '+name.replace('-Mega',' Mega');
+  }
+  e.hunt=kind;
+  if(kind==='alpha') specialize(e,'alpha');
+  const titan=kind==='titan', raid=titan||kind==='guardian';
+  if(raid){
+    e.boss=true;
+    e.name=(titan?'Colossus':titles[e.types[0]]||'Guardian of the Vale')+' · '+e.name;
+  }
+  const scale=raid?(titan?2.5:2)+Math.min(4,Math.max(0,size-1))*.45:kind==='mega'?1.65:1;
+  e.hpCur=e.hpMax=Math.ceil(e.hpMax*scale);
+  for(const key of ['atk','spa','def','spd'] as const)
+    e.bonus[key]=(e.bonus[key]||0)+(raid?(titan && size>=3?6:4):2);
+  if(!e.moves.some(m=>m.dice))e.moves=[customMove('tackle','normal','physical','1d8',null),...e.moves.slice(0,3)];
+  return e;
+}
 export function rollEncounter(dg: Dungeon, type: string): Enemy[] {
   const S = dex().s, pool = speciesPool(dg), size = partyChars().length || 1, out: Enemy[] = [];
   const lvl0 = dg.lvl || 1, floor = dg.floor || 1, floors = dg.floors || 1;
-  const n = type === 'house' ? size + roll(2) : type === 'boss' ? 1 + roll(2) : clampN(Math.ceil(size / 2) + roll(3) - 2, 1, 5);
+  const hunt=type==='enemy' && !(dg.kind==='wild' && dg.extra) ? huntRoll(floor,roll(100)) : undefined;
+  // Rare forms may exceed the ordinary stat cap, but always respect custom lists and habitat.
+  const megas=hunt==='mega'?Object.keys(dex().mg||{}).filter(id=>S[id] && dex().mg?.[id]?.length &&
+    (dg.extra ? pool.includes(id) : !dg.types?.length || S[id].t.some(t=>dg.types!.includes(t)))):[];
+  const n = hunt==='titan'||hunt==='guardian'||megas.length ? 1 : type === 'house' ? size + roll(2) : type === 'boss' ? 1 + roll(2) : clampN(Math.ceil(size / 2) + roll(3) - 2, 1, 5);
   for (let i = 0; i < n; i++) {
     const boss = type === 'boss' && i === 0;
     let id = pool[roll(pool.length) - 1];
@@ -96,11 +132,13 @@ export function rollEncounter(dg: Dungeon, type: string): Enemy[] {
     }
     const depth = dg.kind === 'labyrinth' ? ((floor - 1) % 5) + 1 : dg.kind === 'rift' ? floor + 3 : dg.kind === 'wild' ? 1 : floor;
     const lvl = clampN((dg.kind ? lvl0 : lvl0 + Math.floor((floor - 1) / 2)) + (boss ? 2 : roll(3) - 2), 1, 20);
-    const shadow = boss || roll(100) <= 25 + depth * 10;
+    if(!i && megas.length)id=megas[roll(megas.length)-1];
+    const shadow = boss || ((!hunt || (hunt==='mega' && !megas.length) || i>0) && roll(100) <= 25 + depth * 10);
     const e = buildEnemy(S[id].n, lvl, shadow, 'enemy');
     if (boss) { e.hpMax *= 2; e.hpCur = e.hpMax; e.boss = true; if (dg.gatekeeper) e.gatekeeper = true; }
     if (dg.kind === 'rift') e.rift = true;
     if (type === 'house') { e.hpMax = Math.max(1, Math.ceil(e.hpMax / 2)); e.hpCur = e.hpMax; e.minion = true; }
+    if(!i && hunt)empower(e,hunt,size);
     out.push(e);
   }
   const counts: Record<string, number> = {};
@@ -108,7 +146,7 @@ export function rollEncounter(dg: Dungeon, type: string): Enemy[] {
   const seen: Record<string, number> = {};
   out.forEach(e => {
     if (counts[e.name] > 1) { seen[e.name] = (seen[e.name] || 0) + 1; e.name += ' ' + String.fromCharCode(64 + seen[e.name]); }
-    if (e.boss) e.name += e.gatekeeper ? (floors >= LAB_FLOORS ? ' (Heart of the Labyrinth)' : ' (Gatekeeper)') : dg.kind === 'rift' ? ' (Rift Lord)' : ' (Boss)';
+    if (e.boss && !e.hunt) e.name += e.gatekeeper ? (floors >= LAB_FLOORS ? ' (Heart of the Labyrinth)' : ' (Gatekeeper)') : dg.kind === 'rift' ? ' (Rift Lord)' : ' (Boss)';
   });
   return out;
 }
@@ -137,7 +175,12 @@ export function enterRoom(k: string) {
     enemy: 'Wild Pokémon appear!', house: "It's a Monster House!", boss: 'The boss of the dungeon blocks the way!', treasure: 'The team found a treasure chest.',
     trap: `Click! The team stepped on a ${TRAPS[c.ev?.trap || 0].n}.`, shop: 'A Kecleon Shop!', rest: 'The team found a Wonder Spring.', medic: 'The team found the Rescue Corps camp! Brack the Garchomp waves them in.', stairs: 'The team found the stairs down.',
   } as Record<string, string>)[c.t];
-  if (msg) addLog(`${dg.name}, floor ${dg.floor}: ${msg}`);
+  const rare=c.ev?.enemies?.find(e=>e.hunt);
+  if(rare){
+    const text=dg.name+' · Floor '+dg.floor+' · Spotted '+rare.name;
+    (G().world.history ||= []).unshift({at:Date.now(),text});
+    addLog(text);
+  } else if (msg) addLog(`${dg.name}, floor ${dg.floor}: ${msg}`);
 }
 
 export function nextFloor() {

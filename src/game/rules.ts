@@ -138,8 +138,18 @@ export const abilityOf = (x: Fighter | Mon) => {
   const c = x as Char;
   return c.homebrew?.state === 'approved' ? 'homebrew' : c.ability || c.abilities?.[0] || '';
 };
-export const AC = (c: Mon) => 11 + M(c, 'def') + (abilityOf(c) === 'heavy-metal' ? 2 : 0) + (armorFx(c).guard || 0) + treeFx(c, 'guard');
-export const SAC = (c: Mon) => 11 + M(c, 'spd') + (armorFx(c).spguard || 0) + treeFx(c, 'spguard');
+export const rankOf = (x:Mon,id?:string)=>id ? Math.min(2,Math.max(0,x.forge?.[id]||0)) : 0;
+export const matchedSet = (x:Mon)=> (x.weapon?.itemId==='dawnwand' && x.armor?.itemId==='cloudweave') ||
+  (x.weapon?.itemId==='ironclaws' && x.armor?.itemId==='ironscalemail');
+export function forgeGear(c:Char,slot:'weapon'|'armor') {
+  const id=c[slot]?.itemId, rank=rankOf(c,id), mat=c.items.find(i=>i.itemId===(rank?'nugget':'pearl') && i.qty>0);
+  if(!id || !mat || rank>=2) return false;
+  if(!--mat.qty) c.items.splice(c.items.indexOf(mat),1);
+  (c.forge ||= {})[id]=rank+1;
+  return true;
+}
+export const AC = (c: Mon) => 11 + M(c, 'def') + (abilityOf(c) === 'heavy-metal' ? 2 : 0) + rankOf(c,c.armor?.itemId) + (armorFx(c).guard || 0) + treeFx(c, 'guard');
+export const SAC = (c: Mon) => 11 + M(c, 'spd') + rankOf(c,c.armor?.itemId) + (armorFx(c).spguard || 0) + treeFx(c, 'spguard');
 export const typesOf = (c: Fighter | Mon) => {
   const m = megaOf(c as Fighter);
   return [...new Set([...(m ? m[1] : c.types || []), c.awakenedType].filter(Boolean) as string[])];
@@ -479,7 +489,7 @@ const weaponFor = (x: Mon, mv: Move) => { const f = x.weapon ? defOf(x.weapon)?.
 export const weaponHit = (x: Mon, mv: Move) => weaponFor(x, mv).wHit || 0;
 export const heldDmg = (x: Mon, mv: Move) => {
   const f = heldFx(x), w = weaponFor(x, mv);
-  return (f.typeDmg && f.typeDmg === mv.type ? 2 : 0) + (f.lifeOrb ? roll(6) : 0) + (w.wDmg || 0) + (w.wDie ? rollDice(w.wDie) : 0);
+  return rankOf(x,x.weapon?.itemId) + (matchedSet(x)?1:0) + (x.weapon?.itemId==='oathstar' && x.hpCur*2<=maxHP(x)?3:0) + (f.typeDmg && f.typeDmg === mv.type ? 2 : 0) + (f.lifeOrb ? roll(6) : 0) + (w.wDmg || 0) + (w.wDie ? rollDice(w.wDie) : 0);
 };
 /** Which slot an item goes in when equipped, or null if it is used up instead. */
 export const slotOf = (def: { cat: string } | null | undefined) => (def && ['held', 'weapon', 'armor'].includes(def.cat) ? def.cat as 'held' | 'weapon' | 'armor' : null);
@@ -508,6 +518,13 @@ export function completeQuest(d: Shared, id: string) {
   const q = d.world.quests.find(x => x.id === id);
   if (!q || q.done) return;
   q.done = true;
+  (d.world.history ||= []).unshift({at:Date.now(), text:'Completed “'+q.title+'”. The guild sent a Pearl to storage.'});
+  addItemTo(d.storage.items,ITEM_BY_ID.pearl,1);
+  if(!d.world.relic && d.world.quests.filter(x=>x.done).length>=3){
+    d.world.relic=true;
+    addItemTo(d.storage.items,ITEM_BY_ID.oathstar,1);
+    addLog('The guild awarded Oathstar to team storage for three completed quests.');
+  }
   lootTeam().filter(x => x.hpCur > 0).forEach(x => { x.xp = (x.xp || 0) + q.xp; });
   payTeam(d, q.poke);
   const def = q.item ? defByName(q.item) : null;

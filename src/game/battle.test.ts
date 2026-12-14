@@ -1,3 +1,4 @@
+import {forgeGear, matchedSet, heldDmg, completeQuest} from './rules';
 import {fieldDamage,linked} from './tactics';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -35,6 +36,31 @@ it('applies weather and requires another teammate for a combo',()=>{
  const mv={type:'electric'} as Move;
  expect(linked(b,actor,target,mv)).toBe(false);
  expect(linked(b,{...actor,id:'friend'},target,mv)).toBe(true);
+});
+it('consumes each forge material once and keeps cosmetics out of combat',()=>{
+ const c=createChar('Charmander','Blaze','Luis',5);
+ c.armor={itemId:'ironscalemail',name:'Mail'};
+ c.weapon={itemId:'ironclaws',name:'Claws'};
+ c.outfit={armor:'marianponcho'};
+ const guard=AC(c);
+ expect(matchedSet(c)).toBe(true);
+ for(const itemId of ['pearl','nugget']) c.items.push({name:itemId,itemId,qty:1,note:'',tm:''});
+ expect(forgeGear(c,'armor')).toBe(true);
+ expect(forgeGear(c,'armor')).toBe(true);
+ expect(forgeGear(c,'armor')).toBe(false);
+ expect(AC(c)).toBe(guard+2);
+ expect(c.items.some(x=>['nugget','pearl'].includes(x.itemId))).toBe(false);
+ c.weapon={itemId:'oathstar',name:'Oathstar'};
+ const normal=heldDmg(c,c.moves[0]);
+ c.hpCur=1;
+ expect(heldDmg(c,c.moves[0])).toBe(normal+3);
+});
+it('awards a single relic even when completing a quest twice',()=>{
+ update(d=>{
+ d.world.quests=['a','b','c'].map(id=>({id,title:id,giver:'Guild',xp:0,poke:0}));
+ for(const id of ['a','b','c','c']) completeQuest(d,id);
+ });
+ expect(G().storage.items.find(x=>x.itemId==='oathstar')?.qty).toBe(1);
 });
 it('specializes opponents without changing the base encounter or allied HP', () => {
   const foe = buildEnemy('Bulbasaur', 5, false, 'enemy');

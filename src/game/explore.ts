@@ -240,7 +240,7 @@ export function rollDmShop(kind: string, k: number) {
     for (let i = 0; i < 30 && out.length < 6; i++) { const tm = randomTM(tier); if (tm && !seen.has(tm.n)) { seen.add(tm.n); out.push(shopLine(tm)); } }
     return out;
   }
-  return ITEMS.filter(i => cats.includes(i.cat) && !i.fx.summon && !i.guild && 'curvl'.indexOf(i.r) <= tier + 1).sort(() => Math.random() - 0.5).slice(0, 8).map(d => shopLine(d));
+  return ITEMS.filter(i => cats.includes(i.cat) && !i.fx.summon && !i.guild && i.id!=='oathstar' && 'curvl'.indexOf(i.r) <= tier + 1).sort(() => Math.random() - 0.5).slice(0, 8).map(d => shopLine(d));
 }
 /** The Explorers' Guild store: its own gear, at full price. */
 export const rollGuildShop = () => ITEMS.filter(i => i.guild).map(d => Object.assign(lootLine(d, 'Guild store', ''), { price: d.v, sold: false }));

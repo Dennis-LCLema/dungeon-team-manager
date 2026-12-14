@@ -135,6 +135,10 @@ await luis.locator('.avatar.pic:has(.worn-gear)').first().evaluate(el=>el.scroll
 
 await luis.evaluate(async()=>{const {setUi}=await import('/src/game/store.ts');setUi({tab:'play'})})
 await advance('intro',()=>dm.evaluate(()=>window.begin()))
+await advance('pause',()=>button(dm,'Pause battle'))
+assert.equal(await luis.getByRole('button',{name:'Auto-roll'}).count(),0)
+assert.equal(await juan.getByRole('button',{name:'Resume battle'}).count(),0)
+await advance('resume',()=>button(dm,'Resume battle'))
 await advance('manual',()=>button(luis,"I'll roll my own"))
 await advance('auto',()=>button(juan,'Auto-roll'))
 assert(await dm.getByText('Begin battle',{exact:true}).isDisabled())

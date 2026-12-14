@@ -38,10 +38,10 @@ export function fitGear(img: HTMLImageElement) {
 }
 
 export function Gear({ c }: { c: Fighter }) {
-  const weapon = c.weapon?.itemId, armor = c.armor?.itemId;
+  const weapon = c.weapon?.itemId, armor = c.outfit?.armor || c.armor?.itemId;
   if (!weapon && !armor && !c.held) return null;
   const magic = /wand|crystal|staff|scepter/.test(weapon || '');
-  return <div className="worn-gear" aria-hidden="true">
+  return <div className="worn-gear" style={{translate:(c.outfit?.x||0)+"% "+(c.outfit?.y||0)+"%",scale:(c.outfit?.size||100)/100}} aria-hidden="true">
     {armor === 'marianponcho' ? <Poncho worn /> : armor && <svg className="mantle" viewBox="0 0 80 64" fill={/leaf|bark/.test(armor)?'#498463':/veil|vest|mantle/.test(armor)?'#6c629b':'#51667c'} stroke="#202739" strokeWidth="3">
       <path d="M27 4Q40 20 53 4L75 17 68 32 58 30 55 50 40 59 25 50 22 30 12 32 5 17Z"/>
       <path d="M17 13L27 25 40 31 53 25 63 13M26 41L40 47 54 41" fill="none" stroke="#e1dac3" strokeWidth="5"/>

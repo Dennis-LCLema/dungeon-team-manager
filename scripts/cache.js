@@ -17,7 +17,7 @@ self.addEventListener('fetch', e=>{
     const cache = await caches.open(cacheName);
     const key = new URL(path, scope).href;
     const match = await cache.match(key);
-    if(match) return match;
+    if(match) return match.redirected && req.mode==='navigate' ? new Response(match.body,{headers:match.headers,status:match.status}) : match;
     const response = await fetch(key);
     if(response.ok) await cache.put(key,response.clone());
     return response;

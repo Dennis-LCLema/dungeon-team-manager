@@ -1278,7 +1278,7 @@ export function buildRivals(ids: string[]): Enemy[] {
     // A rival trained as hard as its target: it gets the same lift (or drop) the hero's rolled stats gave.
     if (mark) (['atk', 'def', 'spa', 'spd', 'spe'] as const).forEach(key => { e.bonus[key] = rolledEdge(mark, key); });
     // Fellow graduates: they get the same HP formula as the heroes, so it's an even fight.
-    e.hpMax = e.hpCur = maxHP({ ...e, kind: undefined } as unknown as Char);
+    e.hpMax = e.hpCur = maxHP({ ...e, kind: undefined } as unknown as Char) + Math.min(2,s.world.rematches||0);
     s.world.met[r.id] = true;
     return e;
   });

@@ -799,6 +799,10 @@ body[data-speed=fast] .stage :is(.fig,.avatar,.gear-hand,.float,.ring,.burst,.sl
   .command .mv-n{font-size:16px}
   .arena .stage.n6 .fig{width:calc(var(--fs) + 6px)}
 }
+.director label,.director textarea{display:block;width:100%;margin:.6rem 0}
+.director summary,.director button{overflow-wrap:anywhere}
+.intermission{background:radial-gradient(ellipse at top,#334568,#121b2b 75%);color:#fff;padding:clamp(1rem,5vw,4rem);text-align:center;overflow-wrap:anywhere}
+.intermission h2{font-size:clamp(1.4rem,4vw,3rem);max-width:28ch;margin:1em auto;color:#ffe6a5;text-wrap:balance}
 @media(max-width:450px){
   .lineup{gap:2px}
   .lineup li{gap:4px;padding:5px 6px;font-size:12px}

@@ -24,6 +24,8 @@ export interface AbilityFx { kind: 'status' | 'heal' | 'power' | 'guard'; status
 /** Fields shared by heroes and enemies, so rules functions can take either. */
 export type Status = 'burn' | 'poison' | 'paralysis' | 'sleep' | 'freeze' | 'confusion';
 export interface Mon {
+  forge?: Record<string, number>;
+  outfit?: { armor?: string; x?: number; y?: number; size?: number };
   id: string; species: string; types: string[]; awakenedType?: string; base: Stats; level: number;
   bonus: Partial<Record<StatKey | 'heart', number>>; heart: number; moves: Move[]; hpCur: number;
   status?: Status | null; held?: Held | null; weapon?: Held | null; armor?: Held | null; megaOn?: number | null; shiny?: boolean; img?: string; nickname?: string;
@@ -160,6 +162,7 @@ export interface ShopBox { stock: LootLine[]; off?: number; sellPct?: number; na
 export interface CellEv { off?: number; sellPct?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
 export interface Cell { t: string; v?: boolean; done?: boolean; ev?: CellEv }
 export interface FloorMap {
+  vault?:string;
   w: number; h: number; cells: Record<string, Cell>; edges: Record<string, number>; pos: string;
   rev?: boolean; trapsSeen?: boolean; stairsSeen?: boolean;
 }
@@ -177,6 +180,9 @@ export interface AreaEv {
 export interface Announce { id: string; title: string; sub: string; tone: string }
 export interface Quest { id: string; title: string; giver: string; xp: number; poke: number; item?: string; qty?: number; done?: boolean }
 export interface World {
+  history?: {at:number; text:string; npc?:string; group?:string; change?:number}[];
+  relic?:boolean;
+  rematches?:number;
   layer: number; at: string; unlocked: number[]; deepest: number; votes: Record<string, string>;
   /** Shops by place id. `dm` is the one the DM opens anywhere, when the players go looking for a shop or a merchant. */
   shop: Record<string, ShopBox>; area: Record<string, AreaEv>; rifts: Record<string, string>; announce: Announce | null; met: Record<string, boolean>; bond: Record<string, number>; quests: Quest[]; graduated?: boolean; sparDone?: boolean;

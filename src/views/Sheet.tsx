@@ -5,6 +5,7 @@ import { money } from '../lib/util';
 import { owns } from '../game/store';
 import { useEffect, useState } from 'react';
 import { Avatar, HpBar, InCharacter, RarChip, TypeChip, Types, XpBlock, run } from '../components/common';
+import { Workshop } from '../components/Workshop';
 import { ABILITY_FX, ABILITY_RULES, CHART, DEMEANORS, MASTERY, NATURES, QUIZ, STATS, STATUS, STORY_Q, TREE_FX, TYPES } from '../game/data';
 import { dex, dexInfo, evoLine, getMove, loadInfo } from '../game/dex';
 import {
@@ -1031,6 +1032,7 @@ export default function Sheet() {
         </section>
 
         <Moves c={c} />
+        <Workshop c={c} />
         <Bag c={c} others={s.chars.filter(x => x.id !== c.id)} />
         <AbilityCard key={'ability:' + c.id + (c.homebrew?.state || '')} c={c} />
         <SkillTree c={c} />

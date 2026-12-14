@@ -16,7 +16,7 @@ for (const group of [catalog.img, catalog.shiny || {}]) {
 writeFileSync('dist/sprites.json', JSON.stringify(catalog));
 const files = ['index.html','dex.json','sprites.json','manifest.webmanifest','icon-192.png',
   ...readdirSync('dist/assets').filter(f=>/\.(css|js)$/.test(f)).sort().map(f=>'assets/'+f)];
-const hash = createHash('sha256');
+const hash = createHash('sha256').update(readFileSync('scripts/cache.js'));
 for (const path of files) hash.update(readFileSync('dist/' + path));
 const version = hash.digest('hex').slice(0,16);
 writeFileSync('dist/sw.js', 'const version='+JSON.stringify(version)+', files='+JSON.stringify(files)+';\n'+readFileSync('scripts/cache.js','utf8'));

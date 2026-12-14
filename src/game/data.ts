@@ -110,6 +110,7 @@ export const ITEMS: ItemDef[] = [
   It('everstone', 'Everstone', 'held', 'c', 100, 'Hold: you will not evolve while holding this.', { noEvo:true }),
 
   // Weapons and armor: their own slots, worn alongside a held item.
+  It('oathstar', 'Oathstar', 'weapon', 'l', 5000, 'Every damaging move gains +1 damage, plus another 3 at half HP or lower.', {wDmg:1}, {noDrop:true}),
   It('dawnwand', 'Dawn Wand', 'weapon', 'c', 150, 'Special moves get +1 to hit.', { wHit:1, wCls:'special' }),
   It('twinrings', 'Twin Rings', 'weapon', 'u', 425, 'Physical and special moves get +1 damage.', { wDmg:1 }),
   It('tidalscepter', 'Tidal Scepter', 'weapon', 'r', 950, 'Special moves get +2 to hit and +1 damage.', { wHit:2, wDmg:1, wCls:'special' }),

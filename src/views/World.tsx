@@ -272,6 +272,7 @@ function Stores({ n, k }: { n: WorldNode; k: number }) {
         lootTeam().forEach(longRest);
         addLog('The team rested at the Guild.');
       })}>Rest the team at the Guild</button>}
+      {guild && <Supplies />}
       <h3>{guild ? 'Guild hall' : 'Stores'}</h3>
       {guild ? <p className="small muted" style={{ marginTop: 0 }}>Take jobs, buy guild-only gear and ask the DM for a free team rest. Everyday shops and TMs are at the market.</p> : null}
       <label className="store-select">Choose a destination
@@ -508,6 +509,7 @@ function CastRow({ c, k }: { c: CastMember; k: number }) {
         <div className="row" style={{ gap: 4, margin: '2px 0' }}><Types x={face} /></div>
         <div className="small">{c.desc}</div>
         {dm && c.secret ? <div className="small" style={{ marginTop: 4 }}><b>DM only:</b> {c.secret}</div> : null}
+        {met && <Memory id={c.id} name={c.name}/>}
         {met ? <div className="small" style={{ marginTop: 4 }}>Gets along: <b>{BOND[bond + 2]}</b>{when ? <span className="muted"> · met {new Date(when).toLocaleDateString()}</span> : null}</div> : null}
         {dm ? (
           <textarea key={c.id + note} rows={2} defaultValue={note} style={{ marginTop: 6 }} placeholder="What happened when the team met them? What did they talk about? (players can read this)" aria-label={`Notes about meeting ${c.name}`}
@@ -685,6 +687,7 @@ function QuestCard() {
   );
 }
 
+import {Memory,Journal,Supplies} from '../components/Journal';
 export default function WorldView() {
   const s = useGame(), w = s.world, k = w.layer, L = LAYERS[k] || LAYERS[0], nodes = layerNodes(k), dm = isDM();
   const [sel, setSel] = useState('');
@@ -710,7 +713,7 @@ export default function WorldView() {
   };
   const vote = (id: string) => update(d => { const nm = me()!.name; if (d.world.votes[nm] === id) delete d.world.votes[nm]; else d.world.votes[nm] = id; });
 
-  const [view, setView] = useState<'map' | 'quests' | 'people'>('map');
+  const [view, setView] = useState<'map' | 'quests' | 'people' | 'journal'>('map');
   const openQuests = w.quests.filter(q => !q.done).length;
   const places = (
     <section className="card">
@@ -733,11 +736,12 @@ export default function WorldView() {
   );
   const tabs = (
     <div className="row subtabs" role="tablist" aria-label="World sections">
-      {([['map', '🗺️ Map'], ['quests', `📜 Quests${openQuests ? ` (${openQuests})` : ''}`], ['people', '🧑‍🤝‍🧑 Characters']] as const).map(([key, label]) => (
+      {([['map', '🗺️ Map'], ['quests', `📜 Quests${openQuests ? ` (${openQuests})` : ''}`], ['people', '🧑‍🤝‍🧑 Characters'], ['journal','Journal']] as const).map(([key, label]) => (
         <button key={key} role="tab" aria-selected={view === key} className={`btn sm ${view === key ? 'primary' : ''}`} onClick={() => setView(key)}>{label}</button>
       ))}
     </div>
   );
+  if (view === 'journal') return <>{tabs}<Journal/></>;
   if (view === 'quests') return <>{tabs}<QuestCard /></>;
   // Meeting someone? Each player sees how their own Pokémon acts; the DM sees everyone's, to reward it.
   if (view === 'people') return <>{tabs}{G().chars.filter(c => dm || owns(c)).map(c => <InCharacter key={c.id} c={c} />)}<Glossary /><TeamsCard k={k} /><CastCard k={k} /></>;

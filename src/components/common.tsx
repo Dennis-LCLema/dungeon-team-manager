@@ -29,7 +29,7 @@ export function Avatar({ c, size = 48 }: { c: Fighter; size?: number }) {
   // A Mega Evolved Pokémon shows its Mega form's sprite, when the app has one.
   const mega = c.megaOn != null ? spriteUrl(megaOf(c)?.[0] || '', c.shiny) : null, own = mega ? '' : c.img;
   const api = own ? null : mega || spriteUrl(c.species, c.shiny), px = api && broken !== api ? api : null;
-  const dressed = size >= 40 && !!(c.weapon || c.armor || c.held);
+  const dressed = size >= 40 && !!(c.outfit?.armor || c.weapon || c.armor || c.held);
   if (own || px || hasSprite(c.species)) {
     return (
       <div className="avatar-w">{sh}

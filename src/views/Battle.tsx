@@ -885,6 +885,14 @@ export default function BattleView() {
     if (room) setUi({ tab: dm ? (room.world ? 'world' : 'dungeon') : 'play' });
   });
   let panel: React.ReactNode;
+  const pause=()=>update(d=>{
+    const x=d.game.battle;
+    if(isDM() && x && x.id===b.id){x.paused=!x.paused;delete x.reveal;}
+  });
+  if(b.paused) return <section className="card intermission"><small>Battle paused · Round {b.round}</small>
+    <h2>{b.reveal||'The party takes a moment'}</h2>
+    {dm && <button className="btn primary" onClick={pause}>Resume battle</button>}
+    <BattleMoves /></section>;
   if (b.phase === 'intro') panel = <Intro b={b} />;
   else if (b.result) {
     panel = (
@@ -930,7 +938,7 @@ export default function BattleView() {
       <div className="battle-layout">
         <div className="arena">
           <Stage b={b} />
-          {dm && !b.result && <Tactics b={b} />}
+          {dm && !b.result && <><Tactics b={b} /><button className="btn sm" onClick={pause}>Pause battle</button></>}
           <div id="hitslot" />
           {b.phase === 'fight' && !b.result && <div className="last-action"><small>Latest</small><span>{b.log.find(l => !l.startsWith('—'))}</span></div>}
         </div>

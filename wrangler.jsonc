@@ -4,5 +4,7 @@
 {
   "name": "dungeon-team-manager",
   "main": "worker/ai-relay.js",
+  // Enable isolated branch builds without production credentials.
+  "previews": {},
   "compatibility_date": "2025-01-01"
 }

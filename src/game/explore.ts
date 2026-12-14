@@ -11,6 +11,17 @@ import { buildEnemy, buildRivals } from './battle';
 
 export const ek = (a: string, b: string) => (a < b ? a + '|' + b : b + '|' + a);
 export const partyChars = () => { const p = G().chars.filter(c => c.inDungeon); return p.length ? p : G().chars.filter(c => c.player && !c.reserve); };
+export const knownRoom = (m: FloorMap, k: string) => {
+  const c = m.cells[k];
+  return !!c && !!(c.v || m.rev || mapNb(m, k).some(n => m.cells[n]?.v));
+};
+export const visibleRoom = (m: FloorMap, k: string) => {
+  const c = m.cells[k];
+  return knownRoom(m, k) && (c.v || m.rev || (c.t === 'trap' && m.trapsSeen) || ((c.t === 'stairs' || c.t === 'boss') && m.stairsSeen));
+};
+export const visiblePath = (m: FloorMap, a: string, b: string) =>
+  !!(m.edges[ek(a, b)] && knownRoom(m, a) && knownRoom(m, b) && (m.cells[a].v || m.cells[b].v || m.rev));
+
 export const mapNb = (m: FloorMap, k: string) => Object.keys(m.edges).filter(e => e.split('|').includes(k)).map(e => e.split('|').find(z => z !== k)!);
 
 export function genFloor(dg: Dungeon): FloorMap {

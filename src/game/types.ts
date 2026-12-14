@@ -98,6 +98,10 @@ export interface AttackResult {
 }
 /** A creative moment in battle (e.g. Fire on Water makes Steam Fog). Helps `side` until `rounds` runs out. */
 export interface FieldFx { id: string; name: string; side: 'team' | 'enemy'; kind: 'adv' | 'dis' | 'hit' | 'dmg'; amt: number; rounds: number; note?: string }
+export interface Replay {
+  id: string; foes: string; result: Battle['result']; skipped: number;
+  frames: { round: number; title: string; detail: string; hp?: number; max?: number }[];
+}
 export interface Battle {
   id: string; phase: 'intro' | 'fight'; surprise: 'normal' | 'ambush' | 'jump'; why: string; round: number; turn: number;
   order: OrderEntry[]; enemies: Enemy[]; log: string[]; result: null | 'win' | 'lose';
@@ -177,13 +181,13 @@ export interface World {
 }
 export interface User { name: string; role: 'dm' | 'player'; hash?: string }
 /** `kind` picks the log an entry shows in. Without one, the text decides (see logKind in store.ts). */
-export interface LogEntry { id: string; t: number; who: string; text: string; kind?: 'story' | 'battle' | 'item' | 'roll' }
+export interface LogEntry { note?: boolean; id: string; t: number; who: string; text: string; kind?: 'story' | 'battle' | 'item' | 'roll' }
 /** A character the DM added in the app. Same shape as the built-in story cast. */
 export interface Person { id: string; name: string; species: string; role: string; desc: string; secret?: string; layer?: number; types?: string[] }
 
 export interface Shared {
   chars: Char[];
-  game: { battle: Battle | null; bsetup: { pcs: string[]; enemies: Enemy[] }; events?: GameEvent[] };
+  game: { replays?: Replay[]; battle: Battle | null; bsetup: { pcs: string[]; enemies: Enemy[] }; events?: GameEvent[] };
   dungeon: Dungeon;
   loot: { lines: LootLine[] };
   rules: { difficulty: string; /** Players roll real dice for attacks and the DM types them in. */ ownDice?: boolean; /** Players who chose real dice for themselves, by lowercase name. */ dice?: Record<string, boolean> };

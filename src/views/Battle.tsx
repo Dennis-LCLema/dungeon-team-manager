@@ -1,3 +1,4 @@
+import { Minimap } from '../components/Minimap';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar, HpBar, TypeChip, Types, run } from '../components/common';
 import { Die, stillMotion } from '../components/Dice';
@@ -892,6 +893,7 @@ export default function BattleView() {
           </div>
           {b.xp.some(z => z.fin) ? <p className="small muted" style={{ margin: 0 }}>★ Finishing blow: +15% XP</p> : null}
         </> : null}
+        <button className="btn sm" onClick={() => { setUi({ tab: 'log' }); window.scrollTo(0, 0); }}>View battle replay</button>
         <p className="muted small">HP and PP changes are saved to each sheet.{b.result === 'win' && s.loot.lines.length ? ' Loot was rolled for the defeated Pokémon.' : ''}{dm ? '' : ' Dennis will take the team onward.'}</p>
         {dm ? (
           <div className="row" style={{ justifyContent: 'center' }}>
@@ -926,6 +928,7 @@ export default function BattleView() {
       <div id="hitslot" />
       <FieldCard b={b} />
       {panel}
+      {!b.result && s.dungeon.state === 'in' && s.dungeon.map && <Minimap m={s.dungeon.map} floor={s.dungeon.floor} battle />}
       {/* The stage already shows everyone's HP, so players start with these folded to save scrolling. */}
       <details className="card" open={dm}>
         <summary>Foes{upNext.length ? <span className="small muted" style={{ fontWeight: 400 }}> · Up next: {upNext.join(', ')}</span> : null}</summary>

@@ -24,6 +24,22 @@ function duel() {
   const b = G().game.battle!;
   return { heroId: hero.id, foeId: b.enemies[0].id };
 }
+it('keeps a bounded replay after closing combat and ignores unrelated writes', () => {
+  for (let i = 0; i < 4; i++) duel();
+  expect(G().game.replays).toHaveLength(3);
+  expect(G().game.replays![0].frames[0].detail).toContain('Blaze');
+  for (let i = 0; i < 61; i++) update(s => {
+    s.game.battle!.last = { id: String(i), actor: 'A', actorSide: 'team', target: 'B', move: 'Test', moveType: 'Normal', dmg: i, hpLeft: 0, hpMax: 60 };
+  });
+  update(s => { s.game.battle!.result = 'win'; });
+  update(s => { s.game.battle = null; });
+  const t = G().game.replays![0];
+  expect(t.frames).toHaveLength(60);
+  expect(t.frames.at(-2)).toMatchObject({ hp: 0, max: 60, detail: '60 damage' });
+  expect(t.frames.at(-1)?.title).toBe('Victory');
+  expect(t.skipped).toBe(3);
+});
+
 function attack(heroId: string, foeId: string): AttackResult | null {
   let res: AttackResult | null = null;
   update(s => {

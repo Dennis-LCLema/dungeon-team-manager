@@ -103,6 +103,7 @@ export interface Replay {
   frames: { round: number; title: string; detail: string; hp?: number; max?: number }[];
 }
 export interface Battle {
+  dmTurn?: string;
   id: string; phase: 'intro' | 'fight'; surprise: 'normal' | 'ambush' | 'jump'; why: string; round: number; turn: number;
   order: OrderEntry[]; enemies: Enemy[]; log: string[]; result: null | 'win' | 'lose';
   room: { pos?: string; floor?: number; boss?: boolean; world?: string } | null;

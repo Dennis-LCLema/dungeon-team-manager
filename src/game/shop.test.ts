@@ -171,7 +171,7 @@ it('reprices from list value and validates the current shop offer before paying 
   const c = createChar('Riolu', 'Fang', 'Luis', 3);
   const item = ITEM_BY_ID.sitrus;
   addItemTo(c.items, item, 1);
-  setUi({ meName: 'Luis' });
+  setUi({ meName: 'Dennis' });
   update(s => {
     s.chars = [c];
     const shop = { stock: [{ ...lootLine(item, 'Shop', ''), price: 200 }], sellPct: 20 };
@@ -179,6 +179,7 @@ it('reprices from list value and validates the current shop offer before paying 
     setShopOff(shop, -30);
     s.world.shop.test = shop;
   });
+  setUi({ meName: 'Luis' });
   expect(G().world.shop.test.stock[0].price).toBe(260);
   const before = walletOf(G(), 'Luis'), offer = Math.round(Math.floor(item.v / 2) * 1.2);
   const find = (s: ReturnType<typeof G>) => s.world.shop.test;

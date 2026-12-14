@@ -1,3 +1,4 @@
+import {fieldDamage,linked} from './tactics';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rollDice } from '../lib/util';
@@ -24,6 +25,17 @@ function duel() {
   const b = G().game.battle!;
   return { heroId: hero.id, foeId: b.enemies[0].id };
 }
+it('applies weather and requires another teammate for a combo',()=>{
+ const {heroId,foeId}=duel();
+ const b={...G().game.battle!}, target=b.enemies[0], actor=G().chars[0];
+ b.weather='rain';
+ expect(fieldDamage(b,'water')).toBe(2);
+ expect(fieldDamage(b,'fire')).toBe(-2);
+ b.combo={target:foeId,actor:heroId,type:'water',round:b.round};
+ const mv={type:'electric'} as Move;
+ expect(linked(b,actor,target,mv)).toBe(false);
+ expect(linked(b,{...actor,id:'friend'},target,mv)).toBe(true);
+});
 it('specializes opponents without changing the base encounter or allied HP', () => {
   const foe = buildEnemy('Bulbasaur', 5, false, 'enemy');
   const hp = foe.hpMax;

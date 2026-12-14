@@ -238,6 +238,9 @@ export default function App() {
             <button className="btn ghost whobtn" onClick={() => setUi({ tab: 'account' })} title="Your account">{who.name}{who.role === 'dm' ? ' · DM' : ''}</button>
           ) : null}
           <SettingsMenu music={!!who}>
+            <label className="setrow">Animation speed<select defaultValue={document.body.dataset.speed} onChange={e=>{document.body.dataset.speed=e.target.value;lsSet('battle-speed',e.target.value);}}>
+              <option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option>
+            </select></label>
             <label className="row setrow"><input type="checkbox" defaultChecked={document.body.classList.contains('tips')} onChange={toggleTips} /> ❓ Help text on every screen</label>
             <button className="btn sm setrow" onClick={toggleTheme}>◐ Switch light / dark</button>
           </SettingsMenu>

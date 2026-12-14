@@ -7,6 +7,7 @@ import './styles.css';
 
 const theme = lsGet<string | null>('pmd-theme', null);
 if (theme) document.documentElement.dataset.theme = theme;
+document.body.dataset.speed=lsGet('battle-speed','normal');
 joinFromLink();
 
 createRoot(document.getElementById('root')!).render(

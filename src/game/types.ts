@@ -105,6 +105,11 @@ export interface Replay {
   frames: { round: number; title: string; detail: string; hp?: number; max?: number }[];
 }
 export interface Battle {
+  weather?: 'rain' | 'sun' | 'dark' | 'rocky';
+  paused?: boolean;
+  reveal?: string;
+  enraged?: string[];
+  combo?: {actor:string; target:string; type:string; round:number};
   tactics?: 'easy' | 'normal' | 'hard';
   id: string; phase: 'intro' | 'fight'; surprise: 'normal' | 'ambush' | 'jump'; why: string; round: number; turn: number;
   order: OrderEntry[]; enemies: Enemy[]; log: string[]; result: null | 'win' | 'lose';

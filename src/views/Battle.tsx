@@ -1,3 +1,4 @@
+import { ReadBattle } from '../components/ReadBattle';
 import { Table } from '../components/Table';
 import { BattleMoves } from '../components/TeamMoves';
 import { BattleFX } from '../components/BattleFX';
@@ -935,6 +936,7 @@ export default function BattleView() {
         </div>
         <div className="battle-panel">{panel}</div>
       </div>
+      {!b.result && <ReadBattle b={b} />}
       {!b.result && <Table battle />}
       <BattleMoves />
       <FieldCard b={b} />

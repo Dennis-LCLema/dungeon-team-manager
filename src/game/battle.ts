@@ -1,4 +1,5 @@
 /* Battle engine. State-changing functions run inside update(). */
+import { byInit } from './initiative';
 import { T, clampN, fmt, roll, rollDice, uid } from '../lib/util';
 import { ABILITY_RULES, CAST, LAYERS, STATUS, STATUS_MOVES, STATUS_SAVE, SURPRISE } from './data';
 import { getEvos, getMove, getPokemonAny, prevoOf } from './dex';
@@ -69,7 +70,7 @@ export function rollSurprise(party: Fighter[], enemies: Enemy[]) {
   return { kind, text: `Team awareness ${team} vs foes' stealth ${foes}.` };
 }
 
-const byInit = (p: OrderEntry, q: OrderEntry) => q.init - p.init || Number(q.ref === 'pc') - Number(p.ref === 'pc');
+
 
 /** The DM types the d20 a player rolled with their own dice. Works until the fight begins; the turn order re-sorts. */
 export function setInitRoll(id: string, d20: number) {

@@ -1,3 +1,4 @@
+import { combineRolls } from './initiative';
 import { AI_URL } from './ai';
 import { gameCode } from './firebase';
 import { adjudicate, combatState, type Action } from './referee';
@@ -22,7 +23,15 @@ export async function submit(action: Action) {
       if (!response.ok || !data.result) throw new Error(data.error || 'Server unavailable. Nothing spent.');
       result = data.result;
     } else result = adjudicate(input, action);
-    if (player !== me()?.name || stable(input) !== stable(combatState(G(), player))) throw new Error('The game changed. Check the turn and try again.');
+    if (player !== me()?.name) throw new Error('Player changed.');
+    const latest = combatState(G(), player);
+    if (stable(input) !== stable(latest)) {
+      const merged = action.kind === 'initiative' && stable({ ...input, game: latest.game }) === stable(latest)
+        && combineRolls(input.game.battle, result.game.battle, latest.game.battle);
+      if (!merged) throw new Error('The game changed. Check the turn and try again.');
+      applyGameplay(s => { s.game.battle = merged; });
+      return;
+    }
     applyGameplay(s => {
       result.chars.forEach((c, i) => {
         if (stable(c) === stable(input.chars[i])) return;

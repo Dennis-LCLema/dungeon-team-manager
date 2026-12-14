@@ -97,3 +97,25 @@ it("doesn't freeze when a send stalls: other devices' turns still arrive, and th
   expect(db.docs['game/current'].rev).toBe(8); // its stale change was based on rev 7, so it's refused, not forced through
   expect(pcs()).toEqual(['other device']);
 });
+
+it.each([false, true])('handles a simultaneous initiative reply (same hero %s)', async same => {
+  const rev = same ? 14 : 9;
+  const order = ['a', 'b'].map(id => ({ id, ref: 'pc', init: 0, wait: true }));
+  const battle = { id: 'intro-' + rev, phase: 'intro', order, log: [] };
+  const game = { ...G().game, battle, rev, by: 'other' };
+  db.put('game/current', game);
+  // A roll lands before our commit, but its notification is still in flight.
+  const remote = order.map(o => o.id === (same ? 'a' : 'b') ? { ...o, wait: false, init: 12 } : o);
+  db.docs['game/current'] = { ...game, rev: rev + 1, battle: { ...battle, order: remote, log: ['DM roll'] } };
+  update(s => {
+    const b = s.game.battle!;
+    Object.assign(b.order[0], { wait: false, init: 18 });
+    b.log.unshift('local roll');
+  });
+  await settle();
+  const saved = db.docs['game/current'];
+  expect(saved.rev).toBe(rev + (same ? 1 : 2));
+  expect(saved.battle.order.map((o: { init: number }) => o.init)).toEqual(same ? [12, 0] : [18, 12]);
+  expect(saved.battle.log).toEqual(same ? ['DM roll'] : ['local roll', 'DM roll']);
+  expect(G().game.battle).toEqual(saved.battle);
+});

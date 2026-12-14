@@ -18,7 +18,6 @@ export const isOut = (x: Fighter | null | undefined) => !x || x.hpCur <= 0 || !!
 export const sideOf = (o: OrderEntry): 'team' | 'enemy' => (o.ref === 'pc' ? 'team' : (bGet(o) as Enemy | null)?.side === 'npc' ? 'team' : 'enemy');
 /** Heroes: their player or the DM. Everyone else: the DM, plus the player who called a friend in with a Friend Charm. */
 export const controls = (o: OrderEntry) => {
-  if (BT()?.dmTurn && !isDM()) return false;
   if (o.ref === 'pc') return canEdit(bGet(o) as Char);
   const own = (bGet(o) as Enemy | null)?.owner;
   return isDM() || (!!own && own.toLowerCase() === me()?.name.toLowerCase());
@@ -26,7 +25,7 @@ export const controls = (o: OrderEntry) => {
 /** The fighter whose turn it is, if it is this player's own: their hero, or a friend they called in with a Friend Charm. */
 export function myTurnChar(): Fighter | null {
   const b = BT();
-  if (!b || b.dmTurn || b.result || b.phase === 'intro') return null;
+  if (!b || b.result || b.phase === 'intro') return null;
   const cur = b.order[b.turn], x = bGet(cur);
   if (!x || isOut(x)) return null;
   const mine = x.kind === 'enemy' ? !!x.owner && x.owner.toLowerCase() === me()?.name.toLowerCase() : owns(x);
@@ -196,7 +195,6 @@ export function nextTurn(depth = 0) {
   const b = BT();
   if (!b || b.result) return;
   delete b.ask;
-  delete b.dmTurn;
   delete b.stunt;
   for (let i = 0; i < b.order.length; i++) {
     b.turn++;
@@ -324,17 +322,9 @@ export function toHit(actor: Fighter, mv: Move, target: Fighter) {
   return { bonus, def, defName: mv.cls === 'physical' ? 'Guard' : 'Sp. Guard' };
 }
 
-export function restorativeMove(mv: Move) {
-  return !!moveTraits(mv).drain || (mv.cls === 'status' && (
-    ['rest', 'strength-sap'].includes(mv.name) ||
-    /\b(heals?|healed|restores|recovers|cures?)\b|User faints\. Next hurt/i.test(mv.desc || '')
-  ));
-}
-
 /** Resolve one move and record the result on the battle so every screen can show the hit/miss popup.
     `manual` holds a player's own dice: the d20 they rolled, and their damage dice total if it hits. */
 export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: number; dmg?: number }, bonus?: boolean): AttackResult | null {
-  if (me()?.role === 'player' && restorativeMove(mv)) throw new Error('Ask the DM to resolve this move.');
   const bt = BT(), tr = moveTraits(mv), locked = bt?.lock?.[actor.id];
   const res = resolveCore(actor, mv, target, manual, bonus);
   if (!res || !bt || (res.status && !res.ohko)) return res;
@@ -765,7 +755,11 @@ function supportMove(actor: Fighter, mv: Move, target: Fighter, res: AttackResul
   const d = mv.desc || '', who = nameOf(actor), aTeam = onTeam(actor);
   const team = () => BT()!.order.map(o => bGet(o)).filter((x): x is Fighter => !!x && !isOut(x) && onTeam(x) === aTeam);
   const ally = !isOut(target) && onTeam(target) === aTeam ? target : actor;
-  const names = (xs: Fighter[]) => (res.target = xs.map(nameOf).join(', '));
+  const names = (xs: Fighter[]) => {
+    if (xs.length === 1) res.targetId = xs[0].id;
+    else delete res.targetId;
+    return res.target = xs.map(nameOf).join(', ');
+  };
   const heal = (x: Fighter, frac: number) => { const before = x.hpCur; x.hpCur = Math.min(hpMaxOf(x), x.hpCur + Math.max(1, Math.floor(hpMaxOf(x) * frac))); return x.hpCur - before; };
   if (mv.name === 'focus-energy') { flag(actor.id).critUp = true; names([actor]); return `${who} focuses: it crits on a 19 or 20 for the rest of the battle.`; }
   if (mv.name === 'laser-focus') { flag(actor.id).laser = true; names([actor]); return `${who} takes aim: its next attack is a critical hit.`; }
@@ -804,6 +798,7 @@ function supportMove(actor: Fighter, mv: Move, target: Fighter, res: AttackResul
   if (/\b(heals?|healed|restores|recovers)\b/i.test(d) && !/per turn|every turn|item|Stockpile|faint|Next turn/i.test(d)) {
     const all = /allies/i.test(d), aim = all ? team() : [/target/i.test(d) ? ally : actor], got = aim.map(x => heal(x, all || /1\/4/.test(d) ? 0.25 : 0.5));
     names(aim);
+    res.healedById = Object.fromEntries(aim.map((x, i) => [x.id, got[i]]));
     res.heal = got.reduce((a, n) => a + n, 0);
     if (/cure/i.test(d)) aim.forEach(x => { x.status = null; });
     return aim.map((x, i) => `${nameOf(x)} heals ${got[i]} HP.`).join(' ') + (/cure/i.test(d) ? ' Status cured.' : '');
@@ -1014,7 +1009,6 @@ export function triggerAbility(actor: Fighter, target: Fighter | null) {
   if (!info || !bt) return;
   const who = nameOf(actor), fx = info.fx;
   const res: AttackResult = { id: uid(), actor: who, actorSide: 'team', target: who, move: info.name, moveType: typesOf(actor)[0] || 'normal', status: true, ability: true };
-  if (fx?.kind === 'heal' && !isDM()) throw new Error('Ask the DM to resolve this ability.');
   if (info.used) throw new Error(`${info.name} was already used this battle.`);
   if (!fx) { flag(actor.id).edge = true; res.save = `${info.desc} ${who} is fired up: advantage on its next attack.`.trim(); }
   else {
@@ -1027,6 +1021,7 @@ export function triggerAbility(actor: Fighter, target: Fighter | null) {
       const t = target && !isOut(target) && onTeam(target) === onTeam(actor) ? target : actor, amt = rollDice('2d6') + prof(actor.level), before = t.hpCur;
       t.hpCur = Math.min(hpMaxOf(t), t.hpCur + amt);
       res.target = nameOf(t);
+      res.targetId = t.id;
       res.heal = t.hpCur - before;
       res.save = `${nameOf(t)} heals ${res.heal} HP.`;
     } else if (fx.kind === 'power') { flag(actor.id).power = true; res.save = `${who}'s next attack rolls with advantage and deals +1d6 damage.`; }

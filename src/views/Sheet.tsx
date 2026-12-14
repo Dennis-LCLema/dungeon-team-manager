@@ -1,3 +1,4 @@
+import { submit } from '../game/submit';
 import { ItemFilter } from '../components/Catalog';
 import { sellTM, tmPrice, traderPct } from '../components/Shop';
 import { money } from '../lib/util';
@@ -419,13 +420,19 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
   const [kind, setKind] = useState('');
   const [give, setGive] = useState({ item: 0, to: '' });
   const [found, setFound] = useState({ name: '', qty: 1, note: '' });
-  const use = (i: number) => withChar(c.id, x => {
+  const use = (i: number) => {
+    const item = c.items[i], f = defOf(item)?.fx;
+    if (f && (f.heal || f.teamHeal || f.cure || f.pp || f.revive)) {
+      return run(() => submit({ kind: 'bag', actor: c.id, index: i, name: item.name }));
+    }
+    withChar(c.id, x => {
     if (x.items[i]?.name !== c.items[i]?.name) return toast('Bag changed. Select the item again.', 'bad');
     const r = applyItem(x, i, null, false);
     if (!r) return;
     if (!r.ok) { toast(r.msg, 'bad'); return; }
     addLog(r.msg, 'item'); toast(r.msg);
-  });
+    });
+  };
   /** Put a held item, weapon or armor in its slot; whatever was there goes back in the bag. */
   const hold = (i: number) => withChar(c.id, x => {
     const it = x.items[i], def = defOf(it), slot = slotOf(def);
@@ -1009,7 +1016,7 @@ export default function Sheet() {
             </select>
               <button className="btn sm" onClick={() => { const h = shortRestHeal(c); withChar(c.id, x => { x.hpCur += h; clampHP(x); }); toast(`Short rest: healed ${h} HP.`); }}>Short rest</button>
               <button className="btn sm primary" onClick={() => { withChar(c.id, x => { longRest(x); addLog(`${nameOf(x)} took a long rest.`); }); toast('Long rest: HP, PP and assists restored.'); }}>Long rest</button>
-          </div> : <p className="small muted"><b>{c.status ? STATUS[c.status].n : 'No condition'}</b> · Only the DM can adjust HP, conditions or rests.</p>}
+          </div> : <p className="small muted"><b>{c.status ? STATUS[c.status].n : 'No condition'}</b> · Use items or skills to recover. Only the DM can adjust HP, conditions or rests.</p>}
           {canEdit(c) ? <AbilityChecks c={c} /> : null}
           <div className="grid3" style={{ marginTop: 12 }}>
             <div className="stat"><b>{AC(c)}</b><small>Guard (vs physical)</small></div>
@@ -1062,4 +1069,3 @@ export default function Sheet() {
     </>
   );
 }
-

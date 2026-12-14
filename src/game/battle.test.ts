@@ -40,7 +40,7 @@ it('keeps a bounded replay after closing combat and ignores unrelated writes', (
   expect(t.skipped).toBe(3);
 });
 
-it('blocks player restoration, item use, stat changes and undo, but lets the DM resolve the turn', async () => {
+it('blocks free player healing, stat changes and undo, but permits paid recovery', async () => {
   const { undo } = await import('./store');
   const { addItemTo, applyItem } = await import('./rules');
   const { ITEM_BY_ID } = await import('./data');
@@ -62,17 +62,17 @@ it('blocks player restoration, item use, stat changes and undo, but lets the DM 
   update(s => { s.chars[0].bonus.atk = 20; });
   update(s => { s.chars[0].assists[0].used = false; });
   update(s => longRest(s.chars[0]));
-  update(s => { expect(applyItem(s.chars[0], 0, null, false)?.ok).toBe(false); });
   expect(G()).toBe(snapshot);
   update(s => { s.game.battle!.round++; s.chars[0].hpCur++; s.chars[0].items = []; });
-  expect(G().game.battle!.dmTurn).toBeTruthy();
-  expect(G().game.battle!.round).toBe(snapshot.game.battle!.round);
-  expect(G().chars).toBe(snapshot.chars);
+  expect(G()).toBe(snapshot);
+  const { applyGameplay } = await import('./store');
+  applyGameplay(s => { expect(applyItem(s.chars[0], 0, null, false)?.ok).toBe(true); });
+  expect(G().chars[0].hpCur).toBeGreaterThan(2);
+  expect(G().chars[0].items).toHaveLength(0);
   setUi({ meName: 'Dennis' });
   update(s => { longRest(s.chars[0]); nextTurn(); });
   expect(G().chars[0].hpCur).toBe(maxHP(G().chars[0]));
   expect(G().chars[0].status).toBeNull();
-  expect(G().game.battle!.dmTurn).toBeUndefined();
   setUi({ meName: null });
 });
 

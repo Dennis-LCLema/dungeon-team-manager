@@ -136,7 +136,7 @@ export default function DM() {
         <div className="row between"><h2>DM dashboard</h2><button className="btn sm" onClick={() => go('log')}>Recap & replay</button></div>
         <div className="desk">
           <button className="btn" onClick={() => go('battle')}>Battle
-            <small>{!b ? 'Set up encounter' : b.result ? 'Review outcome' : b.phase === 'intro' ? waiting ? waiting + ' awaiting initiative' : 'Ready to begin' : b.dmTurn ? 'Resolve player turn' : b.ask ? 'Enter dice result' : b.stunt && !b.stunt.level ? 'Rule on stunt' : 'Round ' + b.round}</small>
+            <small>{!b ? 'Set up encounter' : b.result ? 'Review outcome' : b.phase === 'intro' ? waiting ? waiting + ' awaiting initiative' : 'Ready to begin' : b.ask ? 'Enter dice result' : b.stunt && !b.stunt.level ? 'Rule on stunt' : 'Round ' + b.round}</small>
           </button>
           <button className="btn" onClick={() => go('dungeon')}>Dungeon
             <small>{dg.state === 'idle' ? 'Plan expedition' : dungeonRequests ? dungeonRequests + ' shop requests' : dg.name + (dg.state === 'prep' ? ' · Preparing' : ' · F' + dg.floor)}</small>

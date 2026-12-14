@@ -21,6 +21,10 @@ const EFFORT = 'low';
 
 export default {
   async fetch(request, env) {
+    if (request.method === 'GET' && new URL(request.url).pathname === '/health') {
+      const ok = !!(env.ANTHROPIC_API_KEY && env.GAME_CODE);
+      return Response.json({ ok, version: 'campaign-1' }, { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const origin = request.headers.get('Origin') || '';
     const allowed = origin === SITE || /^http:\/\/localhost(:\d+)?$/.test(origin);
     const cors = {

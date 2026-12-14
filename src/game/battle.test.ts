@@ -24,6 +24,22 @@ function duel() {
   const b = G().game.battle!;
   return { heroId: hero.id, foeId: b.enemies[0].id };
 }
+it('keeps a bounded replay after closing combat and ignores unrelated writes', () => {
+  for (let i = 0; i < 4; i++) duel();
+  expect(G().game.replays).toHaveLength(3);
+  expect(G().game.replays![0].frames[0].detail).toContain('Blaze');
+  for (let i = 0; i < 61; i++) update(s => {
+    s.game.battle!.last = { id: String(i), actor: 'A', actorSide: 'team', target: 'B', move: 'Test', moveType: 'Normal', dmg: i, hpLeft: 0, hpMax: 60 };
+  });
+  update(s => { s.game.battle!.result = 'win'; });
+  update(s => { s.game.battle = null; });
+  const t = G().game.replays![0];
+  expect(t.frames).toHaveLength(60);
+  expect(t.frames.at(-2)).toMatchObject({ hp: 0, max: 60, detail: '60 damage' });
+  expect(t.frames.at(-1)?.title).toBe('Victory');
+  expect(t.skipped).toBe(3);
+});
+
 function attack(heroId: string, foeId: string): AttackResult | null {
   let res: AttackResult | null = null;
   update(s => {
@@ -898,7 +914,7 @@ describe('per-battle PP, multi-hit, battle items, rivals and auto turns', () => 
     });
   });
 
-  it('a player chooses the app roll or real dice for initiative, and the app remembers', () => {
+  it('a player chooses the app roll or real dice for initiative, on every encounter', () => {
     const hero = createChar('Riolu', '', 'Juan', 3);
     const fight = () => update(s => { s.game.battle = null; startBattle([hero.id], [buildEnemy('Zubat', 3, false, 'enemy')], null, 'normal'); });
     const entry = () => G().game.battle!.order.find(o => o.id === hero.id)!;
@@ -908,16 +924,25 @@ describe('per-battle PP, multi-hit, battle items, rivals and auto turns', () => 
     expect(entry().wait).toBe(true); // first battle: asks
     update(() => chooseInit(hero.id, false));
     expect(entry().wait).toBeUndefined();
-    expect(G().rules.dice).toEqual({ juan: false });
+    expect(G().rules.dice).toBeUndefined();
+    update(s => { s.rules.dice = { juan: false }; });
     fight();
-    expect(entry().wait).toBeUndefined(); // remembered: the app rolls
-    update(s => { s.rules.dice = { juan: true }; });
-    fight();
-    expect(entry().wait).toBe(true); // real dice: waits for the DM to type it in
+    expect(entry().wait).toBe(true);
+    expect(entry().r1).toBe(0);
+    update(() => chooseInit(hero.id, true));
+    expect(entry().manual).toBe(true);
     setUi({ meName: 'Dennis' });
-    update(() => beginBattle()); // still waiting when the fight starts: the app's roll stands
-    expect(entry().wait).toBeUndefined();
+    update(() => beginBattle());
+    expect(G().game.battle!.phase).toBe('intro');
+    update(() => setInitRoll(hero.id, 14));
+    expect(entry().init).toBe(14 + entry().mod);
+    update(() => beginBattle());
     expect(G().game.battle!.phase).toBe('fight');
+    fight();
+    expect(entry().manual).toBeUndefined();
+    expect(entry().wait).toBe(true);
+    update(() => chooseInit(hero.id, false));
+    expect(entry().r1).toBeGreaterThan(0);
     update(s => { s.rules = { difficulty: 'normal' }; });
   });
 });

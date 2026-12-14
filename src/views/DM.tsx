@@ -3,7 +3,7 @@ import { Catalog } from '../components/Catalog';
 import { Avatar, HpBar, RarChip, run } from '../components/common';
 import { DEMEANORS, DIFF, ITEMS, ITEM_BY_ID, TREE_FX } from '../game/data';
 import { abilityFxText, natureText, addItemTo, addLoot, avgLevel, defByName, diff, giveLine, longRest, maxHP, nameOf, processLevelUps, rollChest, rollDrop, shortRestHeal } from '../game/rules';
-import { addLog, ask, me, players, toast, update, useGame } from '../game/store';
+import { addLog, ask, setUi, me, players, toast, update, useGame } from '../game/store';
 import { addWallet, walletOf } from '../components/Shop';
 import { growFarm } from '../game/farm';
 import type { LootLine } from '../game/types';
@@ -60,6 +60,20 @@ export default function DM() {
   const homebrews = s.chars.filter(x => x.homebrew?.state === 'pending');
   const entries = s.chars.flatMap(x => (['ability', 'special', 'physical'] as const).flatMap(b => (x.tree?.[b]?.nodes || []).map((n, i) => ({ x, b, i, n })).filter(e => e.n.prop)));
 
+  const b = s.game.battle, dg = s.dungeon, w = s.world;
+  const queue: [string, number, string][] = [
+    ['Loot', s.loot.lines.length, 'loot'], ['Mega Trials', trials.length, 'trials'],
+    ['Personalities', s.chars.filter(x => x.persona && !x.persona.ok).length, 'persona'],
+    ['Skill tree', entries.length, 'tree'], ['Homebrew', homebrews.length, 'homebrew'],
+  ];
+  const waiting = b?.order.filter(o => o.wait).length;
+  const shops = Object.keys(w.wants || {}).length + [w.shop.dm, w.shop[w.at], w.area[w.at]].reduce((n, shop) => n + (shop?.asks?.length || 0), 0);
+  const dungeonRequests = dg.map?.cells[dg.map.pos]?.ev?.asks?.length || 0;
+  const team = s.chars.filter(c => c.player && !c.reserve);
+  const go = (tab: string, activeId?: string) => {
+    setUi({ tab, ...(activeId ? { activeId } : {}) });
+    window.scrollTo(0, 0);
+  };
   const rollLoot = () => update(() => {
     const lvl = clampN(lr.lvl || 1, 1, 20), n = clampN(lr.n || 1, 1, 6), lines: LootLine[] = [];
     for (let i = 0; i < n; i++) {
@@ -118,9 +132,32 @@ export default function DM() {
 
   return (
     <>
-      <LootCard />
+      <section className="card dashboard">
+        <div className="row between"><h2>DM dashboard</h2><button className="btn sm" onClick={() => go('log')}>Recap & replay</button></div>
+        <div className="desk">
+          <button className="btn" onClick={() => go('battle')}>Battle
+            <small>{!b ? 'Set up encounter' : b.result ? 'Review outcome' : b.phase === 'intro' ? waiting ? waiting + ' awaiting initiative' : 'Ready to begin' : b.ask ? 'Enter dice result' : b.stunt && !b.stunt.level ? 'Rule on stunt' : 'Round ' + b.round}</small>
+          </button>
+          <button className="btn" onClick={() => go('dungeon')}>Dungeon
+            <small>{dg.state === 'idle' ? 'Plan expedition' : dungeonRequests ? dungeonRequests + ' shop requests' : dg.name + (dg.state === 'prep' ? ' · Preparing' : ' · F' + dg.floor)}</small>
+          </button>
+          <button className="btn" onClick={() => go('world')}>World
+            <small>{shops ? shops + ' shop requests' : w.quests.filter(q => !q.done).length + ' active quests'}</small>
+          </button>
+        </div>
+        <h3>Loot & reviews</h3>
+        <div className="row">{queue.some(q => q[1]) ? queue.filter(q => q[1]).map(([name, n, id]) =>
+          <button key={id} className="btn sm" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}>{name} · {n} ↓</button>
+        ) : <span className="small muted">All caught up.</span>}</div>
+        {team.length > 0 && <><h3>Party vitals</h3><div className="desk">{team.map(c =>
+          <button className="btn" key={c.id} onClick={() => go('sheet', c.id)}>
+            {nameOf(c)}<small>{c.player} · {c.hpCur}/{maxHP(c)} HP {c.status || ''}</small>
+            <progress aria-label={nameOf(c) + ' HP'} value={Math.max(0, c.hpCur)} max={maxHP(c)} />
+          </button>)}</div></>}
+      </section>
+      <div id="loot"><LootCard /></div>
       {trials.length ? (
-        <section className="card callout"><h2>Mega Trials</h2>
+        <section id="trials" className="card callout"><h2>Mega Trials</h2>
           {trials.map(x => (
             <div className="loot" key={x.id}>
               <b>{nameOf(x)}</b> <span className="small muted">{x.player} · {x.mega!.state === 'pending' ? 'waiting for approval' : 'in progress'}</span>
@@ -132,7 +169,7 @@ export default function DM() {
       ) : null}
 
       {s.chars.some(x => x.persona && !x.persona.ok) ? (
-        <section className="card callout"><h2>Personalities</h2>
+        <section id="persona" className="card callout"><h2>Personalities</h2>
           {s.chars.filter(x => x.persona && !x.persona.ok).map(x => (
             <div className="loot" key={x.id}>
               <b>{nameOf(x)}</b> <span className="small muted">{x.player}</span>
@@ -144,7 +181,7 @@ export default function DM() {
       ) : null}
 
       {entries.length ? (
-        <section className="card callout"><h2>Skill tree entries</h2>
+        <section id="tree" className="card callout"><h2>Skill tree entries</h2>
           {entries.map(e => (
             <div className="loot" key={e.x.id + e.b + e.i}>
               <b>{nameOf(e.x)}</b> <span className="small muted">{e.x.player} · replaces “{e.n.name}”</span>
@@ -156,7 +193,7 @@ export default function DM() {
       ) : null}
 
       {homebrews.length ? (
-        <section className="card callout"><h2>Homebrew abilities</h2>
+        <section id="homebrew" className="card callout"><h2>Homebrew abilities</h2>
           {homebrews.map(x => (
             <div className="loot" key={x.id}>
               <b>{nameOf(x)}</b> <span className="small muted">{x.player}</span>
@@ -190,7 +227,7 @@ export default function DM() {
             <li>Item rarity rolls another d100 by level: levels 1–4 mostly Common, 5–10 more Uncommon, 11–16 Rare shows up, 17–20 Very rare and Legendary.</li>
             <li>Shadow Pokémon also have a 50% chance to drop a Shadow Shard. About 1 in 8 Uncommon or Rare drops is a TM.</li>
             <li>Chests always give an item and coins, with a 15% chance of a locked Treasure Box.</li>
-            <li>Money is Poké (₽). For D&amp;D prices, 1 gp = ₽ 100, 1 sp = ₽ 10, 1 cp = ₽ 1. Shops buy at half value.</li>
+            <li>Money is Poké (₽). For D&amp;D prices, 1 gp = ₽ 100, 1 sp = ₽ 10, 1 cp = ₽ 1. Shop payouts start at half value before adjustments.</li>
           </ul>
         </details>
       </section>

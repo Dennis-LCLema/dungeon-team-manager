@@ -73,9 +73,9 @@ export interface Enemy extends Mon {
 export type Fighter = Char | Enemy;
 
 /** `wait`: this hero's initiative is hidden until its player picks the app's roll or rolls real dice for the DM to type in. */
-export interface OrderEntry { ref: 'pc' | 'enemy'; id: string; init: number; r1: number; r2: number | null; mod: number; wait?: boolean }
+export interface OrderEntry { ref: 'pc' | 'enemy'; id: string; init: number; r1: number; r2: number | null; mod: number; wait?: boolean; manual?: boolean }
 export interface AttackResult {
-  id: string; actor: string; actorSide: 'team' | 'enemy'; target: string; move: string; moveType: string;
+  id: string; actorId?: string; targetId?: string; actor: string; actorSide: 'team' | 'enemy'; target: string; move: string; moveType: string;
   status?: boolean; dc?: number; d20?: number; bonus?: number; total?: number; def?: number; defName?: string;
   hit?: boolean; crit?: boolean; fumble?: boolean; dmg?: number; eff?: number; adv?: boolean; extra?: string;
   ko?: boolean; hpLeft?: number; hpMax?: number; manual?: boolean; dis?: boolean; fx?: string;
@@ -98,6 +98,10 @@ export interface AttackResult {
 }
 /** A creative moment in battle (e.g. Fire on Water makes Steam Fog). Helps `side` until `rounds` runs out. */
 export interface FieldFx { id: string; name: string; side: 'team' | 'enemy'; kind: 'adv' | 'dis' | 'hit' | 'dmg'; amt: number; rounds: number; note?: string }
+export interface Replay {
+  id: string; foes: string; result: Battle['result']; skipped: number;
+  frames: { round: number; title: string; detail: string; hp?: number; max?: number }[];
+}
 export interface Battle {
   id: string; phase: 'intro' | 'fight'; surprise: 'normal' | 'ambush' | 'jump'; why: string; round: number; turn: number;
   order: OrderEntry[]; enemies: Enemy[]; log: string[]; result: null | 'win' | 'lose';
@@ -144,8 +148,8 @@ export interface TrapResult { n: string; r: number; m: number; tot: number; ok: 
 /** A player asked a shop for an item it didn't show, with their d20 roll. The DM adds it or says no. */
 export interface ItemAsk { id: string; who: string; item: string; roll: number }
 /** Any shop: a haven's, one the DM opened, a wandering merchant, a Kecleon Shop in a dungeon. */
-export interface ShopBox { stock: LootLine[]; off?: number; name?: string; asks?: ItemAsk[]; /** What the shopkeeper says (AI-made shops). */ note?: string }
-export interface CellEv { off?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
+export interface ShopBox { stock: LootLine[]; off?: number; sellPct?: number; name?: string; asks?: ItemAsk[]; /** What the shopkeeper says (AI-made shops). */ note?: string }
+export interface CellEv { off?: number; sellPct?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
 export interface Cell { t: string; v?: boolean; done?: boolean; ev?: CellEv }
 export interface FloorMap {
   w: number; h: number; cells: Record<string, Cell>; edges: Record<string, number>; pos: string;
@@ -159,7 +163,7 @@ export interface Dungeon {
 export interface AreaEv {
   /** `scene` is just something happening, with nothing to roll yet. */
   kind: 'battle' | 'forage' | 'merchant' | 'rescue' | 'treasure' | 'scene'; roll: number; text: string; enemies?: Enemy[];
-  item?: LootLine; stock?: LootLine[]; xp?: number; poke?: number; done?: boolean; off?: number; asks?: ItemAsk[];
+  item?: LootLine; stock?: LootLine[]; xp?: number; poke?: number; done?: boolean; off?: number; sellPct?: number; asks?: ItemAsk[];
   /** The quest this encounter plays out. */ quest?: string;
 }
 export interface Announce { id: string; title: string; sub: string; tone: string }
@@ -177,13 +181,13 @@ export interface World {
 }
 export interface User { name: string; role: 'dm' | 'player'; hash?: string }
 /** `kind` picks the log an entry shows in. Without one, the text decides (see logKind in store.ts). */
-export interface LogEntry { id: string; t: number; who: string; text: string; kind?: 'story' | 'battle' | 'item' | 'roll' }
+export interface LogEntry { note?: boolean; id: string; t: number; who: string; text: string; kind?: 'story' | 'battle' | 'item' | 'roll' }
 /** A character the DM added in the app. Same shape as the built-in story cast. */
 export interface Person { id: string; name: string; species: string; role: string; desc: string; secret?: string; layer?: number; types?: string[] }
 
 export interface Shared {
   chars: Char[];
-  game: { battle: Battle | null; bsetup: { pcs: string[]; enemies: Enemy[] }; events?: GameEvent[] };
+  game: { replays?: Replay[]; battle: Battle | null; bsetup: { pcs: string[]; enemies: Enemy[] }; events?: GameEvent[] };
   dungeon: Dungeon;
   loot: { lines: LootLine[] };
   rules: { difficulty: string; /** Players roll real dice for attacks and the DM types them in. */ ownDice?: boolean; /** Players who chose real dice for themselves, by lowercase name. */ dice?: Record<string, boolean> };

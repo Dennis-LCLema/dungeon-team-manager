@@ -1,6 +1,7 @@
 /* The game store. Shared state (synced between players) changes only through update(), which runs the
    recipe on an immer draft. Rules code reads the state with G(): inside update() that is the draft,
    otherwise the latest snapshot. Per-device UI state lives in a separate small store. */
+import { recordBattle } from './replay';
 import { applyPatches, enablePatches, produce, produceWithPatches, type Patch } from 'immer';
 import { useSyncExternalStore } from 'react';
 import { lsGet, lsSet, stable, uid } from '../lib/util';
@@ -87,7 +88,10 @@ export function update(recipe: (s: Shared) => void) {
   if (draft) { recipe(draft); return; }
   const [next, , undoPatches] = produceWithPatches(current, d => {
     draft = d;
-    try { recipe(d); } finally { draft = null; }
+    try {
+      recipe(d);
+      recordBattle(current.game.battle, d.game, d.chars);
+    } finally { draft = null; }
   });
   if (next === current) return;
   undoStack.push(undoPatches);

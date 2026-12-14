@@ -145,7 +145,16 @@ function Shell() {
     : [['play', 'Play' + (myTurnChar() ? ' •' : '')], ...(mine ? [['mine', 'My Pokémon' + (myCount > 1 ? ` (${myCount})` : '')] as [string, string]] : []),
        ...(act && !owns(act) ? [['sheet', nameOf(act)] as [string, string]] : []), ['world', 'World'], ['party', 'Team'], ['storage', 'Storage'], ['log', 'Log']];
   const isOn = (k: string) => tab === k || (k === 'mine' && tab === 'sheet' && owns(act));
+  const mobileTabs = tabs.flatMap(([k, label]) => k === 'mine'
+    ? s.chars.filter(owns).map(c => ['char:' + c.id, 'My Pokémon · ' + nameOf(c)])
+    : [[k, label]]);
+  const mobileTab = !dm && tab === 'sheet' && owns(act) ? 'char:' + act!.id : tab;
   const go = (k: string) => {
+    if (k.startsWith('char:')) {
+      setUi({ activeId: k.slice(5), tab: 'sheet' });
+      window.scrollTo(0, 0);
+      return;
+    }
     if (k === 'mine') {
       // A player with several Pokémon: each tap moves on to the next one.
       const all = G().chars.filter(owns), at = getUi().tab === 'sheet' ? all.findIndex(c => c.id === getUi().activeId) : -1, m0 = all[(at + 1) % (all.length || 1)];
@@ -158,7 +167,12 @@ function Shell() {
     <>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="mobile-section gutter">
-        <label>Go to section<select aria-label="Go to section" value={tabs.find(([k]) => isOn(k))?.[0] || tab} onChange={e => go(e.target.value)}>{tabs.map(([k, l]) => <option key={k} value={k}>{l}</option>)}{!dm ? <option value="account">Account</option> : null}</select></label>
+        <label>Go to section
+          <select value={mobileTab} onChange={e => go(e.target.value)}>
+            {mobileTabs.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            {!dm && <option value="account">Account</option>}
+          </select>
+        </label>
       </div>
       <nav className="tabs gutter" aria-label="Sections">
         {tabs.map(([k, l]) => (

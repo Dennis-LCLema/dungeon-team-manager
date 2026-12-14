@@ -68,14 +68,14 @@ const HOUSE_RULES = [
   'Level cap: 4 at the start, +2 for each Gatekeeper beaten (20 after floor 40). XP above the cap is held until the cap rises.',
   'Blessing: the first time the team beats a Gatekeeper, every Pokémon gains +1 level and +1 bonus skill point.',
   'Each level needs 250 × your level in XP, so a level takes about two Labyrinth floors. Red Rift and Gatekeeper foes give 1.5× XP. Shadow foes give 1.5×, bosses 3×, minions half, and purified foes 20% more.',
-  'Battles open with an initiative roll. Ambushes (Monster Houses, Summon Traps, or losing the awareness roll) give the team disadvantage on initiative and foes advantage in round 1. Winning the awareness roll flips it.',
+  'Each battle asks you to auto-roll initiative or roll a d20 at the table and tell the DM. The DM can require real dice or auto-roll missing results. Ambushes (Monster Houses, Summon Traps, or losing the awareness roll) give the team disadvantage on initiative and foes advantage in round 1. Winning the awareness roll flips it.',
   'Mega Evolution: at level 10 a final-form Pokémon with a Mega can propose its own Mega Trial. When the DM marks it passed, it can Mega Evolve once per battle.',
-  'Each Pokémon can hold one item. Shops buy items at half value. For D&D prices, 1 gp = ₽ 100.',
+  'Each Pokémon can hold one item. Shop offers start at half value. Check each shop for adjusted payouts. For D&D prices, 1 gp = ₽ 100.',
   'Defeated enemies roll d100 for loot. The DM tools tab explains the tables.',
   'Shadow moves deal 1.5× damage to all non-Shadow Pokémon. To purify a Shadow: use Purify on your turn (a Heart check, 12 or higher) until its Heart Gauge is 30 or lower, then knock it out. The shadow lifts, and when the battle ends it leaves a Friend Charm in the bag of whoever landed the final blow. Using the charm in a later battle (it takes your turn, one use) calls that Pokémon in: it rolls initiative, fights on your side until the battle ends, and you take its turns. Knocked out with its heart still closed, it flees.',
   'DM battle tools (Battle tab, during a fight): Team wins now ends the fight with XP, Add a Pokémon brings a foe or ally in mid-fight, and every card has HP, status and take-out buttons. End battle stops the fight with no XP.',
-  'TMs teach a move to any Pokémon that uses one from its bag. They turn up as loot, at a TM seller the DM opens, or as a gift from the DM (type TM and the move name).',
-  'The DM can open any kind of shop anywhere (World tab), set any discount on a shop, add an item the players ask for, and choose what the team finds in a wild area instead of rolling.',
+  'Open the bag and select TMs to review the move, its effects and PP (uses per battle). Learn consumes one copy. Sell accepts the trader offer instead. They turn up as loot, at a TM seller the DM opens, or as a gift from the DM (type TM and the move name).',
+  'The DM can open any kind of shop anywhere (World tab), adjust purchase prices and sale payouts independently, add an item the players ask for, and choose what the team finds in a wild area instead of rolling.',
   'Every attack in battle shows a pop-up on everyone\'s screen with the roll, hit or miss, and the damage.',
 ];
 

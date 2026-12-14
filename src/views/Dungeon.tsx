@@ -1,10 +1,11 @@
+import { Minimap } from '../components/Minimap';
 import { useState } from 'react';
 import { Avatar, HpBar, TypeChip, run } from '../components/common';
 import { labyrinthUrl, sceneUrl } from '../components/mapDecor';
-import { SellList, ShopDm, ShopList } from '../components/Shop';
+import { ShopDm, ShopList } from '../components/Shop';
 import { CAST, LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
-import { announce, ek, enterRoom, finishRun, floorAnnounce, genFloor, leaveDungeon, mapNb, nextFloor, partyChars, rollEncounter } from '../game/explore';
+import { announce, knownRoom, visibleRoom, visiblePath, enterRoom, finishRun, floorAnnounce, genFloor, leaveDungeon, mapNb, nextFloor, partyChars, rollEncounter } from '../game/explore';
 import { M, halveMoney, longRest, addLoot, avgLevel, equippedOf, maxHP, nameOf, rollChest, shortRestHeal } from '../game/rules';
 import { G, addLog, ask, canEdit, isDM, me, setUi, toast, update, useGame } from '../game/store';
 import type { Dungeon, FloorMap, TrapResult } from '../game/types';
@@ -65,8 +66,8 @@ export function LockPanel({ dg }: { dg: Dungeon }) {
 
 function FloorGrid({ m }: { m: FloorMap }) {
   const s = useGame(), cols = m.w * 2 - 1, rows = m.h * 2 - 1, here = m.pos, adj = new Set(mapNb(m, here));
-  const known = (k: string) => { const c = m.cells[k]; return !!c && !!(c.v || m.rev || mapNb(m, k).some(n => m.cells[n]?.v)); };
-  const tmpl = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 ? '14px' : 'var(--room)')).join(' ');
+
+  const tmpl = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 ? 'var(--corridor)' : 'var(--room)')).join(' ');
   const battling = !!s.game.battle && !s.game.battle.result;
   const move = (k: string) => run(() => update(d => {
     if (d.game.battle && !d.game.battle.result) { toast('Finish the battle first.', 'bad'); return; }
@@ -78,8 +79,8 @@ function FloorGrid({ m }: { m: FloorMap }) {
     const key = r + ':' + col;
     if (r % 2 === 0 && col % 2 === 0) {
       const k = col / 2 + ',' + r / 2, c = m.cells[k];
-      if (!c || !known(k)) { out.push(<span className="mc" key={key} />); continue; }
-      const show = c.v || m.rev || (c.t === 'trap' && m.trapsSeen) || ((c.t === 'stairs' || c.t === 'boss') && m.stairsSeen);
+      if (!c || !knownRoom(m, k)) { out.push(<span className="mc" key={key} />); continue; }
+      const show = visibleRoom(m, k);
       const can = isDM() && adj.has(k) && !battling;
       const label = (show ? ROOM[c.t].n : 'Unexplored room') + (k === here ? ', the team is here' : '');
       out.push(
@@ -92,8 +93,8 @@ function FloorGrid({ m }: { m: FloorMap }) {
       let a: string, b: string, dir: string;
       if (r % 2 === 0) { a = (col - 1) / 2 + ',' + r / 2; b = (col + 1) / 2 + ',' + r / 2; dir = 'h'; }
       else { a = col / 2 + ',' + (r - 1) / 2; b = col / 2 + ',' + (r + 1) / 2; dir = 'v'; }
-      const on = m.edges[ek(a, b)] && known(a) && known(b) && (m.cells[a].v || m.cells[b].v || m.rev);
-      out.push(<span key={key} className={`mc ${on ? 'cor ' + dir : ''}`} />);
+      const on = visiblePath(m, a, b);
+      out.push(<span key={key} className={`mc ${on ? 'cor ' + dir + (a === here || b === here ? ' near' : '') : ''}`} />);
     } else out.push(<span className="mc" key={key} />);
   }
   return <div className="map" style={{ gridTemplateColumns: tmpl(cols), gridTemplateRows: tmpl(rows) }}>{out}</div>;
@@ -179,10 +180,9 @@ function RoomPanel({ dg }: { dg: Dungeon }) {
       break;
     case 'shop':
       body = <>
-        <p>Kecleon waves from behind the counter.{ev.off ? <> <b>{ev.off}% off!</b></> : null}</p>
+        <p>Kecleon waves from behind the counter.</p>
         {dm ? <ShopDm find={d => d.dungeon.map?.cells[d.dungeon.map.pos]?.ev} /> : null}
         <ShopList find={d => d.dungeon.map?.cells[d.dungeon.map.pos]?.ev} />
-        <SellList />
       </>;
       break;
     case 'stairs':
@@ -290,16 +290,21 @@ export default function DungeonView() {
         </div>
         {dg.cleared ? <div className="banner" style={{ margin: '10px 0 0' }}>Dungeon cleared! Hand out the boss loot, then return to town.</div> : null}
       </section>
+      <Minimap m={dg.map} floor={dg.floor} />
       <div className="dgrid">
         <section className="card">
-          <div className={`mapwrap themed ${dg.kind === 'rift' ? 'rift' : ''}`} style={{ '--dg-glow': pal.glow, '--dg-mid': pal.mid, '--dg-ground': pal.ground, backgroundImage: dg.kind === 'labyrinth' ? labyrinthUrl(lk) : `linear-gradient(rgba(6,8,16,.5),rgba(6,8,16,.72)), ${sceneUrl(lk)}` } as React.CSSProperties}>
+          <div id="floor-map" className={`mapwrap themed ${dg.kind === 'rift' ? 'rift' : ''}`} style={{ '--dg-glow': pal.glow, '--dg-mid': pal.mid, '--dg-ground': pal.ground, backgroundImage: `linear-gradient(rgba(6,8,16,.32),rgba(6,8,16,.62)), url(backgrounds/${dg.kind === 'labyrinth' ? 'labyrinth-' + (dg.to ?? Math.min(8, lk + 1)) : dg.kind === 'rift' ? 'rift-' + Math.max(1, lk) : 'dungeon'}.webp), ${dg.kind === 'labyrinth' ? labyrinthUrl(lk) : sceneUrl(lk)}` } as React.CSSProperties}>
             <div key={dg.floor} className={drop ? 'descend' : ''}><FloorGrid m={dg.map} /></div>
             {drop ? <div key={'d' + dg.floor} className="descent" aria-hidden="true"><i>▼</i><i>▼</i><i>▼</i><b>Floor {dg.floor}</b></div> : null}
           </div>
-          <div className="legend small muted">
+          <div className="floor-readout" key={dg.map.pos} role="status">
+            <b>{ROOM[dg.map.cells[dg.map.pos].t].n}</b>
+            <span>{Object.values(dg.map.cells).filter(c => c.v).length} rooms visited</span>
+          </div>
+          <details><summary>Map key</summary><div className="legend small muted">
             {['start', 'enemy', 'house', 'treasure', 'trap', 'rest', 'medic', 'shop', 'stairs', 'boss'].map(t => <span key={t}><b className={`t-${t}`}>{ROOM[t].g}</b> {ROOM[t].n}</span>)}
             <span><b>?</b> Unexplored</span>
-          </div>
+          </div></details>
         </section>
         <div>
           <RoomPanel dg={dg} />

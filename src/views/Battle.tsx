@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { Minimap } from '../components/Minimap';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar, HpBar, TypeChip, Types, run } from '../components/common';
 import { Die, stillMotion } from '../components/Dice';
 import { sfx } from '../lib/sfx';
@@ -110,7 +111,7 @@ function Setup() {
           <option value="ambush">Ambush: the team is caught off guard</option><option value="jump">The team gets the jump on the foes</option>
         </select>
       </section>
-      <button className="btn primary" style={{ width: '100%', padding: 12 }} onClick={start}>Roll initiative &amp; start</button>
+      <button className="btn primary" style={{ width: '100%', padding: 12 }} onClick={start}>Ask for initiative</button>
       <p className="small muted tip" style={{ textAlign: 'center' }}>You move enemies and NPCs. Each player acts on their own Pokémon's turn from their device.</p>
     </>
   );
@@ -137,16 +138,16 @@ function InitRoll({ o, delay, quiet }: { o: OrderEntry; delay: number; quiet?: b
 
 /** A hero whose initiative is hidden until its player chooses: the app's roll, or real dice the DM types in. */
 function InitWait({ o, x, rules }: { o: OrderEntry; x: Char; rules: Shared['rules'] }) {
-  const pref = rules.ownDice ? true : rules.dice?.[String(x.player || '').toLowerCase()];
-  if (!owns(x)) return <span className="small muted initwait">🎲 Waiting for {x.player || 'the DM'}'s roll</span>;
-  if (pref === undefined) return (
+  const manual = rules.ownDice || o.manual;
+  if (!owns(x)) return <span className="small muted initwait">{x.player} · {manual ? o.r2 != null ? 'Enter lower of two d20s' : 'Awaiting real d20' : 'Choosing dice'}</span>;
+  if (!manual) return (
     <span className="row initwait" style={{ gap: 6 }}>
-      <button className="btn sm primary" onClick={() => update(() => chooseInit(o.id, false))}>🎲 Roll for me</button>
+      <button className="btn sm primary" onClick={() => update(() => chooseInit(o.id, false))}>Auto-roll</button>
       <button className="btn sm" onClick={() => update(() => chooseInit(o.id, true))}>I'll roll my own</button>
     </span>
   );
   return (
-    <span className="small initwait">🎲 Roll a d20 and tell Dennis.{rules.ownDice ? null : <> <button className="btn sm ghost" onClick={() => update(d => { const k = String(x.player).toLowerCase(); if (d.rules.dice) delete d.rules.dice[k]; chooseInit(o.id, false); })}>Let the app roll</button></>}</span>
+    <span className="small initwait">{o.r2 != null ? 'Roll two d20s and tell the DM the lower result.' : 'Roll a d20 and tell the DM.'}{rules.ownDice ? null : <> <button className="btn sm ghost" onClick={() => update(() => chooseInit(o.id, false))}>Let the app roll</button></>}</span>
   );
 }
 
@@ -180,6 +181,7 @@ function TurnOrder({ b }: { b: Battle }) {
 function Intro({ b }: { b: Battle }) {
   const dm = isDM(), rules = useGame().rules;
   const mine = b.order.map((o, i) => [o, i] as const).filter(([o]) => o.ref === 'pc' && owns(bGet(o) as Char));
+  const pending = b.order.filter(o => o.wait);
   const shown = mine.filter(([o]) => !o.wait);
   useEffect(() => { sfx('dice'); }, []);
   // A player first watches their own dice thrown and landing, big. Then the full turn order appears with everyone's numbers.
@@ -223,20 +225,20 @@ function Intro({ b }: { b: Battle }) {
       {b.surprise !== 'normal' ? (
         <div className={`surprise s-${b.surprise}`}><b>{SURPRISE[b.surprise].n}</b> {SURPRISE[b.surprise].d}{b.why ? <div className="small" style={{ marginTop: 4 }}>{b.why}</div> : null}</div>
       ) : b.why ? <p className="small muted">{b.why} No one was caught off guard.</p> : null}
-      {mine.length ? <p className="mypos">{mine.map(([o, i]) => <span key={o.id}><b>{nameOf(bGet(o)!)}</b> {o.wait ? 'is waiting for its roll' : <>goes <b>{ord(i + 1)}</b> of {b.order.length}</>}<br /></span>)}</p> : null}
+      {mine.length ? <p className="mypos">{mine.map(([o, i]) => <span key={o.id}><b>{nameOf(bGet(o)!)}</b> {o.wait ? 'needs an initiative roll' : pending.length ? 'has rolled' : <>goes <b>{ord(i + 1)}</b> of {b.order.length}</>}<br /></span>)}</p> : null}
       <ol className="initlist">
         {b.order.map((o, i) => {
           const x = bGet(o);
           if (!x) return null;
           return (
             <li key={o.id} className={`${sideOf(o) === 'enemy' ? 'foe' : ''} ${o.ref === 'pc' && owns(x as Char) ? 'me' : ''}`} style={{ '--d': i * 0.18 + 's' } as React.CSSProperties}>
-              <span className="ipos">{i + 1}</span><Avatar c={x} size={30} />
+              <span className="ipos">{pending.length ? '·' : i + 1}</span><Avatar c={x} size={30} />
               <span className="grow"><b>{nameOf(x)}</b> <span className="small muted">{sideOf(o) === 'enemy' ? 'Foe' : 'Team'}</span></span>
               {o.wait ? <InitWait o={o} x={x as Char} rules={rules} /> : <InitRoll key={`${o.r1}:${o.r2}`} o={o} delay={i * 180} quiet={showcased.has(o.id)} />}
               {dm ? (
                 <input type="number" min={1} max={20} className="initedit" key={o.r1 + (o.wait ? 'w' : '')} defaultValue={o.wait ? '' : o.r1} placeholder="d20" title="Type the d20 they rolled with their own dice" aria-label={`d20 that ${nameOf(x)} rolled`}
                   onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                  onBlur={e => { const v = Math.round(+e.target.value); if (v >= 1 && v <= 20 && v !== o.r1) update(() => setInitRoll(o.id, v)); else e.target.value = String(o.r1); }} />
+                  onBlur={e => { const v = +e.target.value; if (Number.isInteger(v) && v >= 1 && v <= 20 && (o.wait || v !== o.r1)) update(() => setInitRoll(o.id, v)); else e.target.value = o.wait ? '' : String(o.r1); }} />
               ) : null}
             </li>
           );
@@ -244,7 +246,12 @@ function Intro({ b }: { b: Battle }) {
       </ol>
       {dm ? (
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn primary" onClick={() => update(() => beginBattle())}>Begin battle{b.order.some(o => o.wait) ? ` (${b.order.filter(o => o.wait).length} still rolling)` : ''}</button>
+          {pending.length ? <button className="btn" onClick={async () => {
+            if (await ask('Use computer rolls for all remaining characters, including anyone rolling real dice?', 'Auto-roll remaining')) update(d => {
+              if (d.game.battle?.id === b.id) pending.forEach(o => chooseInit(o.id, false));
+            });
+          }}>Auto-roll remaining ({pending.length})</button> : null}
+          <button className="btn primary" disabled={!!pending.length} onClick={() => update(() => beginBattle())}>Begin battle</button>
           <span className="small muted">Someone re-rolled with their own dice? Type their d20 in the box next to their name.</span>
         </div>
       ) : <p className="small muted" style={{ margin: '10px 0 0' }}>Plan your moves. Dennis will start the fight.</p>}
@@ -774,8 +781,39 @@ function Combatant({ b, o, k }: { b: Battle; o: OrderEntry; k: number }) {
 }
 
 /** Battle scene: the background slot, both sides' sprites, and a lunge/shake for the latest move. */
+/** Measure the actual battlers after layout so trails follow wrapped rows on phones. */
+function MoveTrail() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const layer = ref.current, stage = layer?.closest('.stage');
+    const actor = stage?.querySelector('[data-attacker] .avatar');
+    if (!layer || !stage || !actor || stillMotion()) return;
+    const box = layer.getBoundingClientRect(), start = actor.getBoundingClientRect();
+    const x = start.left + start.width / 2, y = start.top + start.height / 2;
+    const sparks: HTMLElement[] = [];
+    for (const target of stage.querySelectorAll('[data-defender] .avatar')) {
+      const end = target.getBoundingClientRect();
+      const dx = end.left + end.width / 2 - x, dy = end.top + end.height / 2 - y;
+      for (let i = 0; i < 4; i++) {
+        const spark = document.createElement('i');
+        layer.append(spark);
+        sparks.push(spark);
+        spark.style.left = x - box.left + 'px';
+        spark.style.top = y - box.top + 'px';
+        spark.animate([
+          { transform: 'scale(0)', opacity: 0 },
+          { transform: 'translate(' + dx * .45 + 'px,' + (dy * .45 - 24) + 'px) scale(' + (1 - i * .18) + ')', opacity: 1 },
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.6)', opacity: 0 },
+        ], { duration: 460, delay: 250 + i * 32, easing: 'ease-in', fill: 'both' });
+      }
+    }
+    return () => sparks.forEach(el => el.remove());
+  }, []);
+  return <div ref={ref} className="move-trail" aria-hidden="true" />;
+}
+
 function Stage({ b }: { b: Battle }) {
-  const last = b.last, attack = !!last && !last.status, phys = last?.cls === 'physical', landed = attack && !!last!.hit && !!last!.dmg, tc = { '--tc': (last && TCOL[last.moveType]) || '#fff' } as React.CSSProperties;
+  const last = b.phase === 'intro' ? undefined : b.last, attack = !!last && !last.status, phys = last?.cls === 'physical', landed = attack && !!last!.hit && !!last!.dmg, tc = { '--tc': (last && TCOL[last.moveType]) || '#fff' } as React.CSSProperties;
   const picked = useUi().target, idx = b.order.map((o, k) => [o, k] as const);
   const team = idx.filter(([o]) => sideOf(o) === 'team'), foes = idx.filter(([o]) => sideOf(o) === 'enemy');
   // Bigger sides get smaller sprites in more columns, so 4 v 4 and 6 v 6 both fit on a phone.
@@ -784,21 +822,26 @@ function Stage({ b }: { b: Battle }) {
     const x = bGet(o);
     if (!x) return null;
     const n = nameOf(x), foe = sideOf(o) === 'enemy';
-    const isActor = last?.actor === n, isTarget = !!last && last.target.split(', ').includes(n);
+    const isActor = last?.actorId ? last.actorId === o.id : last?.actor === n;
+    const isTarget = last?.targetId && !last.area ? last.targetId === o.id : !!last && last.target.split(', ').includes(n);
+    const struck = isTarget && landed && (!last.each || !!last.each[n]);
     // The attacker lunges; the target shakes, dodges or glows; a number floats up over it.
     const anim = !last ? '' : isActor && attack ? (foe ? 'lunge-l' : 'lunge-r')
-      : isTarget ? (!attack ? 'buff' : !last.hit ? 'dodge' : last.dmg ? 'shake' : '') : isActor ? 'buff' : '';
+      : isTarget ? (!attack ? 'buff' : !last.hit ? 'dodge' : struck ? 'shake' : '') : isActor ? 'buff' : '';
     const float = !last || !isTarget ? '' : last.heal ? `+${last.heal}`
       : !attack ? '' : last.each ? (last.each[n] != null ? (last.each[n] ? `−${last.each[n]}` : 'No effect') : 'Miss')
       : last.hit ? (last.dmg ? `−${last.dmg}${(last.hits?.length || 0) > 1 ? ` ×${last.hits!.length}` : ''}` : 'No effect') : last.d20 == null ? 'Blocked' : 'Miss';
     const sel = picked === o.id && !isOut(x) && !b.result;
     return (
       <button type="button" key={o.id + (anim || float ? last!.id : '')} style={tc} disabled={isOut(x) || !!b.result} aria-pressed={sel} aria-label={`Target ${n}, ${x.hpCur} of ${hpMaxOf(x)} HP`}
-        className={`fig ${anim} ${isOut(x) ? 'down' : ''} ${isTarget && attack && last!.ko ? 'ko' : ''} ${k === b.turn && !b.result ? 'turn' : ''} ${sel ? 'sel' : ''}`}
+        className={`fig ${anim} ${isOut(x) ? 'down' : ''} ${struck && isOut(x) ? 'ko' : ''} ${k === b.turn && !b.result ? 'turn' : ''} ${sel ? 'sel' : ''}`}
+        data-attacker={isActor || undefined} data-defender={isTarget || undefined}
         onClick={() => setUi({ target: o.id })}>
         {sel ? <i className="aim" aria-hidden="true">▼</i> : null}
         {float ? <i className={`float ${last!.heal ? 'heal' : !last!.hit ? 'miss' : last!.crit ? 'crit' : 'dmg'}`}>{float}</i> : null}
-        {isTarget && landed ? <><i className="burst" /><i className="ring" />{phys ? <i className="slash" /> : null}</> : null}
+        {isTarget && last?.heal ? <i className="restore-wave" aria-hidden="true">✦</i> : null}
+        {struck ? <><i className="impact-rays" aria-hidden="true">{Array.from({ length: last.crit ? 12 : 7 }, (_, i) =>
+          <i key={i} style={{ transform: 'rotate(' + i * 360 / (last.crit ? 12 : 7) + 'deg)' }} />)}</i><i className="burst" /><i className="ring" />{phys ? <i className="slash" /> : null}</> : null}
         <Avatar c={x} size={size} />
         <span>{x.status ? STATUS[x.status].g + ' ' : ''}{n}</span>
         <HpBar cur={x.hpCur} max={hpMaxOf(x)} />
@@ -813,8 +856,8 @@ function Stage({ b }: { b: Battle }) {
       <div key={'team' + quake('enemy')} className={`side team ${quake('enemy') ? 'quake' : ''} ${big ? 'big' : ''}`}>{team.map(([o, k]) => fig(o, k))}</div>
       <div key={'foes' + quake('team')} className={`side foes ${quake('team') ? 'quake' : ''} ${big ? 'big' : ''}`}>{foes.map(([o, k]) => fig(o, k))}</div>
       {/* Special moves fly across with a trail; physical moves land as a slash on the target instead. */}
-      {attack && last!.d20 != null && !phys ? ['', 't1', 't2'].map(t => <i key={last!.id + t} style={tc} className={`zap ${t} ${last!.actorSide === 'team' ? 'to-r' : 'to-l'}`} />) : null}
-      {attack && last!.hit && last!.crit ? <i key={'crit' + last!.id} className="critflash" /> : null}
+      {attack && (last.d20 != null || last.area) && !phys ? <div key={last.id} className="trail-host" style={tc}><MoveTrail /></div> : null}
+      {attack && landed && last!.crit ? <i key={'crit' + last!.id} className="critflash" /> : null}
     </div>
   );
 }
@@ -850,6 +893,7 @@ export default function BattleView() {
           </div>
           {b.xp.some(z => z.fin) ? <p className="small muted" style={{ margin: 0 }}>★ Finishing blow: +15% XP</p> : null}
         </> : null}
+        <button className="btn sm" onClick={() => { setUi({ tab: 'log' }); window.scrollTo(0, 0); }}>View battle replay</button>
         <p className="muted small">HP and PP changes are saved to each sheet.{b.result === 'win' && s.loot.lines.length ? ' Loot was rolled for the defeated Pokémon.' : ''}{dm ? '' : ' Dennis will take the team onward.'}</p>
         {dm ? (
           <div className="row" style={{ justifyContent: 'center' }}>
@@ -884,6 +928,7 @@ export default function BattleView() {
       <div id="hitslot" />
       <FieldCard b={b} />
       {panel}
+      {!b.result && s.dungeon.state === 'in' && s.dungeon.map && <Minimap m={s.dungeon.map} floor={s.dungeon.floor} battle />}
       {/* The stage already shows everyone's HP, so players start with these folded to save scrolling. */}
       <details className="card" open={dm}>
         <summary>Foes{upNext.length ? <span className="small muted" style={{ fontWeight: 400 }}> · Up next: {upNext.join(', ')}</span> : null}</summary>

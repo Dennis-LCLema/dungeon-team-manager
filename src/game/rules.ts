@@ -439,7 +439,11 @@ const TM_VALUE: Record<string, number> = { c: 300, u: 500, r: 900, l: 2000, g: 5
 export function tmDef(id: string, name?: string): ItemDef {
   const m = dexReady() ? dex().m[id] : null, r = tmRarity(id);
   if (!m) return { id: 'tm', n: name || 'TM', cat: 'tm', r: 'u', v: 500, d: 'Teaches a move.', fx: { tm: id } };
-  return { id: 'tm', n: 'TM ' + m[0], cat: 'tm', r, v: TM_VALUE[r], d: `Use: learn ${m[0]} (${T(m[1])}, ${m[2]}${m[3] ? ', power ' + m[3] : ''}).${HOMEBREW[id] ? ' Homebrew: ' + m[5] : ''}`, fx: { tm: id } };
+  const move = toTableMove(getMove(id));
+  const uses = move.ppMax == null ? 'Unlimited PP' : move.ppMax + ' PP per battle';
+  const details = [T(move.type), move.cls, move.power ? 'Power ' + move.power : '', move.dice, uses].filter(Boolean);
+  return { id: 'tm', n: 'TM ' + m[0], cat: 'tm', r, v: TM_VALUE[r],
+    d: details.join(' · ') + (HOMEBREW[id] ? '. Homebrew: ' : '. ') + move.desc, fx: { tm: id } };
 }
 export function defOf(it: { itemId?: string; tm?: string; name?: string } | null | undefined): ItemDef | null {
   if (!it) return null;

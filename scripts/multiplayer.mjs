@@ -1,0 +1,192 @@
+// Local only. The client never contacts real Firebase or the live Worker.
+import assert from 'node:assert/strict'
+import {createServer} from 'vite'
+import {chromium} from 'playwright'
+const server=await createServer({server:{host:'127.0.0.1',port:5286,hmr:false}})
+await server.listen()
+let browser
+try{
+browser=await chromium.launch({headless:true})
+const {default:worker}=await server.ssrLoadModule('/worker/ai-relay.js')
+const pages=[],docs={},errors=[]
+let queue=Promise.resolve()
+function save(writes,guard){
+  if(guard && (docs[guard.path]?.rev||0)!==guard.rev)return docs[guard.path]
+  for(const {path,body} of writes){if(body)docs[path]=body;else delete docs[path]}
+  const payload=structuredClone({docs,paths:writes.map(w=>w.path)})
+  queue=queue.then(()=>Promise.all(pages.map(async(p,i)=>{
+    await new Promise(r=>setTimeout(r,15+i*16))
+    await p.evaluate(x=>window.receive(x),payload)
+  })))
+  return null
+}
+const names=['Dennis','Luis','Juan']
+for(const [i,name] of names.entries()){
+ const p=await browser.newPage({viewport:{width:[1180,375,414][i],height:890}})
+ p.setDefaultTimeout(15000)
+ p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
+ await p.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:')?r.continue():r.abort())
+ await p.route('**/play',async route=>{
+   const req=route.request()
+   const response=await worker.fetch(new Request(req.url(),{method:req.method(),headers:{Origin:'http://localhost:5286'},body:req.postData()}),{GAME_CODE:'isolated-table'})
+   const data=await response.text()
+   if(name==='Juan' && req.method()==='POST' && JSON.parse(req.postData()).action.kind==='initiative')await new Promise(r=>setTimeout(r,280))
+   if(!response.ok)errors.push(data)
+   await route.fulfill({status:response.status,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type'},body:data})
+ })
+ await p.exposeFunction('sendWrites',save)
+ await p.goto(server.resolvedUrls.local[0])
+ await p.locator('.who').waitFor()
+ await p.evaluate(async({name,docs})=>{
+  const {G,update,setUi,blankShared}=await import('/src/game/store.ts')
+  const {startSync}=await import('/src/game/sync.ts')
+  const {createChar,addItemTo,toTableMove}=await import('/src/game/rules.ts')
+  const {buildEnemy,startBattle}=await import('/src/game/battle.ts')
+  const {getMove}=await import('/src/game/dex.ts')
+  const {ITEM_BY_ID}=await import('/src/game/data.ts')
+  localStorage.setItem('pmd-game-code',JSON.stringify('isolated-table'))
+  if(name==='Dennis'){
+    const base=blankShared()
+    const chars=['Luis','Juan'].map((player,i)=>{
+     const c=createChar('Riolu',['River','Scout'][i],player,5)
+     c.scores={atk:18,spa:18,def:14,spd:14,spe:i?10:18,heart:12}
+     c.persona={nature:'',demeanor:''}
+     c.hpCur=14
+     c.moves=['recover','swift'].map(n=>toTableMove(getMove(n)))
+     c.equipped=['recover','swift']
+     addItemTo(c.items,ITEM_BY_ID.sitrus,1)
+     return c
+    })
+    window.seed=Object.fromEntries([...chars.map(c=>['chars/'+c.id,c]), ...Object.entries({game:'game/current', dungeon:'game/dungeon',loot:'game/loot',world:'game/world',storage:'game/storage',log:'game/log',users:'config/users',rules:'config/rules'}).map(([k,path])=>[path,base[k]])])
+    Object.assign(docs,window.seed)
+    window.begin=()=>update(s=>{
+      const enemy=buildEnemy('Zubat',1,false,'enemy')
+      enemy.hpCur=enemy.hpMax=18
+      enemy.moves=[{...toTableMove(getMove('swift')),dice:'1d4'}]
+      startBattle(s.chars.map(c=>c.id),[enemy],null,'normal')
+    })
+  }
+  const sub={}
+  const snap=(d,path)=>({exists:!!d[path],data:()=>d[path]})
+  const notify=(d,key)=>sub[key]?.(key==='chars'?{docs:Object.keys(d).filter(k=>k.startsWith('chars/')).map(k=>snap(d,k))}:snap(d,key))
+  const ref=path=>({set:body=>window.sendWrites([{path,body}]),delete:()=>window.sendWrites([{path,body:null}]),onSnapshot:cb=>{sub[path]=cb;notify(docs,path)}})
+  window.receive=({docs,paths})=>{for(const path of new Set(paths.map(k=>k.startsWith('chars/')?'chars':k)))notify(docs,path)}
+  startSync({collection:()=>({...ref('chars'),doc:id=>ref('chars/'+id)}),doc:ref,commit:window.sendWrites})
+  setUi({meName:name,tab:name==='Dennis'?'battle':'play'})
+  window.state=()=>({b:G().game.battle,c:G().chars,r:G().game.replays,l:G().loot})
+  window.seen=[]
+  const observer=new MutationObserver(()=>{const cv=document.querySelector('.combat-fx');if(!cv||cv.dataset.tested)return
+    cv.dataset.tested='y'
+    const id=G().game.battle?.last?.id
+    const check=()=>{if(!cv.isConnected)return;const ctx=cv.getContext('2d');if(ctx.getImageData(0,0,cv.width,cv.height).data.some(n=>n))window.seen.push(id);else requestAnimationFrame(check)}
+    requestAnimationFrame(check)
+  })
+  observer.observe(document.body,{childList:true,subtree:true})
+ },{name,docs})
+ if(!i)Object.assign(docs,await p.evaluate(()=>window.seed))
+ pages.push(p)
+}
+const [dm,luis,juan]=pages
+async function sync(tag){
+ await queue
+ const states=await Promise.all(pages.map(p=>p.evaluate(()=>window.state())))
+ for(const [i,s] of states.entries()){
+  assert.deepStrictEqual(s,states[0],tag+' diverged on '+names[i])
+  if(await pages[i].evaluate(()=>document.documentElement.scrollWidth>innerWidth)){
+ console.log('overflow',tag,i,await pages[i].evaluate(()=>[...document.querySelectorAll('*')].filter(el=>el.getBoundingClientRect().right>innerWidth).map(e=>e.className).slice(0,8)))
+ throw Error('Horizontal overflow on '+names[i])}
+ }
+ const {b,c}=states[0]
+ console.log(tag,b?.round,b?.turn,c.map(x=>[x.hpCur,x.items.length,x.moves.slice(0,2).map(m=>m.ppCur)]),b?.enemies[0].hpCur)
+ return states[0]
+}
+async function advance(tag,act){
+ const rev=docs['game/current'].rev||0
+ await act()
+ await dm.waitForFunction(old=>window.state().b?.log?.[0]!==old,previous,{timeout:1800}).catch(()=>{})
+ for(let i=0;i<100&&(docs['game/current'].rev||0)===rev;i++)await new Promise(r=>setTimeout(r,50))
+ assert.notEqual(docs['game/current'].rev||0,rev,tag+' did not commit '+errors)
+ const result=await sync(tag)
+ previous=result.b?.log?.[0]
+ return result
+}
+let previous
+const button=(p,name)=>p.getByRole('button',{name,exact:true}).first().click()
+await dm.evaluate(async()=>{const {update}=await import('/src/game/store.ts'),{addItemTo}=await import('/src/game/rules.ts'),{ITEM_BY_ID}=await import('/src/game/data.ts');update(s=>{const hero=s.chars.find(c=>c.player==='Luis');for(const k of ['marianponcho','dawnwand','powerband'])addItemTo(hero.items,ITEM_BY_ID[k],1)})})
+await luis.waitForFunction(()=>window.state().c.find(c=>c.player==='Luis').items.length===4)
+await luis.evaluate(async()=>{const {setUi}=await import('/src/game/store.ts');setUi({activeId:window.state().c.find(c=>c.player==='Luis').id,tab:'sheet'})})
+const bag=luis.locator('details.card').filter({has:luis.locator('.trade-row')}).last()
+await bag.evaluate(el=>el.open=true)
+for(const name of ['Marian Poncho','Dawn Wand']){
+ for(let i=0;i<4;i++){const ok=luis.getByRole('button',{name:/Got it|Awesome/}).first();if(await ok.isVisible())await ok.click()}
+ const eq=luis.locator('.trade-row').filter({hasText:name}).getByText('Equip',{exact:true})
+ await eq.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+ await eq.click()
+}
+if(await luis.getByRole('button',{name:'Got it'}).isVisible())await luis.getByRole('button',{name:'Got it'}).click()
+const hold=luis.locator('.trade-row').filter({hasText:'Power Band'}).getByText('Hold',{exact:true})
+await hold.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+await hold.click()
+await dm.waitForFunction(()=>window.state().c.some(c=>c.armor?.itemId==='marianponcho'&&c.weapon?.itemId==='dawnwand'))
+assert(await luis.locator('.held .poncho').isVisible())
+await luis.locator('.held .poncho').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+
+await luis.locator('.avatar.pic:has(.worn-gear)').first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+
+await luis.evaluate(async()=>{const {setUi}=await import('/src/game/store.ts');setUi({tab:'play'})})
+await advance('intro',()=>dm.evaluate(()=>window.begin()))
+await advance('manual',()=>button(luis,"I'll roll my own"))
+await advance('auto',()=>button(juan,'Auto-roll'))
+assert(await dm.getByText('Begin battle',{exact:true}).isDisabled())
+await advance('d20',async()=>{const input=dm.locator('input[aria-label*="River"]').first();await input.fill('20');await input.press('Enter')})
+let state=await advance('start',()=>button(dm,'Begin battle'))
+for(const pg of pages)assert.equal(await pg.locator('.stage .worn-gear > svg').count(),3)
+await dm.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
+
+for (const page of pages){
+ const planner=page.locator('.planner')
+ await planner.locator('> summary').click()
+ assert.equal(await planner.locator('.plan-move').count(),state.c.reduce((n,c)=>n+c.equipped.length,0))
+ assert.equal(await planner.locator('button').count(),0)
+ await planner.getByRole('searchbox').fill('Juan')
+ assert.equal(await planner.locator('.plan-move').count(),state.c.find(c=>c.player==='Juan').equipped.length)
+ await planner.locator('.plan-move summary').first().click()
+ await planner.getByRole('searchbox').fill('')
+ assert.equal(await planner.locator('.plan-good').count(),0)
+
+}
+assert.deepStrictEqual(await sync('inspect'),state)
+const played=new Set(),seen=[]
+for(let n=0;!state.b.result&&n<14;n++){
+ const b=state.b,id=b.order[b.turn].id,hero=state.c.find(c=>c.id===id),p=hero?.player==='Luis'?luis:hero?juan:dm
+ const move=!hero?'Auto turn':!played.has(id)?p===luis?'Use item':'Recover':'Swift'
+ if(hero&&!played.has(id)){
+
+
+ }
+ played.add(id)
+ if(move==='Use item')await p.locator('.commands button').filter({hasText:'Bag'}).click()
+ const other=p===luis?juan:luis
+ assert.equal(await other.locator('.movegrid').count(),0)
+ state=await advance(move,()=>move==='Use item'||move==='Auto turn'?button(p,move):p.locator('.mv').filter({hasText:move}).first().click())
+ if(move==='Use item'){assert.equal(state.c.find(c=>c.id===id).items.length,0);assert(state.c.find(c=>c.id===id).hpCur>hero.hpCur)}
+ if(move==='Recover'){const x=state.c.find(c=>c.id===id);assert.equal(x.moves[0].ppCur,hero.moves[0].ppCur-1);assert(x.hpCur>hero.hpCur);for(const pp of pages)assert.equal(await pp.locator(".planner .plan-empty").count(),1)}
+ const hit=state.b.last.id
+ await Promise.all(pages.map(p=>p.waitForFunction(id=>window.seen.includes(id),hit,{timeout:3500})))
+ seen.push(hit)
+}
+assert.equal(state.b.result,'win')
+assert.equal(played.size,3)
+assert(state.b.xp.length===2)
+assert(seen.length===new Set(seen).size)
+console.log('Verified animation IDs',seen.length,'on all clients')
+await advance('close',()=>button(dm,'End battle'))
+await advance('new encounter',()=>dm.evaluate(()=>window.begin()))
+await Promise.all([luis,juan].map(p=>button(p,'Auto-roll')))
+await new Promise(r=>setTimeout(r,900))
+const final=await sync('simultaneous rolls')
+console.log('waiting',final.b.order.filter(o=>o.wait).length)
+assert(!final.b.order.some(o=>o.wait))
+assert.deepStrictEqual(errors,[])
+}finally{await browser?.close();await server.close()}
+

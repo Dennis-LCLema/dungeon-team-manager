@@ -1,3 +1,4 @@
+import { Table } from '../components/Table';
 import { BattleMoves } from '../components/TeamMoves';
 import { BattleFX } from '../components/BattleFX';
 import { submit } from '../game/submit';
@@ -934,6 +935,7 @@ export default function BattleView() {
         </div>
         <div className="battle-panel">{panel}</div>
       </div>
+      {!b.result && <Table battle />}
       <BattleMoves />
       <FieldCard b={b} />
       {!b.result && s.dungeon.state === 'in' && s.dungeon.map && <Minimap m={s.dungeon.map} floor={s.dungeon.floor} battle />}

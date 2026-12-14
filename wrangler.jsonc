@@ -1,10 +1,11 @@
 // Cloudflare deploys the AI relay (worker/ai-relay.js) from this repo on every push.
-// The game site itself is served by GitHub Pages, so no site files are uploaded here.
+// GitHub Pages remains the live site. Only preview Workers serve the bundled app.
 // The relay's two secrets (ANTHROPIC_API_KEY, GAME_CODE) are set in the Cloudflare dashboard, never in this file.
 {
   "name": "dungeon-team-manager",
   "main": "worker/ai-relay.js",
   // Enable isolated branch builds without production credentials.
-  "previews": {},
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
+  "previews": { "vars": { "APP_ENV": "preview" } },
   "compatibility_date": "2025-01-01"
 }

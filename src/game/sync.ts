@@ -5,6 +5,7 @@
    A battle change goes out at once, together with the HP and PP it changed, as one all-or-nothing commit that the
    database only accepts if nobody changed the battle first (where the database supports it: Firebase does).
    So a move is never half-applied, and a phone that was asleep can't overwrite newer turns with an old one. */
+import { connectTable } from './table';
 import { combineRolls } from './initiative';
 import { G, getUi, remote, replaceFromRemote, setLocalChangeHandler, setRemote, toast, trimLog } from './store';
 import type { Char, LogEntry, Shared, SharedDocKey } from './types';
@@ -261,7 +262,10 @@ function watchChars() {
   });
 }
 
+let started = false;
 export async function initSync() {
+  if(started) return;
+  started=true;
   let database: any;
   if (window.claude?.use) {
     try { database = await window.claude.use('db'); } catch { database = null; }
@@ -273,7 +277,7 @@ export async function initSync() {
   } else {
     const code = gameCode();
     if (!FIREBASE_CONFIG || !code) return;
-    try { database = await firebaseDb(code); } catch { toast('Could not reach the shared team. Check your internet, then reload.', 'bad'); return; }
+    try { database = await firebaseDb(code); connectTable(database); } catch { toast('Could not reach the shared team. Check your internet, then reload.', 'bad'); return; }
   }
   startSync(database);
 }

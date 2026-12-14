@@ -7,7 +7,8 @@ import { STUNT_EFFECTS } from './battle';
 import { TIER, lootLine } from './rules';
 import type { LootLine } from './types';
 
-export const AI_URL = 'https://dungeon-team-manager.dennyslema441.workers.dev/';
+import { relay as AI_URL } from './environment';
+export { AI_URL };
 
 const TABLE = `You help a Dungeon Master run a friendly, PG-13 tabletop game. The players are Pokémon exploring dungeons, and the game uses D&D 5e-style ability checks. Keep everything suitable for a table of friends.
 Writing style: short, punchy and exciting, like a video game's battle text. Plain words, strong verbs, PG-13.

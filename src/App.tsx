@@ -1,3 +1,5 @@
+import { TableLink } from './components/Table';
+import { Connection } from './components/Connection';
 import { SettingsMenu } from './components/Music';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AttackPopup, Announce, EventOverlay, Modal, Toasts } from './components/Overlays';
@@ -241,6 +243,8 @@ export default function App() {
           </SettingsMenu>
         </div>
       </header>
+      <TableLink />
+      <Connection />
       {dexState === 'ready' ? <Shell /> : (
         <main className="gutter"><div className="loading">
           {dexState === 'loading' ? <><span className="spin" /> Loading the Pokédex…</> : <><p>{dexState}</p><button className="btn" onClick={() => location.reload()}>Reload</button></>}

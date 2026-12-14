@@ -6,7 +6,7 @@ import { Poncho } from './Poncho';
 const fits = new Map<string, number[]>();
 export function fitGear(img: HTMLImageElement) {
   const src = img.currentSrc;
-  if (!src.startsWith('data:image/') || !img.parentElement) return;
+  if ((!src.startsWith('data:image/') && !src.startsWith(location.origin + '/')) || !img.parentElement) return;
   let fit = fits.get(src);
   if (!fit) {
     const canvas = document.createElement('canvas');

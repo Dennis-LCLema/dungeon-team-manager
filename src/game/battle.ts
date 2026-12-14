@@ -54,10 +54,11 @@ export function buildEnemy(sp: string, level: number, shadow: boolean, side: 'en
 }
 
 // surprise: 'normal' | 'ambush' (foes caught the team off guard) | 'jump' (the team got the jump on the foes)
-function initRoll(x: Fighter, isTeam: boolean, surprise: string) {
+function initRoll(x: Fighter, isTeam: boolean, surprise: string, pending = false) {
   const ab = abilityOf(x);
   const mod = M(x, 'spe') + (heldFx(x).init || 0) + (ab === 'limber' ? 2 : 0) + (ab === 'unburden' && !x.held ? 3 : 0) + (ab === 'heavy-metal' ? -2 : 0) + 2 * treeFx(x, 'init');
   const dis = (surprise === 'ambush' && isTeam && ab !== 'inner-focus') || (surprise === 'jump' && !isTeam);
+  if (pending) return { init: 0, r1: 0, r2: dis ? 0 : null, mod };
   const r1 = roll(20), r2 = dis ? roll(20) : null, d = dis ? Math.min(r1, r2!) : r1;
   return { init: d + mod, r1, r2, mod };
 }
@@ -74,7 +75,9 @@ const byInit = (p: OrderEntry, q: OrderEntry) => q.init - p.init || Number(q.ref
 export function setInitRoll(id: string, d20: number) {
   const b = BT(), o = b?.order.find(x => x.id === id), x = bGet(o);
   if (!b || !o || !x || b.phase !== 'intro' || !isDM()) return;
-  o.r1 = clampN(Math.round(d20) || 1, 1, 20);
+  if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) return;
+  delete o.manual;
+  o.r1 = d20;
   o.r2 = null;
   o.init = o.r1 + o.mod;
   delete o.wait;
@@ -82,21 +85,27 @@ export function setInitRoll(id: string, d20: number) {
   blog(`${nameOf(x)} rolled initiative with real dice: ${o.r1}${fmt(o.mod)} = ${o.init}.`);
 }
 
-/** A player answers the initiative question for one of their Pokémon: the app's roll, or real dice. Remembered for next time. */
+/** A player answers the initiative question for one of their Pokémon: the app's roll, or real dice. Independent of the player’s attack dice preference. */
 export function chooseInit(id: string, own: boolean) {
   const b = BT(), o = b?.order.find(x => x.id === id), x = bGet(o) as Char | null;
   if (!b || !o || !x || b.phase !== 'intro' || !o.wait || !controls(o)) return;
-  if (x.player) (G().rules.dice ||= {})[x.player.toLowerCase()] = own;
-  if (own) { blog(`${nameOf(x)} will roll initiative with real dice.`); return; }
+  if (own) {
+    if (o.manual) return;
+    o.manual = true;
+    blog(`${nameOf(x)} will roll initiative with real dice.`);
+    return;
+  }
+  if (G().rules.ownDice && !isDM()) return;
+  delete o.manual;
+  Object.assign(o, initRoll(x, true, b.surprise));
   delete o.wait;
   b.order.sort(byInit);
   blog(`${nameOf(x)} rolled initiative: ${o.r2 != null ? `${Math.min(o.r1, o.r2)} (lower of ${o.r1} and ${o.r2})` : o.r1}${fmt(o.mod)} = ${o.init}.`);
 }
-/** Start the fight. A hero still waiting on real dice keeps the roll the app made for it. */
 export function beginBattle() {
   const b = BT();
   if (!b || b.phase !== 'intro' || !isDM()) return;
-  b.order.filter(o => o.wait).forEach(o => { delete o.wait; blog(`${nameOf(bGet(o)!)}'s roll wasn't in, so the app rolled ${o.init}.`); });
+  if (b.order.some(o => o.wait)) return;
   b.phase = 'fight';
   blog('The battle begins!');
   if (isOut(bGet(b.order[b.turn]))) nextTurn();
@@ -107,11 +116,9 @@ export function startBattle(pcIds: string[], enemiesIn: Enemy[], room: Battle['r
   const pcs = pcIds.map(id => s.chars.find(x => x.id === id)).filter(Boolean) as Char[];
   const enemies: Enemy[] = JSON.parse(JSON.stringify(enemiesIn));
   const sp = (SURPRISE[surprise] ? surprise : 'normal') as Battle['surprise'];
-  // A hero's roll stays hidden until its player chooses: the app's roll, or real dice the DM types in. A player who chose
-  // the app's dice before skips the question.
-  const waits = (x: Char) => !!x.player && (s.rules.ownDice || s.rules.dice?.[x.player.toLowerCase()] !== false);
+  // Initiative is a fresh decision for each owned character in each encounter.
   const order: OrderEntry[] = [
-    ...pcs.map(x => Object.assign({ ref: 'pc' as const, id: x.id }, initRoll(x, true, sp), waits(x) ? { wait: true } : {})),
+    ...pcs.map(x => Object.assign({ ref: 'pc' as const, id: x.id }, initRoll(x, true, sp, !!x.player), x.player ? { wait: true } : {})),
     ...enemies.map(e => Object.assign({ ref: 'enemy' as const, id: e.id }, initRoll(e, e.side === 'npc', sp))),
   ].sort(byInit);
   s.chars.forEach(x => { x.megaOn = null; });
@@ -352,7 +359,7 @@ function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: 
   const going = bt?.lock?.[actor.id]?.move === mv.name;
   if (!striking && !going && mv.ppMax != null) { if (mv.ppCur <= 0) return null; mv.ppCur--; }
   const aTeam = onTeam(actor), fld = fieldFor(bt, aTeam);
-  const res: AttackResult = { id: uid(), actor: who, actorSide: aTeam ? 'team' : 'enemy', target: tn, move: T(mv.name), moveType: mv.type, cls: mv.cls, manual: !!manual };
+  const res: AttackResult = { id: uid(), actorId: actor.id, targetId: target.id, actor: who, actorSide: aTeam ? 'team' : 'enemy', target: tn, move: T(mv.name), moveType: mv.type, cls: mv.cls, manual: !!manual };
   const record = () => { if (bt) bt.last = res; return res; };
   const ab = abilityOf(actor), tab = abilityOf(target);
   if (mv.cls === 'status' || !mv.dice) {

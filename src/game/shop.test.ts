@@ -163,3 +163,36 @@ it('a TM sells from a bag for less than it is worth, guild gear stays in the gui
   const crew = questEvent(0, town, undefined, { kind: 'battle', scene: 'A crew blocks the alley.', types: [] }, 'Scraggy, Sandile');
   expect(crew.enemies!.every(e => /Scraggy|Sandile/.test(e.name))).toBe(true);
 });
+
+it('reprices from list value and validates the current shop offer before paying a seller', async () => {
+  const { sellOne } = await import('../components/Shop');
+  const { addItemTo } = await import('./rules');
+  setDex(JSON.parse(readFileSync('public/dex.json', 'utf8')));
+  const c = createChar('Riolu', 'Fang', 'Luis', 3);
+  const item = ITEM_BY_ID.sitrus;
+  addItemTo(c.items, item, 1);
+  setUi({ meName: 'Luis' });
+  update(s => {
+    s.chars = [c];
+    const shop = { stock: [{ ...lootLine(item, 'Shop', ''), price: 200 }], sellPct: 20 };
+    setShopOff(shop, 25);
+    setShopOff(shop, -30);
+    s.world.shop.test = shop;
+  });
+  expect(G().world.shop.test.stock[0].price).toBe(260);
+  const before = walletOf(G(), 'Luis'), offer = Math.round(Math.floor(item.v / 2) * 1.2);
+  const find = (s: ReturnType<typeof G>) => s.world.shop.test;
+  sellOne(find, c.id, item.n, offer - 1);
+  expect(walletOf(G(), 'Luis')).toBe(before);
+  sellOne(find, c.id, item.n, offer);
+  sellOne(find, c.id, item.n, offer);
+  expect(walletOf(G(), 'Luis')).toBe(before + offer);
+  expect(G().chars[0].items).toHaveLength(0);
+});
+
+it('previews unlimited and limited TM uses using the same rules as learning', () => {
+  setDex(JSON.parse(readFileSync('public/dex.json', 'utf8')));
+  expect(tmDef('tackle').d).toContain('Unlimited PP');
+  expect(tmDef('hyperbeam').d).toContain('1 PP per battle');
+  expect(tmDef('hyperbeam').d).toContain(getMove('hyperbeam').desc);
+});

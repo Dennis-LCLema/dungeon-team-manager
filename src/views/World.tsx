@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Avatar, InCharacter, RarChip, TypeChip, Types, run } from '../components/common';
-import { mapDecor, nodeDecor } from '../components/mapDecor';
-import { SellList, ShopDm, ShopList, sellTM, tmPrice } from '../components/Shop';
+import { mapDecor } from '../components/mapDecor';
+import { adjusted, PriceControls, traderPct, ShopDm, ShopList, sellTM, tmPrice } from '../components/Shop';
 import { CAST, RAR, ITEM_BY_ID, KIND, STARTER_QUESTS, TEAMS, TYPES, type CastMember, LAB_FLOORS, LAYERS, TCOL, labLvl, layerLvl, ringOf } from '../game/data';
 import { rollSurprise, startBattle, startRivalSpar } from '../game/battle';
 import { SHOP_KINDS, arriveLayer, exploreWild, layerClosed, layerNodes, nodeById, prepRun, rollHavenShop, rollDmShop, rollGuildShop, isGuild, questEvent, setShopOff, type QuestPlan, type WorldNode } from '../game/explore';
@@ -35,23 +35,24 @@ function WorldMap({ k, nodes, sel, onSel }: { k: number; nodes: WorldNode[]; sel
   const curve = (a: WorldNode, b: WorldNode) => {
     const mx = (a.pos[0] + b.pos[0]) / 2, my = (a.pos[1] + b.pos[1]) / 2 - 40;
     const d = `M${a.pos[0]} ${a.pos[1]} Q ${mx} ${my} ${b.pos[0]} ${b.pos[1]}`;
-    return <g key={a.id + b.id} fill="none" strokeLinecap="round"><path d={d} stroke="#0a0f1e" strokeOpacity=".45" strokeWidth="13" /><path d={d} stroke={P.glow} strokeOpacity=".65" strokeWidth="4" strokeDasharray="3 11" /></g>;
+    const active = sel !== here && [a.id, b.id].includes(sel);
+    return <g className={active ? 'route-active' : ''} opacity={active ? 1 : 0.38} key={a.id + b.id} fill="none" strokeLinecap="round"><path d={d} stroke="#0a0f1e" strokeOpacity=".45" strokeWidth="13" /><path d={d} stroke={P.glow} strokeOpacity=".65" strokeWidth="4" strokeDasharray="3 11" /></g>;
   };
   const votes: Record<string, string[]> = {};
   Object.entries(w.votes || {}).forEach(([p, id]) => { (votes[id] ||= []).push(p); });
   return (
-    <svg className="wmap" viewBox="0 0 1000 640" role="img" aria-label={`Map of ${L.n}`}>
+    <svg className="wmap" viewBox="0 0 1000 640" role="group" aria-label={`Map of ${L.n}`}>
       <defs>
         <linearGradient id={`wsky${k}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={P.sky} /><stop offset=".55" stopColor={P.mid} /><stop offset="1" stopColor={P.ground} /></linearGradient>
         <radialGradient id="wvig" cx=".5" cy=".45" r=".75"><stop offset=".55" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".55" /></radialGradient>
         <filter id="wglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" /></filter>
       </defs>
       <rect width="1000" height="640" fill={`url(#wsky${k})`} />
-      <g dangerouslySetInnerHTML={{ __html: mapDecor(k) + nodeDecor(k, nodes) }} />
+      <g dangerouslySetInnerHTML={{ __html: mapDecor(k) }} />
       <rect width="1000" height="640" fill="url(#wvig)" />
       {nodes.filter(n => n !== way).map(n => curve(way, n))}
       {stairs ? nodes.filter(n => n.kind === 'wild').map(n => curve(n, stairs)) : null}
-      {nodes.map(n => {
+      {nodes.map((n, index) => {
         const K = KIND[n.kind], ring = n.kind === 'haven' && n.t ? ringOf(n.t) : K.c, cleared = n.kind === 'rift' && w.rifts[n.id], [x, y] = n.pos, v = votes[n.id] || [];
         const pick = () => onSel(n.id);
         return (
@@ -60,12 +61,12 @@ function WorldMap({ k, nodes, sel, onSel }: { k: number; nodes: WorldNode[]; sel
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }}>
             <circle cx={x} cy={y} r="46" fill={ring} opacity=".22" filter="url(#wglow)" />
             <circle cx={x} cy={y} r="32" fill="#0a0f1e" fillOpacity=".86" stroke={cleared ? '#8a8f9c' : ring} strokeWidth={n.id === here ? 6 : 4} />
-            <text x={x} y={y + 11} textAnchor="middle" fontSize="30" fill={cleared ? '#8a8f9c' : ring}>{look(n).g}</text>
-            <text className="wlabel" x={x} y={y + 62} textAnchor="middle">{n.n}{cleared ? ' (sealed)' : ''}</text>
-            <text className="wsub" x={x} y={y + 84} textAnchor="middle">{look(n).sub}</text>
-            {n.id === here ? <g className="youhere"><rect x={x - 62} y={y - 68} width="124" height="24" rx="12" fill={P.glow} /><text x={x} y={y - 51} textAnchor="middle" fontSize="15" fontWeight="800" fill="#0a0f1e">TEAM IS HERE</text></g> : null}
-            {n.id === here ? <g className="party"><circle cx={x + 30} cy={y - 30} r="15" fill={P.glow} stroke="#0a0f1e" strokeWidth="3" /><text x={x + 30} y={y - 24} textAnchor="middle" fontSize="16" fontWeight="700" fill="#0a0f1e">{lootTeam().length}</text></g> : null}
-            {v.length ? <g><rect x={x - 70} y={n.id === here ? y - 96 : y - 62} rx="11" width={Math.min(150, 64 + v.length * 18)} height="22" fill="#0a0f1e" stroke={P.glow} /><text x={x - 60} y={n.id === here ? y - 80 : y - 46} fontSize="15" fill="#fff">Vote {v.map(p => p[0]).join(' ')}</text></g> : null}
+            <text className="place-icon" x={x} y={y + 11} textAnchor="middle" fontSize="30" fill={cleared ? '#8a8f9c' : ring}>{look(n).g}</text>
+            <text className="place-index" x={x} y={y + 15} textAnchor="middle" fill="#fff">{index + 1}</text>
+            <text className="wlabel" x={x} y={y + 60} textAnchor="middle"
+              textLength={n.n.length > 16 ? 205 : undefined} lengthAdjust="spacingAndGlyphs">{n.n}</text>
+            {n.id === here && <g className="youhere"><rect x={x - 54} y={y - 68} width="108" height="27" rx="13" fill={P.glow} /><text x={x} y={y - 48} textAnchor="middle" fontSize="18" fontWeight="800" fill="#0a0f1e">TEAM</text></g>}
+            {v.length > 0 && <g><circle cx={x + 30} cy={y - 26} r="16" fill="#fff" /><text x={x + 30} y={y - 20} textAnchor="middle" fontSize="17" fill="#101728">{v.length}</text></g>}
           </g>
         );
       })}
@@ -100,7 +101,7 @@ function Haggle({ id, k }: { id: string; k: number }) {
 function TmGacha({ k }: { k: number }) {
   const s = useGame(), who = me(), mine = s.chars.filter(owns), player = !!who && who.role !== 'dm';
   const [to, setTo] = useState(''), [last, setLast] = useState<{ id: string; n: string; tier: string } | null>(null);
-  const dest = (mine.find(c => c.id === to) || mine[0])?.id, price = gachaPrice(k), have = player ? walletOf(s, who!.name) : 0;
+  const dest = (mine.find(c => c.id === to) || mine[0])?.id, price = adjusted(gachaPrice(k), -(s.world.shop[s.world.at + '/gacha']?.off || 0)), have = player ? walletOf(s, who!.name) : 0;
   const pull = () => run(() => update(d => {
     const c = d.chars.find(x => x.id === dest && owns(x));
     if (!who || !c) throw new Error('Pick one of your Pokémon to get the TM.');
@@ -206,10 +207,8 @@ function DmShop() {
       <div className="row between"><h2 style={{ margin: 0 }}>🛒 {sh.name || 'Shop'}</h2>
         {dm ? <button className="btn sm" onClick={() => update(d => { delete d.world.shop.dm; })}>Close shop</button> : null}</div>
       {sh.note ? <p className="small" style={{ margin: '4px 0 8px' }}><i>“{sh.note}”</i></p> : null}
-      {sh.off ? <p className="small" style={{ margin: '4px 0 8px' }}><b>{sh.off}% off</b></p> : null}
       {dm ? <ShopDm find={d => d.world.shop.dm} /> : null}
       <ShopList find={d => d.world.shop.dm} />
-      <SellList />
     </section>
     </>
   );
@@ -228,13 +227,13 @@ function TmTrader() {
   });
   return (
     <>
-      <p className="small muted" style={{ marginTop: 0 }}>Sell a TM for 40% of its value, or pass it to another Pokémon. TMs in team storage: take one into a bag first.</p>
+      <p className="small muted" style={{ marginTop: 0 }}>Sell a TM at a base rate of 40%, or pass it to another Pokémon. TMs in team storage: take one into a bag first.</p>
       {rows.map(({ c, it, key }) => {
-        const others = s.chars.filter(x => x.id !== c.id), dest = to[key] || others[0]?.id, pr = tmPrice(defOf(it)?.v || 0);
+        const others = s.chars.filter(x => x.id !== c.id), dest = to[key] || others[0]?.id, pr = tmPrice(defOf(it)?.v || 0, traderPct(s));
         return (
           <div className="list-item small" key={key} style={{ flexWrap: 'wrap' }}>
-            <span className="grow"><b>{it.name}</b> ×{it.qty} <RarChip r={defOf(it)?.r} /> <span className="muted">· {nameOf(c)}'s bag</span></span>
-            <button className="btn sm" disabled={!pr} onClick={async () => { if (await ask(`Sell 1 ${it.name} for ${money(pr)}?`, 'Sell it')) sellTM(c.id, it.name); }}>Sell for {money(pr)}</button>
+            <span className="grow"><b>{it.name}</b> ×{it.qty} <RarChip r={defOf(it)?.r} /> <span className="muted">· {nameOf(c)}'s bag</span><span className="tm-description">{defOf(it)?.d}</span></span>
+            <button className="btn sm" disabled={!pr} onClick={async () => { if (await ask(`Sell 1 ${it.name} for ${money(pr)}?`, 'Sell it')) sellTM(c.id, it.name, pr); }}>Sell for {money(pr)}</button>
             {others.length ? <>
               <select aria-label={`Give ${it.name} to`} style={{ width: 'auto' }} value={dest} onChange={e => setTo({ ...to, [key]: e.target.value })}>{others.map(x => <option key={x.id} value={x.id}>{nameOf(x)}{x.player ? ` (${x.player})` : ''}</option>)}</select>
               <button className="btn sm" onClick={() => give(c.id, it.name, dest!)}>Give</button>
@@ -264,7 +263,7 @@ function Stores({ n, k }: { n: WorldNode; k: number }) {
   const go = (c: string) => {
     setPick(c);
     const to = c === 'main' ? n.id : `${n.id}/${c}`;
-    if (c !== 'main' && !['quests', 'gacha', 'trader'].includes(c) && !s.world.shop[to]) update(d => { d.world.shop[to] ||= { stock: stockFor(c) }; });
+    if (c !== 'main' && c !== 'quests' && !s.world.shop[to]) update(d => { d.world.shop[to] ||= { stock: ['gacha', 'trader'].includes(c) ? [] : stockFor(c) }; });
   };
   const rest = () => { update(d => { const own = d.chars.filter(owns); own.forEach(longRest); addLog(`${who!.name}'s Pokémon slept at the Explorers' Guild. HP, PP and assists are restored.`); }); toast('A free night at the Guild: your Pokémon are fully rested.'); };
   const busy = !!s.game.battle && !s.game.battle.result;
@@ -273,18 +272,19 @@ function Stores({ n, k }: { n: WorldNode; k: number }) {
       {guild && who && !dm ? <div className="row" style={{ margin: '8px 0', gap: 8, flexWrap: 'wrap' }}><button className="btn primary" disabled={busy || !s.chars.some(owns)} onClick={rest}>🛏️ Sleep at the Guild (free)</button><span className="small muted">Guild members lodge here for free.</span></div> : null}
       <h3>{guild ? 'Guild hall' : 'Stores'}</h3>
       {guild ? <p className="small muted" style={{ marginTop: 0 }}>Take jobs, buy guild-only gear and sleep for free. Everyday shops and TMs are at the market.</p> : null}
-      <div className="row" role="tablist" aria-label="Stores" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-        {list.map(([c, label]) => <button key={c} role="tab" aria-selected={cur === c} className={`btn sm ${cur === c ? 'primary' : ''}`} onClick={() => go(c)}>{label}</button>)}
-      </div>
+      <label className="store-select">Choose a destination
+        <select value={cur} onChange={e => go(e.target.value)}>
+          {list.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      {cur === 'gacha' || cur === 'trader' ? <PriceControls key={key} side={cur === 'gacha' ? 'buy' : 'sell'} find={d => d.world.shop[key]} /> : null}
       {cur === 'quests' ? <QuestCard /> : cur === 'gacha' ? <TmGacha k={k} /> : cur === 'trader' ? <TmTrader /> : null}
       {stocked ? <>
         {cur === 'guild' ? <p className="small muted" style={{ marginTop: 0 }}>Guild-only gear. You won't find it in any market.</p> : null}
-        {shop?.off ? <p className="small" style={{ margin: '0 0 8px' }}><b>{shop.off}% off this visit.</b></p> : null}
         {shop && shop.off == null && dm ? <Haggle key={'h' + key} id={key} k={k} /> : null}
         {shop && dm ? <ShopDm key={'d' + key} find={d => d.world.shop[key]} /> : null}
         {shop ? <ShopList key={'l' + key} find={d => d.world.shop[key]} />
           : <button className="btn" onClick={() => update(d => { d.world.shop[key] ||= { stock: stockFor(cur) }; })}>Walk in</button>}
-        {guild ? null : <SellList />}
       </> : null}
     </>
   );
@@ -350,7 +350,7 @@ function AreaPanel({ n, k }: { n: WorldNode; k: number }) {
             <p className="small">{ev.done ? 'Added to the loot.' : ''}</p>
             {!ev.done && dm ? <button className="btn primary" onClick={() => areaEv(e2 => { e2.done = true; if (e2.item) addLoot([e2.item]); })}>Add to loot</button> : null}
           </> : null}
-          {ev.kind === 'merchant' ? <>{ev.off ? <p className="small" style={{ margin: '0 0 6px' }}><b>{ev.off}% off</b></p> : null}{dm ? <ShopDm find={d => d.world.area[n.id]} /> : null}<ShopList find={d => d.world.area[n.id]} /></> : null}
+          {ev.kind === 'merchant' ? <>{dm ? <ShopDm find={d => d.world.area[n.id]} /> : null}<ShopList find={d => d.world.area[n.id]} /></> : null}
           {ev.kind === 'rescue' ? (ev.done ? <p className="small">The Pokémon is safe. It thanks the team.</p> : <>
             <p className="small">Reward: {ev.xp} XP each and {money(ev.poke)}.</p>
             {dm ? <button className="btn primary" onClick={() => areaEv(e2 => {
@@ -691,17 +691,21 @@ export default function WorldView() {
   Object.entries(w.votes || {}).forEach(([p, id]) => { (votes[id] ||= []).push(p); });
   const myVote = me() && w.votes[me()!.name];
   const dg = s.dungeon;
-  const onSel = (id: string) => { setSel(id); setTimeout(() => document.querySelector('.place.sel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 0); };
-  const travel = (id: string) => update(d => {
-    if (d.dungeon.state !== 'idle') { toast('Finish or leave the current run first.', 'bad'); return; }
-    if (d.game.battle && !d.game.battle.result) { toast('Finish the battle first.', 'bad'); return; }
-    const n = nodeById(id);
-    if (!n) return;
-    d.world.at = n.id; d.world.votes = {};
-    if (n.kind === 'haven') { Object.keys(d.world.shop).forEach(x => { if (x.startsWith(n.id + '/')) delete d.world.shop[x]; }); if (isGuild(n)) d.world.shop[n.id + '/guild'] = { stock: rollGuildShop() }; else d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) }; }
-    if (n.kind === 'wild' || n.kind === 'town') delete d.world.area[n.id];
-    addLog(`The team traveled to ${n.n}.`);
-  });
+  const onSel = (id: string) => setSel(id);
+  const selected = nodes.find(n => n.id === sel) || here;
+  const travel = (id: string) => {
+    setSel('');
+    update(d => {
+      if (d.dungeon.state !== 'idle') { toast('Finish or leave the current run first.', 'bad'); return; }
+      if (d.game.battle && !d.game.battle.result) { toast('Finish the battle first.', 'bad'); return; }
+      const n = nodeById(id);
+      if (!n) return;
+      d.world.at = n.id; d.world.votes = {};
+      if (n.kind === 'haven') { Object.keys(d.world.shop).forEach(x => { if (x.startsWith(n.id + '/')) delete d.world.shop[x]; }); if (isGuild(n)) d.world.shop[n.id + '/guild'] = { stock: rollGuildShop() }; else d.world.shop[n.id] = { stock: rollHavenShop(d.world.layer, n.t) }; }
+      if (n.kind === 'wild' || n.kind === 'town') delete d.world.area[n.id];
+      addLog(`The team traveled to ${n.n}.`);
+    });
+  };
   const vote = (id: string) => update(d => { const nm = me()!.name; if (d.world.votes[nm] === id) delete d.world.votes[nm]; else d.world.votes[nm] = id; });
 
   const [view, setView] = useState<'map' | 'quests' | 'people'>('map');
@@ -755,7 +759,19 @@ export default function WorldView() {
         <div className="eyebrow" style={{ color: 'var(--lg)' }}>{k ? `Layer ${k} · below floor ${5 * k}` : 'The Surface'}</div>
         <h2 className="wtitle">{L.n}</h2>
         <p className="small wintro">{L.intro}</p>
-        <div className="wmapwrap"><WorldMap k={k} nodes={nodes} sel={sel} onSel={onSel} /></div>
+        <div className="wmapwrap"><WorldMap k={k} nodes={nodes} sel={selected.id} onSel={onSel} /></div>
+        <label className="map-picker">Destination
+          <select value={selected.id} onChange={e => onSel(e.target.value)}>
+            {nodes.map((n, index) => <option key={n.id} value={n.id}>{index + 1}. {n.n}{n.id === here.id ? ' (here)' : ''}</option>)}
+          </select>
+        </label>
+        <div className="map-focus" key={selected.id}>
+          <div><small>{look(selected).sub}{w.rifts[selected.id] ? ' · Sealed' : ''}</small>
+            <h2>{selected.n}</h2>{selected.d}</div>
+          {selected.id === here.id ? <b>Team is here</b> : dm
+            ? <button className="btn primary" onClick={() => travel(selected.id)}>Travel</button>
+            : <button className="btn" aria-pressed={myVote === selected.id} onClick={() => vote(selected.id)}>{myVote === selected.id ? 'Remove vote' : 'Vote'}</button>}
+        </div>
       </section>
       <DmShop />
       <div className="dgrid wgrid">

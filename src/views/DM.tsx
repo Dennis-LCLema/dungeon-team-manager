@@ -190,7 +190,7 @@ export default function DM() {
             <li>Item rarity rolls another d100 by level: levels 1–4 mostly Common, 5–10 more Uncommon, 11–16 Rare shows up, 17–20 Very rare and Legendary.</li>
             <li>Shadow Pokémon also have a 50% chance to drop a Shadow Shard. About 1 in 8 Uncommon or Rare drops is a TM.</li>
             <li>Chests always give an item and coins, with a 15% chance of a locked Treasure Box.</li>
-            <li>Money is Poké (₽). For D&amp;D prices, 1 gp = ₽ 100, 1 sp = ₽ 10, 1 cp = ₽ 1. Shops buy at half value.</li>
+            <li>Money is Poké (₽). For D&amp;D prices, 1 gp = ₽ 100, 1 sp = ₽ 10, 1 cp = ₽ 1. Shop payouts start at half value before adjustments.</li>
           </ul>
         </details>
       </section>

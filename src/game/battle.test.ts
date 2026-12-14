@@ -898,7 +898,7 @@ describe('per-battle PP, multi-hit, battle items, rivals and auto turns', () => 
     });
   });
 
-  it('a player chooses the app roll or real dice for initiative, and the app remembers', () => {
+  it('a player chooses the app roll or real dice for initiative, on every encounter', () => {
     const hero = createChar('Riolu', '', 'Juan', 3);
     const fight = () => update(s => { s.game.battle = null; startBattle([hero.id], [buildEnemy('Zubat', 3, false, 'enemy')], null, 'normal'); });
     const entry = () => G().game.battle!.order.find(o => o.id === hero.id)!;
@@ -908,16 +908,25 @@ describe('per-battle PP, multi-hit, battle items, rivals and auto turns', () => 
     expect(entry().wait).toBe(true); // first battle: asks
     update(() => chooseInit(hero.id, false));
     expect(entry().wait).toBeUndefined();
-    expect(G().rules.dice).toEqual({ juan: false });
+    expect(G().rules.dice).toBeUndefined();
+    update(s => { s.rules.dice = { juan: false }; });
     fight();
-    expect(entry().wait).toBeUndefined(); // remembered: the app rolls
-    update(s => { s.rules.dice = { juan: true }; });
-    fight();
-    expect(entry().wait).toBe(true); // real dice: waits for the DM to type it in
+    expect(entry().wait).toBe(true);
+    expect(entry().r1).toBe(0);
+    update(() => chooseInit(hero.id, true));
+    expect(entry().manual).toBe(true);
     setUi({ meName: 'Dennis' });
-    update(() => beginBattle()); // still waiting when the fight starts: the app's roll stands
-    expect(entry().wait).toBeUndefined();
+    update(() => beginBattle());
+    expect(G().game.battle!.phase).toBe('intro');
+    update(() => setInitRoll(hero.id, 14));
+    expect(entry().init).toBe(14 + entry().mod);
+    update(() => beginBattle());
     expect(G().game.battle!.phase).toBe('fight');
+    fight();
+    expect(entry().manual).toBeUndefined();
+    expect(entry().wait).toBe(true);
+    update(() => chooseInit(hero.id, false));
+    expect(entry().r1).toBeGreaterThan(0);
     update(s => { s.rules = { difficulty: 'normal' }; });
   });
 });

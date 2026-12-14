@@ -248,9 +248,9 @@ export function questEvent(k: number, node: WorldNode, questId: string | undefin
   return { ...base, kind: 'battle', enemies };
 }
 
-/** Set a shop's discount (0 to 100%), always from each item's first price, so changing it twice doesn't stack. */
+/** Set a shop's discount (negative for markup), always from each item's first price, so changing it twice doesn't stack. */
 export function setShopOff(sh: { stock: LootLine[]; off?: number }, off: number) {
-  sh.off = Math.max(0, Math.min(100, Math.round(off) || 0));
+  sh.off = Math.max(-100, Math.min(100, Math.round(off) || 0));
   sh.stock.forEach(l => { if (l.sold) return; l.base ??= l.price || 0; l.price = Math.round(l.base * (100 - sh.off!) / 100); });
 }
 

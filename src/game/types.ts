@@ -73,9 +73,9 @@ export interface Enemy extends Mon {
 export type Fighter = Char | Enemy;
 
 /** `wait`: this hero's initiative is hidden until its player picks the app's roll or rolls real dice for the DM to type in. */
-export interface OrderEntry { ref: 'pc' | 'enemy'; id: string; init: number; r1: number; r2: number | null; mod: number; wait?: boolean }
+export interface OrderEntry { ref: 'pc' | 'enemy'; id: string; init: number; r1: number; r2: number | null; mod: number; wait?: boolean; manual?: boolean }
 export interface AttackResult {
-  id: string; actor: string; actorSide: 'team' | 'enemy'; target: string; move: string; moveType: string;
+  id: string; actorId?: string; targetId?: string; actor: string; actorSide: 'team' | 'enemy'; target: string; move: string; moveType: string;
   status?: boolean; dc?: number; d20?: number; bonus?: number; total?: number; def?: number; defName?: string;
   hit?: boolean; crit?: boolean; fumble?: boolean; dmg?: number; eff?: number; adv?: boolean; extra?: string;
   ko?: boolean; hpLeft?: number; hpMax?: number; manual?: boolean; dis?: boolean; fx?: string;
@@ -144,8 +144,8 @@ export interface TrapResult { n: string; r: number; m: number; tot: number; ok: 
 /** A player asked a shop for an item it didn't show, with their d20 roll. The DM adds it or says no. */
 export interface ItemAsk { id: string; who: string; item: string; roll: number }
 /** Any shop: a haven's, one the DM opened, a wandering merchant, a Kecleon Shop in a dungeon. */
-export interface ShopBox { stock: LootLine[]; off?: number; name?: string; asks?: ItemAsk[]; /** What the shopkeeper says (AI-made shops). */ note?: string }
-export interface CellEv { off?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
+export interface ShopBox { stock: LootLine[]; off?: number; sellPct?: number; name?: string; asks?: ItemAsk[]; /** What the shopkeeper says (AI-made shops). */ note?: string }
+export interface CellEv { off?: number; sellPct?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
 export interface Cell { t: string; v?: boolean; done?: boolean; ev?: CellEv }
 export interface FloorMap {
   w: number; h: number; cells: Record<string, Cell>; edges: Record<string, number>; pos: string;
@@ -159,7 +159,7 @@ export interface Dungeon {
 export interface AreaEv {
   /** `scene` is just something happening, with nothing to roll yet. */
   kind: 'battle' | 'forage' | 'merchant' | 'rescue' | 'treasure' | 'scene'; roll: number; text: string; enemies?: Enemy[];
-  item?: LootLine; stock?: LootLine[]; xp?: number; poke?: number; done?: boolean; off?: number; asks?: ItemAsk[];
+  item?: LootLine; stock?: LootLine[]; xp?: number; poke?: number; done?: boolean; off?: number; sellPct?: number; asks?: ItemAsk[];
   /** The quest this encounter plays out. */ quest?: string;
 }
 export interface Announce { id: string; title: string; sub: string; tone: string }

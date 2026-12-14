@@ -359,13 +359,9 @@ fieldset[disabled] .filebtn{opacity:.45}
 .fig.buff .avatar{animation:buff 1s .15s}
 @keyframes buff{35%{box-shadow:0 0 0 4px var(--tc),0 0 26px 8px var(--tc);transform:scale(1.12)}}
 .fig.down .avatar{transform:rotate(78deg) translateY(8px);transition:transform .6s .8s}
-.zap{position:absolute;left:22%;top:62%;width:22px;height:22px;margin:-11px;border-radius:50%;z-index:2;pointer-events:none;background:radial-gradient(circle,#fff 0 30%,var(--tc) 55%,transparent 75%);box-shadow:0 0 18px 6px var(--tc);animation:zapR .4s .35s ease-in both}
-.zap.to-l{animation-name:zapL}
-@keyframes zapR{0%{opacity:0;left:22%;top:62%;transform:scale(.5)}15%{opacity:1}90%{opacity:1}100%{opacity:0;left:76%;top:30%;transform:scale(1.4)}}
-@keyframes zapL{0%{opacity:0;left:76%;top:30%;transform:scale(.5)}15%{opacity:1}90%{opacity:1}100%{opacity:0;left:22%;top:62%;transform:scale(1.4)}}
 .critflash{position:absolute;inset:0;z-index:4;background:#fff;pointer-events:none;animation:critflash .5s .7s ease-out both}
 @keyframes critflash{0%{opacity:0}15%{opacity:.75}100%{opacity:0}}
-@media (prefers-reduced-motion: reduce){.zap,.burst,.critflash,.ring,.slash{display:none}}
+@media (prefers-reduced-motion: reduce){.burst,.critflash,.ring,.slash{display:none}}
 
 .quiz{display:grid;gap:8px}
 .quiz .btn{text-align:left;white-space:normal;height:auto;padding:10px 12px;line-height:1.35}
@@ -388,8 +384,6 @@ body:not(.tips) .tip{display:none}
 .fig .slash::after{animation-name:slash2;animation-delay:.74s}
 @keyframes slash1{0%{opacity:1;transform:rotate(-40deg) scaleX(0)}60%{opacity:1;transform:rotate(-40deg) scaleX(1)}100%{opacity:0;transform:rotate(-40deg) scaleX(1.15)}}
 @keyframes slash2{0%{opacity:1;transform:rotate(40deg) scaleX(0)}60%{opacity:1;transform:rotate(40deg) scaleX(1)}100%{opacity:0;transform:rotate(40deg) scaleX(1.15)}}
-.zap.t1{width:14px;height:14px;margin:-7px;box-shadow:0 0 10px 3px var(--tc);animation-delay:.41s}
-.zap.t2{width:9px;height:9px;margin:-4.5px;box-shadow:0 0 8px 2px var(--tc);animation-delay:.47s}
 .side.quake{animation:quake .35s .72s}
 .side.quake.big{animation:quakebig .5s .72s}
 @keyframes quake{25%{transform:translate(-3px,1px)}50%{transform:translate(3px,-1px)}75%{transform:translate(-2px,0)}}
@@ -546,7 +540,7 @@ main,.tabs,.mobile-section{max-width:1000px}
 .mobile-section{display:none;margin:0 auto}
 .skip-link{position:fixed;left:16px;top:-100px;z-index:100;padding:12px 18px;background:var(--card);color:var(--ink);border:2px solid var(--accent);border-radius:10px}
 .skip-link:focus{top:12px}
-.team-hero,.welcome-hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(90deg,rgba(10,24,40,.94),rgba(10,24,40,.64)),url('./../public/backgrounds/overworld-0.webp') center 48%/cover;color:#fff;border-radius:22px;padding:30px;margin-bottom:24px}
+.team-hero,.welcome-hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(90deg,rgba(10,24,40,.94),rgba(10,24,40,.64)),url('/backgrounds/overworld-0.webp') center 48%/cover;color:#fff;border-radius:22px;padding:30px;margin-bottom:24px}
 .eyebrow{font:700 11px var(--f-body);letter-spacing:.17em;color:#f6d48a}
 .team-hero h1,.welcome-hero h1{font:600 clamp(27px,4.8vw,40px)/1.12 var(--f-display);letter-spacing:-.02em;margin:12px 0}
 .team-hero p,.welcome-hero p{color:#d1dce7;font-size:14px;margin:0;max-width:390px}
@@ -590,3 +584,75 @@ main,.tabs,.mobile-section{max-width:1000px}
   .team-stats span{font-size:11px}
   .team-hero{padding:22px 18px;margin-bottom:18px}
 }
+
+/* Keep transaction controls visible even when a description wraps. */
+.trade-tools,.trade-switch,.price-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end;margin:10px 0}
+.trade-switch{background:var(--chip);border-radius:13px;padding:4px}
+.trade-switch button{border:0;background:transparent}
+.trade-switch [aria-pressed=true]{background:var(--card);color:var(--accent);box-shadow:0 1px 4px #12244722}
+.kind-filter,.store-select{margin:10px 0;max-width:100%}
+.trade-tools .kind-filter{margin:0}
+.trade-tools input,.kind-filter select,.store-select select,.price-form input{min-height:44px;font-size:16px}
+.price-panel{padding:10px 12px;border-radius:12px;background:var(--soft);margin:10px 0}
+.price-panel .row{gap:18px;color:var(--accent)}
+.price-panel summary,.mapwrap~details summary,.loot summary{cursor:pointer;padding:7px 0;font-weight:600}
+.price-form button{grid-column:1/-1}
+.trade-row{flex-wrap:wrap;gap:8px;padding:12px 0}
+.trade-row .grow{flex:1 1 170px;overflow-wrap:anywhere}
+.trade-row .btn,.market .btn,.initwait .btn,.price-form button{min-height:42px}
+.trade-row del,.tm-description{display:block}
+.market label.row{flex-direction:row;align-items:center;min-height:40px}
+.market label.row input{width:18px;height:18px}
+.catlist .catrow{content-visibility:auto;contain-intrinsic-size:auto 100px}
+.initlist li{flex-wrap:wrap}
+.initlist li.me:has(.initwait){order:-1}
+.initlist .initwait{flex:1 1 220px}
+.initlist .initedit{width:72px;min-height:42px}
+@media(max-width:520px){.initlist .initwait{flex-basis:100%}.initwait button{flex:1}.trade-row .grow{flex-basis:100%}}
+
+/* A single highlighted path and a stationary team marker. */
+.wnode.here .youhere,.wnode.k-rift circle:first-child,.themed .mc.room.t-stairs{animation:none}
+.route-active path:last-child{animation:trace-route 1.1s ease-out}
+@keyframes trace-route{from{stroke-dashoffset:84;opacity:.18}}
+.map-focus{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 2px 0;font-size:14px;animation:arrive .28s ease-out}
+.map-focus h2{margin:2px 0}
+.map-focus small{display:block;margin-bottom:4px;color:var(--muted);font-weight:bold}
+.map-focus>b,.map-focus button{flex:none}
+.map-focus>b{color:var(--accent)}
+.map-picker,.place-index{display:none}
+.wmap .wlabel{font-size:21px}
+@media(max-width:620px){.map-focus{display:grid}
+  .wmap .wlabel,.wmap .place-icon{display:none}
+  .wmap .place-index{display:block;font:700 42px var(--f-display)}
+  .wnode circle:nth-child(2){r:48px}
+  .wmap .youhere{transform:translateY(-11px)}
+  .worldcard .map-picker{display:flex;margin-top:14px}
+  .map-picker select{font-size:16px;min-height:44px}
+  .map-focus h2{display:none}
+  .mobile-section select{min-width:0;max-width:70%;font-size:16px}
+  .topin .logo{white-space:normal;font-size:14px;line-height:1.1}
+  .wmap .wnode.sel circle:nth-child(2){stroke-width:9px}
+}
+.mapwrap.themed{container-type:inline-size;padding:22px 9px;isolation:isolate}
+.themed .map{--corridor:clamp(6px,3cqw,14px);--room:clamp(33px,calc((100cqw - 4 * var(--corridor) - 12px) / 5),58px)}
+.themed .cor.near{background:var(--dg-glow);box-shadow:0 0 8px var(--dg-glow)}
+.themed .mc.room.here{z-index:1;box-shadow:0 0 0 3px var(--gold),0 0 24px var(--dg-glow);animation:arrive .35s ease-out}
+.themed .here::before{content:"";position:absolute;inset:-5px;border:2px solid var(--dg-glow);border-radius:14px;pointer-events:none;animation:arrival-ring .85s ease-out both}
+.themed .mc.room.here>span{opacity:1}
+.themed .mc.room:not(:disabled){border-style:solid}
+.floor-readout{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin:12px 0 4px;font-size:14px;animation:arrive .3s ease-out}
+.floor-readout span{color:var(--muted)}
+@keyframes arrive{from{transform:translateY(6px);opacity:.45}}
+@keyframes arrival-ring{to{transform:scale(1.65);opacity:0}}
+
+/* Keep the effect layer outside the targeting hit boxes. */
+.trail-host{display:contents}
+.move-trail{position:absolute;inset:0;z-index:3;pointer-events:none}
+.move-trail i{position:absolute;width:18px;height:18px;margin:-9px;border-radius:50%;background:radial-gradient(#fff 10%,var(--tc) 66%,transparent);box-shadow:0 0 15px 5px var(--tc)}
+.impact-rays,.impact-rays>i,.restore-wave{position:absolute;left:50%;top:calc(var(--fs) / 2);pointer-events:none;z-index:2}
+.impact-rays>i{top:0;left:0}
+.impact-rays>i::before{content:"";display:block;position:absolute;width:3px;height:14px;border-radius:50%;background:white;box-shadow:0 0 7px 2px var(--tc);animation:scatter .46s .69s ease-out both}
+@keyframes scatter{from{transform:translateY(4px) scaleY(.2);opacity:0}20%{opacity:1}to{transform:translateY(50px) scaleY(.5);opacity:0}}
+.restore-wave{color:#caffdf;font:26px var(--f-display);text-shadow:0 0 9px #39d88c;animation:restore-rise 1s ease-out both}
+@keyframes restore-rise{from{transform:translate(-50%,0) scale(.4);opacity:0}40%{opacity:1}to{transform:translate(-50%,-50px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.move-trail,.impact-rays,.restore-wave,.themed .here::before,.descent,.fig .float{display:none}*::before,*::after{animation:none!important;transition:none!important}}

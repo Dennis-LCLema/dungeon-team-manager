@@ -156,12 +156,16 @@ function Shell() {
   };
   return (
     <>
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      <div className="mobile-section gutter">
+        <label>Go to section<select aria-label="Go to section" value={tabs.find(([k]) => isOn(k))?.[0] || tab} onChange={e => go(e.target.value)}>{tabs.map(([k, l]) => <option key={k} value={k}>{l}</option>)}{!dm ? <option value="account">Account</option> : null}</select></label>
+      </div>
       <nav className="tabs gutter" aria-label="Sections">
         {tabs.map(([k, l]) => (
           <button key={k} className={`tab ${isOn(k) ? 'on' : ''}`} aria-current={isOn(k) ? 'page' : undefined} onClick={() => go(k)}>{l}</button>
         ))}
       </nav>
-      <main className="gutter"><TurnBanner tab={tab} go={go} /><Suspense fallback={<div className="loading"><span className="spin" /> Loading…</div>}>{(TAB_VIEWS[tab] || TAB_VIEWS.party)()}</Suspense></main>
+      <main id="main-content" tabIndex={-1} className="gutter"><TurnBanner tab={tab} go={go} /><Suspense fallback={<div className="loading"><span className="spin" /> Loading…</div>}>{(TAB_VIEWS[tab] || TAB_VIEWS.party)()}</Suspense></main>
       <DataLists />
     </>
   );

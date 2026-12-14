@@ -82,7 +82,14 @@ function AddForm({ open }: { open: boolean }) {
 
 export default function Party() {
   const s = useGame(), dm = isDM();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'mine' | 'care'>('all');
   const team = s.chars.filter(c => !c.reserve), away = s.chars.filter(c => c.reserve);
+  const needsCare = (c: Char) => c.hpCur < maxHP(c) || !!c.status;
+  const matches = (c: Char) => [nameOf(c), c.species, c.player, ...c.types].join(' ').toLowerCase().includes(query.trim().toLowerCase())
+    && (filter !== 'mine' || owns(c)) && (filter !== 'care' || needsCare(c));
+  const shownTeam = team.filter(matches), shownAway = away.filter(matches);
+  const hp = team.reduce((n, c) => n + c.hpCur, 0), hpMax = team.reduce((n, c) => n + maxHP(c), 0);
   // Players swap only in a Safe Zone, between battles and dungeon runs. The DM can any time.
   const busy = (!!s.game.battle && !s.game.battle.result) || s.dungeon.state !== 'idle';
   const canSwap = !busy && (dm || nodeById(s.world.at)?.kind === 'haven');
@@ -91,18 +98,20 @@ export default function Party() {
     const eq = equippedOf(c), lim = eq.filter(m => m.ppMax != null);
     const pp = lim.reduce((a, m) => a + m.ppCur, 0), ppMax = lim.reduce((a, m) => a + (m.ppMax || 0), 0);
     return (
-      <div key={c.id}>
-        <button className={`card rcard ${owns(c) ? 'mine' : ''}`} style={{ font: 'inherit', color: 'inherit', textAlign: 'left', width: '100%' }}
+      <div className="team-member" key={c.id}>
+        <button className={`card rcard ${owns(c) ? 'mine' : ''}`} aria-label={`Open ${nameOf(c)}'s character sheet`} style={{ font: 'inherit', color: 'inherit', textAlign: 'left', width: '100%' }}
           onClick={() => { setUi({ activeId: c.id, tab: 'sheet' }); window.scrollTo(0, 0); }}>
           <Avatar c={c} size={56} />
           <div className="info">
             <div className="row between"><span className="name">{nameOf(c)}</span><span className="small mono">Lv {c.level}</span></div>
             <div className="small muted">{c.nickname ? T(c.species) + ' · ' : ''}{c.player || 'No player'}{owns(c) ? ' · You' : ''}</div>
             <div className="row" style={{ gap: 4, margin: '4px 0' }}><Types x={c} /></div>
+            <div className="row between small health-label"><b>{c.hpCur <= 0 ? 'Fainted' : c.status ? T(c.status) : 'HP'}</b><span className="mono">{c.hpCur} / {maxHP(c)}</span></div>
             <HpBar cur={c.hpCur} max={maxHP(c)} />
-            <div className="small muted" style={{ marginTop: 4 }}>
-              HP {c.hpCur}/{maxHP(c)} · XP {c.xp || 0}/{xpNeed(c.level)} · {eq.length}/4 moves · PP {pp}/{ppMax}{c.held ? ' · holds ' + c.held.name : ''}{c.inDungeon ? ' · 🔒 locked' : ''}
+            <div className="member-details small muted">
+              <span>{eq.length}/4 moves</span><span>PP {pp}/{ppMax}</span><span>XP {c.xp || 0}/{xpNeed(c.level)}</span>
             </div>
+            {c.held || c.inDungeon ? <div className="small muted">{c.held ? 'Holds ' + c.held.name : ''}{c.inDungeon ? ' · 🔒 Moves locked' : ''}</div> : null}
             {dm && c.player && (!c.scores || !c.persona?.ok) ? (
               <div className="small" style={{ marginTop: 2 }}><b>Set-up:</b> {c.scores ? 'stats ✔' : c.rollMode === 'own' && !c.rolled ? 'stats: type in their rolls' : 'stats not done'} · {c.persona ? 'quiz ⏳ needs your approval' : 'quiz not done'}</div>
             ) : null}
@@ -119,14 +128,33 @@ export default function Party() {
   };
   return (
     <>
+      <section className="team-hero">
+        <div className="eyebrow">EXPLORERS’ GUILD</div>
+        <h1>Your next adventure<br />starts with your team.</h1>
+        <p>Check in on your Pokémon and get ready for the journey ahead.</p>
+        <div className="team-stats">
+          <div><b>{team.length}<small> / {MAX_TEAM}</small></b><span>Travelling</span></div>
+          <div><b>{away.length}</b><span>In the Safe Zone</span></div>
+          <div><b>{team.filter(needsCare).length}</b><span>Need care</span></div>
+          <div><b>{hpMax ? Math.round(hp / hpMax * 100) : '—'}{hpMax ? <small>%</small> : null}</b><span>Team HP</span></div>
+        </div>
+      </section>
       <TeamBanners />
       {s.chars.length ? <>
+        <section className="roster-tools" aria-label="Find Pokémon">
+          <label className="team-search">Search your team<input type="search" placeholder="Name, species, player or type…" value={query} onChange={e => setQuery(e.target.value)} /></label>
+          <div className="team-filters" role="group" aria-label="Filter Pokémon">
+            {([['all', 'Everyone'], ['mine', 'My Pokémon'], ['care', 'Needs care']] as const).map(([key, label]) => <button key={key} className={`btn sm ${filter === key ? 'primary' : ''}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
+          </div>
+        </section>
+        <p className="small muted roster-count" role="status">Showing {shownTeam.length + shownAway.length} of {s.chars.length} Pokémon</p>
+        {!shownTeam.length && !shownAway.length ? <div className="card empty-state"><b>No Pokémon match these filters.</b><p>Try another name or show everyone.</p><button className="btn" onClick={() => { setQuery(''); setFilter('all'); }}>Clear filters</button></div> : null}
         <h2 style={{ margin: '4px 0 8px' }}>Travelling team <span className="small muted">{team.length} of {MAX_TEAM}</span></h2>
-        <div className="roster">{team.map(card)}</div>
-        {away.length ? <>
+        <div className="roster team-roster">{shownTeam.map(card)}</div>
+        {shownAway.length ? <>
           <h2 style={{ margin: '14px 0 2px' }}>🏠 Waiting in the Safe Zone <span className="small muted">{away.length}</span></h2>
           <p className="small muted" style={{ margin: '0 0 8px' }}>{canSwap ? 'Call one in, or swap it with a team member.' : dm ? 'Not during a battle or a dungeon run.' : 'Travel to a Safe Zone to swap them in. They take no part in battles and earn no XP while they wait.'}</p>
-          <div className="roster">{away.map(card)}</div>
+          <div className="roster team-roster">{shownAway.map(card)}</div>
         </> : null}
       </> : <div className="empty-state">No Pokémon on the team yet.{dm ? ' Add the first one below.' : ' Dennis will add them.'}</div>}
       {dm ? <AddForm open={!s.chars.length} /> : null}

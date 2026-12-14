@@ -21,6 +21,7 @@ export default function Login() {
 
   return (
     <main className="gutter">
+      <section className="welcome-hero"><div className="eyebrow">WELCOME TO THE GUILD</div><h1>Every great adventure<br />begins together.</h1><p>Your team. Your story. A whole world to explore.</p></section>
       {FIREBASE_CONFIG && !window.claude?.use ? <GameCode /> : null}
       <section className="card login">
         <h2>Who's playing?</h2>

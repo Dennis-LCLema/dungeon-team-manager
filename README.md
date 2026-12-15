@@ -1,5 +1,9 @@
 # Dungeon Team Manager
 
+### Battle animations
+
+The supplied [Showdown GIFs](https://github.com/PokeAPI/sprites#showdown) are credited to the Smogon community via PokéAPI. The battle stage loads individual files from `public/motion` on demand. Use the original numeric filenames and back/shiny folders. The exceptions in `src/game/motion-forms.json` map special forms or select a still portrait when no matching file exists. Custom Battle GIFs override the base form. Instant speed and reduced motion disable these animations.
+
 ![Lumen Rest, the lantern-lit town where every adventure begins](public/backgrounds/overworld-0.webp)
 
 **A companion app for a Pokémon Mystery Dungeon–style tabletop campaign.**

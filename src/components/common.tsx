@@ -3,7 +3,7 @@ import { DEMEANORS, LIGHT_TYPES, RAR, TCOL } from '../game/data';
 import { MAX_LEVEL, levelCap, megaOf, nameOf, natureText, typesOf, xpNeed } from '../game/rules';
 import { addLog, isDM, toast, update } from '../game/store';
 import type { Char, Fighter } from '../game/types';
-import { spriteUrl } from '../game/pokeapi';
+import { battleSprite, spriteUrl } from '../game/pokeapi';
 import { Gear, fitGear } from './Gear';
 import { Sprite, hasSprite } from './sprites';
 
@@ -22,19 +22,28 @@ export const TypeChip = ({ t }: { t: string }) => (
 export const Types = ({ x }: { x: Fighter }) => <>{typesOf(x).map(t => <TypeChip key={t} t={t} />)}</>;
 export const RarChip = ({ r }: { r?: string }) => (r ? <span className={`rar r-${r}`}>{RAR[r]}</span> : null);
 
-export function Avatar({ c, size = 48 }: { c: Fighter; size?: number }) {
+export function Avatar({ c, size = 48, facing }: { c: Fighter; size?: number; facing?: "front"|"back" }) {
   const t = typesOf(c), a = TCOL[t[0]] || '#888', b = TCOL[t[1] || t[0]] || a;
   const sh = c.shiny ? <span className="shiny-dot" title="Shiny" aria-label="Shiny">✨</span> : null;
   const [broken, setBroken] = useState('');
   // A Mega Evolved Pokémon shows its Mega form's sprite, when the app has one.
-  const mega = c.megaOn != null ? spriteUrl(megaOf(c)?.[0] || '', c.shiny) : null, own = mega ? '' : c.img;
+  const form = megaOf(c)?.[0];
+  const mega = form ? spriteUrl(form, c.shiny) : null, own = mega ? '' : c.img;
+  const [failedMotion,setFailedMotion] = useState('');
+  const custom = facing && c.kind!=='enemy' && c.megaOn==null ? c.battleGif : '';
+  const motion = facing && (custom?.startsWith('data:image/gif;base64,') && custom.length<=131094
+    ? custom : battleSprite(form || c.species, !!c.shiny, facing==='back'));
+  const playing = motion && motion!==failedMotion ? motion : null;
   const api = own ? null : mega || spriteUrl(c.species, c.shiny), px = api && broken !== api ? api : null;
   const dressed = size >= 40 && !!(c.outfit?.armor || c.weapon || c.armor || c.held);
-  if (own || px || hasSprite(c.species)) {
+  if (playing || own || px || hasSprite(c.species)) {
     return (
       <div className="avatar-w">{sh}
         <div className={`avatar pic ${c.megaOn != null ? 'is-mega' : ''}`} style={{ width: size, height: size, background: `linear-gradient(135deg,${a}40,${b}40)`, '--t1': a, '--t2': b } as React.CSSProperties}>
-          {own ? <img decoding="async" loading="lazy" src={own} alt="" />
+          {playing ? <img key={playing} className="battle-motion" alt="" decoding="async"
+            onLoad={dressed && playing!==custom ? ev=>fitGear(ev.currentTarget) : undefined}
+            onError={()=>setFailedMotion(playing)} src={playing} />
+            : own ? <img decoding="async" loading="lazy" src={own} alt="" />
             : px ? <img key={dressed ? 'gear' : 'plain'} onLoad={dressed ? ev=>fitGear(ev.currentTarget) : undefined} decoding="async" className="px" src={px} alt="" onError={() => setBroken(px)} />
             : <Sprite species={c.species} size={Math.round(size * 0.86)} />}
           {dressed && <Gear c={c}/>}

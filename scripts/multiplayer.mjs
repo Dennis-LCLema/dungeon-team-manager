@@ -51,6 +51,7 @@ for(const [i,name] of names.entries()){
      const c=createChar('Riolu',['River','Scout'][i],player,5)
      c.scores={atk:18,spa:18,def:14,spd:14,spe:i?10:18,heart:12}
      c.persona={nature:'',demeanor:''}
+     c.shiny=i===1
      c.hpCur=14
      c.moves=['recover','swift'].map(n=>toTableMove(getMove(n)))
      c.equipped=['recover','swift']
@@ -168,13 +169,20 @@ for(const pg of pages){
 }
 assert.deepStrictEqual(await sync('inspect equipment'),state)
 const animated='.stage img[src^="data:image/gif"]'
-for(const pg of pages)assert.equal(await pg.locator(animated).count(),1)
+for(const pg of pages){
+ assert.equal(await pg.locator(animated).count(),1)
+ for(const src of ['motion/back/shiny/447.gif','motion/41.gif']){
+  await pg.locator('.stage img[src="'+src+'"]').evaluate(img=>img.decode())
+ }
+}
 await juan.emulateMedia({reducedMotion:'reduce'})
 await juan.locator(animated).waitFor({state:'detached'})
+assert.equal(await juan.locator('.stage img.battle-motion').count(),0)
 await juan.emulateMedia({reducedMotion:'no-preference'})
 await juan.locator(animated).waitFor()
 await luis.evaluate(()=>{document.body.dataset.speed='instant'})
 await luis.locator(animated).waitFor({state:'detached'})
+assert.equal(await luis.locator('.stage img.battle-motion').count(),0)
 await luis.evaluate(()=>{document.body.dataset.speed='normal'})
 await luis.locator(animated).waitFor()
 await dm.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))

@@ -1,6 +1,12 @@
 # Battle backgrounds
 
-Drop WebP files into `public/backgrounds/`. Until a file exists, the battle shows a drawn scene in that layer's colours.
+The stage uses inline SVG from `src/components/landscape.ts`. It includes [Crystal cluster](https://game-icons.net/1x1/lorc/crystal-cluster.html) by Lorc, recolored and scaled under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The new background illustrations are available under the same license. This grant applies only to the scenery, excluding character sprites and other assets.
+
+Manual battles inherit the current dungeon. Labyrinths use the destination palette. Rifts use the current depth and a fractured central portal. Custom floors keep a consistent palette for the run.
+
+## Archived art direction
+
+The following notes describe the WebP references in `reference-backgrounds/`. These files are preserved outside the deployed app.
 
 - **Size:** wide, about 1600 × 640 px. Keep each under ~300 KB (WebP or compressed PNG).
 - **Composition:** the team's sprites stand on the left third, the foes on the right third. Keep the middle and the bottom fifth fairly plain so the figures and HP bars stay readable.

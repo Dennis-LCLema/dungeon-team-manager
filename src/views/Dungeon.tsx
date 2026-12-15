@@ -1,7 +1,8 @@
 import { Minimap } from '../components/Minimap';
 import { useState } from 'react';
 import { Avatar, HpBar, TypeChip, run } from '../components/common';
-import { labyrinthUrl, landscape } from '../components/mapDecor';
+import { landscape } from '../components/landscape';
+import { labyrinthUrl } from '../components/mapDecor';
 import { ShopDm, ShopList } from '../components/Shop';
 import { CAST, LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
@@ -257,7 +258,7 @@ export default function DungeonView() {
   }
   if (dg.state === 'prep') return <LockPanel dg={dg} />;
   if (!dg.map) return <section className="card"><p>The dungeon map is missing. {dm ? <button className="btn" onClick={() => update(() => leaveDungeon(`The team left ${dg.name}.`))}>Leave dungeon</button> : null}</p></section>;
-  const party = partyChars(), lk = dg.layer ?? s.world.layer, pal = LAYERS[lk]?.pal || LAYERS[0].pal, drop = fell === dg.floor;
+  const party = partyChars(), lk = (dg.kind === 'labyrinth' ? dg.to : dg.layer) ?? s.world.layer, pal = LAYERS[lk]?.pal || LAYERS[0].pal, drop = fell === dg.floor;
   const leave = () => run(async () => {
     if (!(await ask(`Leave ${dg.name} now? Moves unlock and this map is lost.`, 'Leave dungeon'))) return;
     update(() => leaveDungeon(`The team left ${dg.name}. Moves are unlocked.`));
@@ -301,7 +302,7 @@ export default function DungeonView() {
       <Vault key={dg.name+dg.floor}/>
       <div className="dgrid">
         <section className="card">
-          <div id="floor-map" className={`mapwrap themed ${dg.kind === 'rift' ? 'rift' : ''}`} style={{ '--dg-glow': pal.glow, '--dg-mid': pal.mid, '--dg-ground': pal.ground, backgroundImage: `linear-gradient(#0e192960,#0e1929b8), ${dg.kind === 'labyrinth' ? labyrinthUrl(lk) : landscape(lk,dg.kind)}` } as React.CSSProperties}>
+          <div id="floor-map" className={`mapwrap themed ${dg.kind === 'rift' ? 'rift' : ''}`} style={{ '--dg-glow': pal.glow, '--dg-mid': pal.mid, '--dg-ground': pal.ground, backgroundImage: `linear-gradient(#0e192960,#0e1929b8), ${dg.kind === 'labyrinth' ? labyrinthUrl(lk) : landscape(lk,dg.kind ?? 'dungeon')}` } as React.CSSProperties}>
             <div key={dg.floor} className={drop ? 'descend' : ''}><FloorGrid m={dg.map} /></div>
             {drop ? <div key={'d' + dg.floor} className="descent" aria-hidden="true"><i>▼</i><i>▼</i><i>▼</i><b>Floor {dg.floor}</b></div> : null}
           </div>

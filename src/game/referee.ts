@@ -1,3 +1,4 @@
+import {healed,prepare,type Plan} from './strategy';
 import { produce } from 'immer';
 import { autoTurn, bGet, blog, callAssist, checkEnd, chooseInit, controls, isOut, moveTraits, nextTurn, resolveMove, struggle, summonFriend, triggerAbility } from './battle';
 import { addLog, blankShared, canEdit, isDM, simulate } from './store';
@@ -7,6 +8,7 @@ import { uid } from '../lib/util';
 
 export type Action = { actor: string; target?: string } & (
   | { kind: 'initiative' | 'ability' | 'auto' | 'struggle' | 'skip' }
+  | { kind:'plan'; plan:Plan }
   | { kind: 'item' | 'bag'; index: number; name: string }
   | { kind: 'assist'; index: number }
   | { kind: 'move'; name: string; manual?: { d20: number; dmg?: number } }
@@ -24,6 +26,7 @@ export function combatState(s: Shared, player: string) {
   });
   state.game.battle = s.game.battle;
   state.rules = s.rules;
+  state.world.bounties=s.world.bounties||[];
   state.world.deepest = s.world.deepest;
   state.world.layer = s.world.layer;
   const room = s.game.battle?.room, d = s.dungeon;
@@ -59,6 +62,14 @@ export function adjudicate(input: Shared, action: Action) {
       chooseInit(action.actor, false);
       return;
     }
+    if(action.kind==='plan'){
+      const o=b.order.find(y=>y.id===action.actor && y.ref==='pc'), x=bGet(o);
+      if(b.phase!=='fight'||!o||!x||isOut(x)||!controls(o))throw Error('Choose your own active hero.');
+      const standing=s.chars.filter(c=>!isOut(c)&&b.order.some(y=>y.id===c.id));
+      prepare(b,x,action.plan,standing);
+      blog(nameOf(x)+' chose '+action.plan+'.');
+      return;
+    }
     const cur = b.order[b.turn], a = bGet(cur);
     if (b.phase !== 'fight' || !a || a.id !== action.actor || !controls(cur) || isOut(a)) throw new Error('Check whose turn it is.');
     const t = bGet(b.order.find(x => x.id === action.target));
@@ -85,12 +96,13 @@ export function adjudicate(input: Shared, action: Action) {
         const r = applyItem(hero, action.index, t || a, true);
         if (!r?.ok) throw new Error(r?.msg || 'Item unavailable.');
         blog(r.msg);
-        const healed = s.chars.filter((c, i) => c.hpCur > before[i]);
-        if (healed.length) {
-          const first = healed[0];
+        const restored = s.chars.filter((c, i) => c.hpCur > before[i]);
+        if (restored.length) {
+          healed(b,a,restored.reduce((n,c)=>n+c.hpCur-before[s.chars.indexOf(c)],0));
+          const first = restored[0];
           b.last = { id: uid(), actorId: a.id, actor: nameOf(a), actorSide: 'team', move: it.name, moveType: 'grass',
-            target: healed.map(nameOf).join(', '), status: true, heal: first.hpCur - before[s.chars.indexOf(first)],
-            healedById: Object.fromEntries(healed.map(c => [c.id, c.hpCur - before[s.chars.indexOf(c)]])), save: r.msg };
+            target: restored.map(nameOf).join(', '), status: true, heal: first.hpCur - before[s.chars.indexOf(first)],
+            healedById: Object.fromEntries(restored.map(c => [c.id, c.hpCur - before[s.chars.indexOf(c)]])), save: r.msg };
         }
         break;
       }

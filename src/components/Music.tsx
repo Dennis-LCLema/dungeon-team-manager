@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { musicFor } from '../game/music';
+import {playScore} from '../lib/score';
+import { battleScore,musicFor } from '../game/music';
 import { useGame } from '../game/store';
 import { lsGet, lsSet } from '../lib/util';
 import { setSfx, sfxOn } from '../lib/sfx';
@@ -7,12 +8,13 @@ import { setSfx, sfxOn } from '../lib/sfx';
 /** One ⚙ menu for this device's settings: sound effects, music and volume, plus whatever the header passes in (tips, theme).
     Music plays only once someone is signed in. Browsers block sound until the first tap, so playback starts then. */
 export function SettingsMenu({ music, children }: { music: boolean; children?: React.ReactNode }) {
-  const want = musicFor(useGame()), key = want.join('|');
+  const state=useGame(), scene=battleScore(state), key=musicFor(state).join('|');
+  const score=useRef<ReturnType<typeof playScore>|null>(null);
   const [pref, setPref] = useState(() => lsGet('pmd-music', { on: true, vol: 0.4 }));
   const audio = useRef<HTMLAudioElement | null>(null);
   const [fx, setFx] = useState(sfxOn);
 
-  useEffect(() => { lsSet('pmd-music', pref); if (audio.current) audio.current.volume = pref.vol; }, [pref]);
+  useEffect(() => { lsSet('pmd-music', pref);score.current?.volume(pref.vol); if (audio.current) audio.current.volume = pref.vol; }, [pref]);
 
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
@@ -28,6 +30,13 @@ export function SettingsMenu({ music, children }: { music: boolean; children?: R
 
   useEffect(() => {
     if (!pref.on || !music) { audio.current?.pause(); return; }
+    if(scene){
+      audio.current?.pause();
+      if(scene==='pause')return;
+      const playing=playScore(scene,pref.vol);
+      score.current=playing;
+      return ()=>{playing.stop();score.current=null;};
+    }
     const a = audio.current ||= new Audio();
     a.loop = true;
     a.volume = pref.vol;
@@ -44,7 +53,7 @@ export function SettingsMenu({ music, children }: { music: boolean; children?: R
     window.addEventListener('pointerdown', resume);
     tryNext();
     return () => { gone = true; a.removeEventListener('error', tryNext); window.removeEventListener('pointerdown', resume); };
-  }, [key, pref.on, music]); // eslint-disable-line react-hooks/exhaustive-deps -- volume changes are applied above without restarting the track
+  }, [key, pref.on, music, scene]); // eslint-disable-line react-hooks/exhaustive-deps -- volume changes are applied above without restarting the track
 
   useEffect(() => () => audio.current?.pause(), []);
 

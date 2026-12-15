@@ -103,11 +103,23 @@ export interface AttackResult {
 }
 /** A creative moment in battle (e.g. Fire on Water makes Steam Fog). Helps `side` until `rounds` runs out. */
 export interface FieldFx { id: string; name: string; side: 'team' | 'enemy'; kind: 'adv' | 'dis' | 'hit' | 'dmg'; amt: number; rounds: number; note?: string }
+export type CombatTotals={name:string;damage:number;healing:number;assists:number;saves:number;blocked:number};
 export interface Replay {
+  totals?:Record<string,CombatTotals>;
   id: string; foes: string; result: Battle['result']; skipped: number;
   frames: { round: number; title: string; detail: string; hp?: number; max?: number }[];
 }
 export interface Battle {
+  totals?:Record<string,CombatTotals>;
+  contributors?:Record<string,string[]>;
+  rows?:Record<string,'front'|'back'>;
+  reaction?:Record<string,'brace'|'dodge'>;
+  spent?:Record<string,number>;
+  shifted?:Record<string,number>;
+  warnings?:Record<string,boolean>;
+  pulses?:{id:string;actor:string;slot:string;text:string;round:number}[];
+  link?:number;lastContributor?:string;burst?:boolean;ward?:string[];
+  prizes?:string[];
   weather?: 'rain' | 'sun' | 'dark' | 'rocky';
   paused?: boolean;
   reveal?: string;
@@ -181,6 +193,7 @@ export interface AreaEv {
 export interface Announce { id: string; title: string; sub: string; tone: string }
 export interface Quest { id: string; title: string; giver: string; xp: number; poke: number; item?: string; qty?: number; done?: boolean }
 export interface World {
+  bounties?:string[];
   history?: {at:number; text:string; npc?:string; group?:string; change?:number}[];
   relic?:boolean;
   rematches?:number;

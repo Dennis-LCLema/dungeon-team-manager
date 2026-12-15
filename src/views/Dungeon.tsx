@@ -243,6 +243,7 @@ function PlanForm() {
   );
 }
 
+import {Bounties} from '../components/Bounties';
 import {Vault} from '../components/Journal';
 export default function DungeonView() {
   const s = useGame(), dg = s.dungeon, dm = isDM();
@@ -292,6 +293,7 @@ export default function DungeonView() {
         {dg.cleared ? <div className="banner" style={{ margin: '10px 0 0' }}>Dungeon cleared! Hand out the boss loot, then return to town.</div> : null}
       </section>
       <Minimap m={dg.map} floor={dg.floor} />
+      <Bounties/>
       <details className="card"><summary>Rare hunts · field guide</summary>
         <p>Search new enemy rooms for Alphas (10%), named guardians (3%) and colossal raids (2%). From floor 16, another 8% can be wild Megas if a compatible species lives here.</p>
         <p>Raids gain strength with party size. At half HP they call a guard and hit harder. Defeat them for guaranteed loot. Sneaking past forfeits it.</p>

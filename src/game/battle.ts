@@ -1,13 +1,14 @@
 /* Battle engine. State-changing functions run inside update(). */
+import {gearPulse,healed,markDefeat,tacticsDamage,totals} from './strategy';
 import { fieldDamage, linked, pairs } from './tactics';
 import { byInit } from './initiative';
 import { T, clampN, fmt, roll, rollDice, uid } from '../lib/util';
-import { ABILITY_RULES, CAST, LAYERS, STATUS, STATUS_MOVES, STATUS_SAVE, SURPRISE } from './data';
+import { hunts, ITEM_BY_ID, ABILITY_RULES, CAST, LAYERS, STATUS, STATUS_MOVES, STATUS_SAVE, SURPRISE } from './data';
 import { getEvos, getMove, getPokemonAny, prevoOf } from './dex';
 import { G, addLog, canEdit, isDM, me, owns } from './store';
 import type { AttackResult, Battle, Char, Enemy, Fighter, Move, OrderEntry, Shared, Status } from './types';
 import {
-  AC, M, SAC, SHADOW_RUSH, abilityOf, XP_FINISH, addLoot, clampHP, critOn, customMove, diff, effectiveness, enemyXP, gameLvl, heldDmg, heldFx,
+  lootLine, armorFx, rankOf, AC, M, SAC, SHADOW_RUSH, abilityOf, XP_FINISH, addLoot, clampHP, critOn, customMove, diff, effectiveness, enemyXP, gameLvl, heldDmg, heldFx,
   addItemTo, takeOne, hpMaxOf, maxHP, nameOf, processLevelUps, prof, rolledEdge, score, rollChest, rollDrop, toTableMove, treeFx, typesOf, tryReviver, weaponHit,
 } from './rules';
 
@@ -126,6 +127,7 @@ export function startBattle(pcIds: string[], enemiesIn: Enemy[], room: Battle['r
   s.chars.forEach(x => { x.megaOn = null; });
   const { bg, scene } = battleBackground(s, room);
   s.game.battle = { id: uid(), phase: 'intro', surprise: sp, why: why || '', round: 1, turn: 0, order, enemies, log: [], result: null, room: room || null, boost: {}, megaUsed: {}, flags: {}, bg, scene };
+  pcs.forEach(c=>totals(s.game.battle!,c));
   blog(`${SURPRISE[sp].n}${why ? ' ' + why : ''} Initiative: ` + order.map(o => `${nameOf(bGet(o)!)} ${o.wait ? '?' : o.init}`).join(', '));
   enemies.forEach(introduceOpponent);
   addLog('A battle started against ' + enemies.filter(e => e.side !== 'npc').map(e => e.name).join(', ') + '.');
@@ -181,6 +183,14 @@ function onBattleWon(b: Battle) {
     const pur = /Purified/.test(e.outReason || '');
     if (e.outReason === 'Fainted' || pur) lines.push(...rollDrop(e, { purified: pur, boss: e.boss }));
   }
+  for(const hunt of hunts){
+    if(s.world.bounties?.includes(hunt.kind) || !beaten.some(e=>e.hunt===hunt.kind && (e.outReason==='Fainted'||/Purified/.test(e.outReason||''))))continue;
+    const reward=ITEM_BY_ID[hunt.reward];
+    lines.push(lootLine(reward,hunt.title,'Bounty reward'));
+    (s.world.bounties??=[]).push(hunt.kind);
+    (b.prizes??=[]).push(reward.n);
+    addLog('Bounty complete · '+hunt.title+' earned '+reward.n+' for the team.');
+  }
   if (b.room?.world) { const ev = s.world.area[b.room.world]; if (ev) ev.done = true; }
   const dg = s.dungeon;
   if (b.room && !b.room.world && dg.state === 'in' && dg.map && dg.floor === b.room.floor && b.room.pos && dg.map.cells[b.room.pos]) {
@@ -234,7 +244,10 @@ export function nextTurn(depth = 0) {
     return;
   }
   if (x && !isOut(x) && f.regen && x.hpCur < hpMaxOf(x)) {
-    x.hpCur = Math.min(hpMaxOf(x), x.hpCur + f.regen);
+    const gain=Math.min(f.regen,hpMaxOf(x)-x.hpCur);
+    x.hpCur+=gain;
+    gearPulse(b,x,'held','+'+gain+' HP');
+    if(x.kind!=='enemy')totals(b,x).healing+=gain;
     blog(`${nameOf(x)} restored a little HP with its Leftovers.`);
   }
   const bd = x && b.bound?.[x.id];
@@ -342,11 +355,23 @@ export function toHit(actor: Fighter, mv: Move, target: Fighter) {
 
 /** Resolve one move and record the result on the battle so every screen can show the hit/miss popup.
     `manual` holds a player's own dice: the d20 they rolled, and their damage dice total if it hits. */
+function standingHeroes(b:Battle){
+  return G().chars.filter(c=>!isOut(c)&&b.order.some(o=>o.id===c.id));
+}
 export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: number; dmg?: number }, bonus?: boolean): AttackResult | null {
   const bt = BT(), tr = moveTraits(mv), locked = bt?.lock?.[actor.id];
   const combo = linked(bt, actor, target, mv);
   const res = resolveCore(actor, mv, target, manual, bonus);
   if (bt && res) {
+    if(res.heal)healed(bt,actor,res.heal);
+    if(actor.kind==='enemy' && (actor.boss||actor.gatekeeper) && actor.side==='enemy' &&
+       !res.status && !res.ohko && (res.d20!=null||res.area||res.dmg!=null)){
+      const warnings=bt.warnings??={};
+      warnings[actor.id]=!warnings[actor.id];
+      const note=warnings[actor.id]?'Winding up! Next attack gains 4 damage per hero hit.':'Empowered attack spent.';
+      res.extra=((res.extra||'')+' '+note).trim();
+      blog(nameOf(actor)+' · '+note);
+    }
     delete bt.combo;
     if (res.hit && res.dmg && !res.area && !res.ohko && !tr.fixed && actor.kind!=='enemy' && target.kind==='enemy' && target.side==='enemy') {
       if (combo) blog('Combo! '+nameOf(actor)+' added 3 damage with '+T(mv.name)+'.');
@@ -371,7 +396,7 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
       else if (now.kind === 'roll' && !res.hit) add(`${who}'s ${T(mv.name)} comes to a stop.`);
     }
   }
-  if (tr.bind && res.hit && !isOut(target) && target.hpCur > 0) {
+  if (tr.bind && res.hit && res.dmg && !isOut(target) && target.hpCur > 0) {
     (bt.bound ||= {})[target.id] = { move: mv.name, left: 3 };
     add(`${nameOf(target)} is bound by ${T(mv.name)} for 3 turns.`);
   }
@@ -482,9 +507,12 @@ function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: 
     res.hit = false;
     res.crit = false;
     res.fumble = d20 === 1;
+    const armor=(mv.cls==='physical'?armorFx(target).guard:armorFx(target).spguard)||0;
+    if(bt && d20!==1 && total>=def-armor-rankOf(target,target.armor?.itemId))gearPulse(bt,target,'armor','Turned aside a hit');
     blog(`${who} used ${T(mv.name)} on ${tn}: rolled ${d20}${bonusTxt} = ${total} vs ${def}${tag}. Miss!`);
     return record();
   }
+  if(bt && d20!==20 && total>=def && total-weaponHit(actor,mv)<def && !tr.sure && !crit)gearPulse(bt,actor,'weapon','Accuracy made the hit');
   let extra = '';
   const stab = typesOf(actor).includes(mv.type);
   const dice = manual?.dmg != null ? manual.dmg : rollDice(moveDice(actor, mv, target, asBonus), crit);
@@ -519,11 +547,13 @@ function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: 
   if (hitTxt && eff !== 0) extra = ` ${hitTxt}${eff !== 1 ? `, then ×${eff} for the type matchup` : ''}.` + extra;
   if (dmg > 0 && !aTeam && target.kind !== 'enemy') dmg = Math.max(1, Math.round(dmg * diff().dmg));
   if (dmg > 0 && bt?.flags?.[target.id]?.guard) { dmg = Math.max(1, Math.floor(dmg / 2)); flag(target.id).guard = false; extra += ` ${tn}'s ability halves the hit!`; }
+  if(bt)dmg=tacticsDamage(bt,actor,target,mv,dmg,standingHeroes(bt),s=>{extra+=' '+s;blog(s);});
   if (dmg >= target.hpCur && target.hpCur > 1) {
     if (tab === 'sturdy' && !flag(target.id).sturdy) { dmg = target.hpCur - 1; flag(target.id).sturdy = true; extra += ` ${tn} is Sturdy and hangs on with 1 HP!`; }
-    else if (heldFx(target).sash && !target.sashUsed && target.hpCur >= hpMaxOf(target)) { dmg = target.hpCur - 1; target.sashUsed = true; extra += ` ${tn} hung on with its Focus Sash!`; }
+    else if (heldFx(target).sash && !target.sashUsed && target.hpCur >= hpMaxOf(target)) { dmg = target.hpCur - 1; target.sashUsed = true; if(bt){gearPulse(bt,target,'held','Survived at 1 HP');totals(bt,target).saves++;} extra += ` ${tn} hung on with its Focus Sash!`; }
   }
   target.hpCur = Math.max(0, target.hpCur - dmg);
+  if(bt)markDefeat(bt,actor,target);
   if (dmg > 0 && mv.type === 'fire' && target.status === 'freeze') { target.status = null; extra += ` ${tn} thawed out!`; }
   if (dmg > 0 && tab === 'steadfast') flag(target.id).steady = true;
   // The move's own status chance (Ember 10% burn), rolled here so nobody has to remember it.
@@ -531,7 +561,7 @@ function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: 
   // The move's status chance comes up: the target rolls a save against the move DC, and a fail applies the status.
   if (side && roll(100) <= side.pct) extra += ` ${tn}: ${saveVs(target, side.st, 8 + prof(actor.level) + M(actor, key))}`;
   if (dmg > 0) {
-    if (tr.drain && actor.hpCur > 0) { const heal = Math.min(hpMaxOf(actor) - actor.hpCur, Math.max(1, Math.floor(dmg * tr.drain))); if (heal > 0) { actor.hpCur += heal; extra += ` ${who} drained ${heal} HP.`; } }
+    if (tr.drain && actor.hpCur > 0) { const heal = Math.min(hpMaxOf(actor) - actor.hpCur, Math.max(1, Math.floor(dmg * tr.drain))); if (heal > 0) { actor.hpCur += heal; if(bt)healed(bt,actor,heal); extra += ` ${who} drained ${heal} HP.`; } }
     if (tr.recoil && ab !== 'rock-head') { const rc = Math.max(1, Math.floor(dmg * tr.recoil)); actor.hpCur = Math.max(0, actor.hpCur - rc); extra += ` ${who} took ${rc} recoil.`; }
     if (tr.flinch && target.hpCur > 0 && roll(100) <= tr.flinch) { flag(target.id).off = true; extra += ` ${tn} flinched: disadvantage on its next attack.`; }
     if (tr.stat && bt && roll(100) <= tr.stat.pct) { const x = tr.stat.who === 'self' ? actor : target; if (x.hpCur > 0) extra += ' ' + shiftStages(x, tr.stat); }
@@ -1063,6 +1093,7 @@ export function triggerAbility(actor: Fighter, target: Fighter | null) {
   }
   (bt.uses ||= {})[actor.id] = (bt.uses[actor.id] || 0) + 1;
   blog(`${who} used its ability, ${info.name}! ${res.save}`);
+  if(res.heal)healed(bt,actor,res.heal);
   bt.last = res;
 }
 
@@ -1092,8 +1123,13 @@ function resolveArea(actor: Fighter, mv: Move, tr: MoveTraits, res: AttackResult
     let dmg = eff === 0 ? 0 : Math.max(1, Math.floor((saved ? Math.floor(base / 2) : base) * eff));
     if (dmg > 0 && !aTeam && t.kind !== 'enemy') dmg = Math.max(1, Math.round(dmg * diff().dmg));
     if (dmg > 0 && f.guard) { dmg = Math.max(1, Math.floor(dmg / 2)); flag(t.id).guard = false; }
+    dmg=tacticsDamage(bt,actor,t,mv,dmg,standingHeroes(bt),s=>lines.push(s));
     if (dmg >= t.hpCur && t.hpCur > 1 && tab === 'sturdy' && !flag(t.id).sturdy) { dmg = t.hpCur - 1; flag(t.id).sturdy = true; }
+    if(dmg>=t.hpCur && t.hpCur>1 && heldFx(t).sash && !t.sashUsed && t.hpCur===hpMaxOf(t)){
+      dmg=t.hpCur-1;t.sashUsed=true;totals(bt,t).saves++;gearPulse(bt,t,'held','Survived at 1 HP');
+    }
     t.hpCur = Math.max(0, t.hpCur - dmg);
+    markDefeat(bt,actor,t);
     let note = '';
     if (dmg > 0 && !saved && t.hpCur > 0) {
       const side = !t.status ? sideStatus(mv.desc) : null;

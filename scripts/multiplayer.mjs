@@ -192,6 +192,17 @@ for (const page of pages){
 
 }
 assert.deepStrictEqual(await sync('inspect'),state)
+const lead=state.c.find(x=>x.id===state.b.order[state.b.turn].id)
+assert(lead,'expected player to lead after manual initiative')
+const firstPlayer=lead.player==='Luis'?luis:juan
+for(const pg of [luis,juan])await pg.locator('.strategy summary').click()
+const currentTurn=state.b.turn
+state=await advance('back row',()=>firstPlayer.locator('.strategy').getByText('Move back',{exact:true}).click())
+assert.equal(state.b.rows[lead.id],'back')
+state=await advance('off-turn brace',()=>(firstPlayer===juan?luis:juan).locator('.strategy').getByText('Brace',{exact:true}).click())
+assert.equal(state.b.turn,currentTurn)
+assert.equal(state.b.reaction[state.c.find(x=>x.id!==lead.id).id],'brace')
+for(const pg of [luis,juan])await pg.locator('.strategy summary').click()
 const played=new Set(),seen=[]
 for(let n=0;!state.b.result&&n<14;n++){
  const b=state.b,id=b.order[b.turn].id,hero=state.c.find(c=>c.id===id),p=hero?.player==='Luis'?luis:hero?juan:dm
@@ -214,6 +225,9 @@ for(let n=0;!state.b.result&&n<14;n++){
 assert.equal(state.b.result,'win')
 assert.equal(played.size,3)
 assert(state.b.xp.length===2)
+assert(Object.values(state.b.totals).some(t=>t.damage>0))
+assert(Object.values(state.b.totals).filter(t=>t.healing>0).length===2)
+assert.deepStrictEqual(state.r[0].totals,state.b.totals)
 assert(seen.length===new Set(seen).size)
 console.log('Verified animation IDs',seen.length,'on all clients')
 await advance('close',()=>button(dm,'End battle'))
@@ -224,5 +238,29 @@ const final=await sync('simultaneous rolls')
 console.log('waiting',final.b.order.filter(o=>o.wait).length)
 assert(!final.b.order.some(o=>o.wait))
 assert(final.c.some(c=>c.battleGif))
+await advance('raid setup',()=>dm.evaluate(async()=>{
+ const {update}=await import('/src/game/store.ts')
+ update(s=>{
+  const b=s.game.battle,e=b.enemies[0]
+  e.boss=true;e.hunt='titan';e.hpCur=e.hpMax=2
+  b.phase='fight';b.turn=b.order.findIndex(o=>o.id===e.id);b.link=4
+ })
+}))
+const warned=await advance('boss windup',()=>button(dm,'Auto turn'))
+assert(warned.b.warnings[warned.b.enemies[0].id])
+for(const pg of pages)assert(await pg.locator('.windup').isVisible())
+const heroNow=warned.c.find(c=>c.id===warned.b.order[warned.b.turn].id)
+const controller=heroNow.player==='Luis'?luis:juan
+const details=controller.locator('.strategy details').first()
+if(!await details.evaluate(el=>el.open))await details.locator('summary').click()
+const armed=await advance('team burst',()=>controller.locator('.strategy button').filter({hasText:'Burst'}).click())
+assert(armed.b.burst)
+const won=await advance('finish raid',()=>dm.evaluate(async()=>{
+ const {submit}=await import('/src/game/submit.ts')
+ const {b}=window.state()
+ await submit({kind:'move',actor:b.order[b.turn].id,target:b.enemies[0].id,name:'swift',manual:{d20:20,dmg:12}})
+}))
+assert.equal(won.b.result,'win')
+assert.equal(won.l.lines.filter(l=>l.itemId==='huntpeak').length,1)
 assert.deepStrictEqual(errors,[])
 }finally{await browser?.close();await server.close()}

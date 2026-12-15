@@ -688,6 +688,7 @@ function QuestCard() {
   );
 }
 
+import {Bounties} from '../components/Bounties';
 import {Memory,Journal,Supplies} from '../components/Journal';
 export default function WorldView() {
   const s = useGame(), w = s.world, k = w.layer, L = LAYERS[k] || LAYERS[0], nodes = layerNodes(k), dm = isDM();
@@ -743,7 +744,7 @@ export default function WorldView() {
     </div>
   );
   if (view === 'journal') return <>{tabs}<Journal/></>;
-  if (view === 'quests') return <>{tabs}<QuestCard /></>;
+  if (view === 'quests') return <>{tabs}<Bounties/><QuestCard /></>;
   // Meeting someone? Each player sees how their own Pokémon acts; the DM sees everyone's, to reward it.
   if (view === 'people') return <>{tabs}{G().chars.filter(c => dm || owns(c)).map(c => <InCharacter key={c.id} c={c} />)}<Glossary /><TeamsCard k={k} /><CastCard k={k} /></>;
   return (

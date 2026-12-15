@@ -1,0 +1,117 @@
+import {beforeAll,it,expect,vi,afterEach} from 'vitest';
+import {readFileSync} from 'node:fs';
+import {setDex,getMove} from './dex';
+import {blankShared,simulate} from './store';
+import {buildEnemy,startBattle,checkEnd,resolveMove} from './battle';
+import {createChar,toTableMove,maxHP} from './rules';
+import {adjudicate} from './referee';
+import {healed,tacticsDamage,markDefeat,prepare} from './strategy';
+import {battleScore} from './music';
+import {empower} from './explore';
+import {recordBattle} from './replay';
+
+beforeAll(()=>setDex(JSON.parse(readFileSync('public/dex.json','utf8'))));
+afterEach(()=>{vi.restoreAllMocks();});
+
+function scene(){
+ const s=blankShared();
+ simulate(s,'Dennis',()=>{
+   const a=createChar('Riolu','Red','Luis',6),z=createChar('Aron','Blue','Juan',6);
+   s.chars=[a,z];
+   const e=empower(buildEnemy('Zubat',3,false,'enemy'),'titan',2);
+   startBattle([a.id,z.id],[e],null,'normal');
+   const b=s.game.battle!;
+   b.phase='fight';b.turn=b.order.findIndex(o=>o.id===a.id);
+ });
+ s.users.list=[{name:'Luis',role:'player'}];
+ return s;
+}
+const noop=()=>{};
+it('reserves off-turn reactions for the owner and rejects out-of-turn swaps, pauses and double moves',()=>{
+ const s=scene(), [a,z]=s.chars,b=s.game.battle!;
+ expect(()=>adjudicate(s,{kind:'plan',actor:z.id,plan:'brace'})).toThrow();
+ const moved=adjudicate(s,{kind:'plan',actor:a.id,plan:'back'});
+ expect(moved.game.battle?.rows?.[a.id]).toBe('back');
+ expect(()=>adjudicate(moved,{kind:'plan',actor:a.id,plan:'front'})).toThrow();
+ b.turn=b.order.findIndex(o=>o.id===z.id);
+ expect(()=>adjudicate(s,{kind:'plan',actor:a.id,plan:'back'})).toThrow();
+ expect(adjudicate(s,{kind:'plan',actor:a.id,plan:'dodge'}).game.battle?.reaction?.[a.id]).toBe('dodge');
+ b.paused=true;
+ expect(()=>adjudicate(s,{kind:'plan',actor:a.id,plan:'brace'})).toThrow();
+});
+it('caps damage at remaining HP in stats, credits assists and spends burst once',()=>{
+ const s=scene(),[a,z]=s.chars,b=s.game.battle!,e=b.enemies[0],mv=toTableMove(getMove('tackle'));
+ const hit=(x:typeof a,n:number)=>tacticsDamage(b,x,e,mv,n,s.chars,noop);
+ prepare(b,a,'back',s.chars);
+ expect(hit(z,3)).toBe(5);
+ healed(b,z,2);expect(b.link).toBe(1);
+ healed(b,a,3);hit(z,2);healed(b,a,4);
+ expect(b.link).toBe(4);
+ prepare(b,a,'burst',s.chars);
+ expect(()=>prepare(b,a,'burst',s.chars)).toThrow();
+ e.hpCur=4;
+ expect(hit(a,1)).toBe(11);
+ expect(b.totals?.[a.id].damage).toBe(4);
+ expect(b.burst).toBeUndefined();
+ e.hpCur=0;markDefeat(b,a,e);markDefeat(b,a,e);
+ expect(b.totals?.[z.id].assists).toBe(1);
+ expect(b.totals?.[a.id].healing).toBe(7);
+});
+it('uses ward per hero and refreshes a chosen reaction only at the next round',()=>{
+ const s=scene(),[a,z]=s.chars,b=s.game.battle!,e=b.enemies[0],mv=toTableMove(getMove('tackle'));
+ b.link=4;prepare(b,a,'ward',s.chars);prepare(b,a,'brace',s.chars);
+ a.hpCur=3;
+ const strike=()=>tacticsDamage(b,e,a,mv,10,s.chars,noop);
+ expect(strike()).toBe(0);expect(b.ward).toEqual([z.id]);
+ expect(b.totals?.[a.id].saves).toBe(1);
+ expect(strike()).toBe(10);
+ expect(()=>prepare(b,a,'dodge',s.chars)).toThrow();
+ b.round++;prepare(b,a,'dodge',s.chars);
+ vi.spyOn(Math,'random').mockReturnValue(.95);
+ expect(strike()).toBe(0);
+ b.round++;vi.spyOn(Math,'random').mockReturnValue(.03);
+ expect(strike()).toBe(10);
+});
+it('warns before the powered attack, applies it once and animates a survival item',()=>{
+ const s=scene(),[a]=s.chars,b=s.game.battle!,e=b.enemies[0],mv=toTableMove(getMove('tackle'));
+ simulate(s,'Luis',()=>{
+   const strike=()=>resolveMove(e,mv,a,{d20:17,dmg:5})!;
+   a.hpCur=200;
+   const first=strike();expect(first.hit).toBe(true);
+   expect(b.warnings?.[e.id]).toBe(true);
+   expect(strike().dmg).toBe(first.dmg!+4);
+   expect(b.warnings?.[e.id]).toBe(false);
+   a.held={name:'Focus Sash',itemId:'focussash'};a.hpCur=maxHP(a);
+   resolveMove(e,mv,a,{d20:17,dmg:999});
+   expect(a.hpCur).toBe(1);expect(b.pulses?.some(p=>p.slot==='held')).toBe(true);
+ });
+});
+it('runs area saves and reactions independently for each target',()=>{
+ const s=scene(),[a,z]=s.chars,b=s.game.battle!,e=b.enemies[0];
+ simulate(s,'Luis',()=>{
+   prepare(b,a,'brace',s.chars);prepare(b,z,'brace',s.chars);
+   const m=toTableMove(getMove('surf'));
+   resolveMove(e,m,a,{d20:17,dmg:12});
+   expect(b.spent).toEqual({[a.id]:1,[z.id]:1});
+   expect(b.totals?.[a.id].blocked).toBeGreaterThan(0);
+ });
+});
+it('awards each bounty once on victory and saves statistics for replay',()=>{
+ const s=scene(),[a]=s.chars,b=s.game.battle!,e=b.enemies[0];
+ simulate(s,'Luis',()=>{
+   healed(b,a,4);e.hpCur=0;e.outReason='Fainted';checkEnd();
+   recordBattle(null,s.game,s.chars);
+   expect(s.game.replays?.[0].totals?.[a.id].healing).toBe(4);
+   expect(s.world.bounties).toEqual(['titan']);
+   b.result=null;checkEnd();
+   expect(s.loot.lines.filter(l=>l.itemId==='huntpeak')).toHaveLength(1);
+ });
+});
+it('selects danger, second phase and pause music in priority order',()=>{
+ const s=scene(),b=s.game.battle!;
+ expect(battleScore(s)).toBe('boss');
+ b.enraged=[b.enemies[0].id];expect(battleScore(s)).toBe('surge');
+ s.chars[0].hpCur=1;expect(battleScore(s)).toBe('danger');
+ b.paused=true;expect(battleScore(s)).toBe('pause');
+ b.result='win';expect(battleScore(s)).toBeNull();
+});

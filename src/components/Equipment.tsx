@@ -8,11 +8,11 @@ export function gearSummary(c:Fighter){
   return slots.map(([key,label])=>label+' · '+(c[key]?.name||'Empty')).join(', ');
 }
 
-export function Equipment({c,small=false}:{c:Fighter;small?:boolean}){
+export function Equipment({c,small=false,pulse}:{c:Fighter;small?:boolean;pulse?:{id:string;slot:string}}){
   return <span className={small?'kit-icons':'kit-full'}>
     {slots.map(([key,label])=>{
       const item=c[key], rank=rankOf(c,item?.itemId), def=defOf(item);
-      const badge=<span className={'kit-icon kit-'+key+(!item?' vacant':'')} key={key}
+      const badge=<span className={'kit-icon kit-'+key+(!item?' vacant':'')+(pulse?.slot===key?' triggered':'')} key={pulse?.slot===key?pulse.id:key}
         data-item={item?.itemId} title={label+' · '+(item?.name||'Empty')} aria-hidden="true">
         {item?<ItemArt id={item.itemId}/>:<span>–</span>}
       </span>;

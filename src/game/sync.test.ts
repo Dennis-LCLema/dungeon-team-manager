@@ -1,7 +1,7 @@
 /* Battle sync: a move and the HP it changed land together, and a device that is behind can't overwrite newer turns. */
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { G, update } from './store';
-import { startSync } from './sync';
+import { G, remote, update } from './store';
+import { retryTurn, startSync } from './sync';
 import type { Char } from './types';
 
 /** An in-memory stand-in for the shared database, with the same calls firebase.ts offers. */
@@ -79,8 +79,16 @@ it('keeps a change while the connection is down and sends it when it is back', a
   await settle();
   expect(db.docs['game/current'].bsetup.pcs).toEqual(['newer']);
   expect(pcs()).toEqual(['later']);
+  expect(remote.turn).toBe('retrying');
   db.down = false;
+  const count=db.commits.length;
+  retryTurn();
+  retryTurn();
+  await settle();
+  expect(remote.turn).toBe('idle');
   await vi.advanceTimersByTimeAsync(2500);
+  expect(db.commits.length).toBe(count+1);
+  expect(remote.turn).toBe('idle');
   expect(db.docs['game/current']).toMatchObject({ rev: 7, bsetup: { pcs: ['later'] } });
 });
 

@@ -1,5 +1,14 @@
 # Dungeon Team Manager
 
+### Campaign play
+
+- On phones, use the three shortcuts or All sections. The character sheet keeps Moves, Bag and Ability visible. More opens the other sections.
+- Compare gear in a bag or shop before equipping or buying. The preview includes both gains and losses. Dice and conditional effects are described separately.
+- Look for sealed arches on new floors. Agree on an answer and let the DM enter it. Follow the new path to treasure or a secret merchant offering 20% off.
+- Check World → Journal for achievements and faction standing. Pick an unlocked adventurer title on each character sheet.
+- Keep the app open while a shared turn is pending. Retry now resends the pending change. If a different move wins the turn, review the updated battle before acting again.
+- Instant speed and reduced motion suppress boss entrances, finishing effects and weather.
+
 ### Battle animations
 
 The supplied [Showdown GIFs](https://github.com/PokeAPI/sprites#showdown) are credited to the Smogon community via PokéAPI. The battle stage loads individual files from `public/motion` on demand. Use the original numeric filenames and back/shiny folders. The exceptions in `src/game/motion-forms.json` map special forms or select a still portrait when no matching file exists. Custom Battle GIFs override the base form. Instant speed and reduced motion disable these animations.

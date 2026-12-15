@@ -33,6 +33,7 @@ export interface Mon {
 }
 export interface Char extends Mon {
   kind?: undefined;
+  title?: string;
   form: string; nickname: string; player: string; abilities: string[]; levelMoves: { name: string; level: number }[];
   evo: { stage: number; targets: EvoTarget[] }; evoLevel: number | null; evoChoice: string; equipped: string[];
   items: BagItem[]; assists: Assist[]; notes: string; history: { from: string; to: string; level: number }[];
@@ -172,7 +173,7 @@ export interface TrapResult { n: string; r: number; m: number; tot: number; ok: 
 export interface ItemAsk { id: string; who: string; item: string; roll: number }
 /** Any shop: a haven's, one the DM opened, a wandering merchant, a Kecleon Shop in a dungeon. */
 export interface ShopBox { stock: LootLine[]; off?: number; sellPct?: number; name?: string; asks?: ItemAsk[]; /** What the shopkeeper says (AI-made shops). */ note?: string }
-export interface CellEv { off?: number; sellPct?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
+export interface CellEv { puzzle?:number; passage?:string; clue?:boolean; hiddenShop?:boolean; off?: number; sellPct?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
 export interface Cell { t: string; v?: boolean; done?: boolean; ev?: CellEv }
 export interface FloorMap {
   vault?:string;

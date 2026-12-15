@@ -6,7 +6,7 @@ import { labyrinthUrl } from '../components/mapDecor';
 import { ShopDm, ShopList } from '../components/Shop';
 import { CAST, LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
-import { announce, knownRoom, visibleRoom, visiblePath, enterRoom, finishRun, floorAnnounce, genFloor, leaveDungeon, mapNb, nextFloor, partyChars, rollEncounter } from '../game/explore';
+import { seals, openSeal, announce, knownRoom, visibleRoom, visiblePath, enterRoom, finishRun, floorAnnounce, genFloor, leaveDungeon, mapNb, nextFloor, partyChars, rollEncounter } from '../game/explore';
 import { M, halveMoney, longRest, addLoot, avgLevel, equippedOf, maxHP, nameOf, rollChest, shortRestHeal } from '../game/rules';
 import { G, addLog, ask, canEdit, isDM, me, setUi, toast, update, useGame } from '../game/store';
 import type { Dungeon, FloorMap, TrapResult } from '../game/types';
@@ -139,6 +139,16 @@ function RoomPanel({ dg }: { dg: Dungeon }) {
   let body: React.ReactNode = null, act: React.ReactNode = null;
   switch (c.t) {
     case 'start': body = <p>The team stands at the entrance of floor {dg.floor}.{dm ? ' Tap a glowing room next to you to move.' : ''}</p>; break;
+    case 'seal': {
+      const puzzle=seals[ev.puzzle??0];
+      if(ev.passage){
+        const [a,b]=ev.passage.split(',').map(Number);
+        body=<p>The wall slid open. Follow the new path to {String.fromCharCode(65+a)}{b+1}. Scouts +1.</p>;
+      } else body=<><p>{puzzle.text}</p>
+        <div className="row">{puzzle.answers.map((a,i)=><button key={a} className="btn" disabled={!dm||!!s.game.battle} onClick={()=>update(()=>openSeal(m.pos,i))}>{a}</button>)}</div>
+        <p className="small">{ev.clue?puzzle.hint:'Discuss the clue together. The DM enters the answer. You can always come back.'}</p></>;
+      break;
+    }
     case 'empty': body = <p>{ev.flavor || 'Nothing here.'}</p>; break;
     case 'enemy': case 'house': case 'boss':
       if (c.done) body = <p>{c.t === 'boss' ? 'The boss is defeated!' : 'This room is clear.'}</p>;
@@ -181,7 +191,7 @@ function RoomPanel({ dg }: { dg: Dungeon }) {
       break;
     case 'shop':
       body = <>
-        <p>Kecleon waves from behind the counter.</p>
+        <p>{ev.hiddenShop?'Secret market · Kecleon offers a special rate for finding the passage.':'Kecleon waves from behind the counter.'}</p>
         {dm ? <ShopDm find={d => d.dungeon.map?.cells[d.dungeon.map.pos]?.ev} /> : null}
         <ShopList find={d => d.dungeon.map?.cells[d.dungeon.map.pos]?.ev} />
       </>;
@@ -311,7 +321,7 @@ export default function DungeonView() {
             <span>{Object.values(dg.map.cells).filter(c => c.v).length} rooms visited</span>
           </div>
           <details><summary>Map key</summary><div className="legend small muted">
-            {['start', 'enemy', 'house', 'treasure', 'trap', 'rest', 'medic', 'shop', 'stairs', 'boss'].map(t => <span key={t}><b className={`t-${t}`}>{ROOM[t].g}</b> {ROOM[t].n}</span>)}
+            {['start', 'enemy', 'house', 'treasure', 'trap', 'rest', 'medic', 'shop', 'seal', 'stairs', 'boss'].map(t => <span key={t}><b className={`t-${t}`}>{ROOM[t].g}</b> {ROOM[t].n}</span>)}
             <span><b>?</b> Unexplored</span>
           </div></details>
         </section>

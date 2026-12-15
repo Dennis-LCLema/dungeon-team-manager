@@ -6,8 +6,10 @@ import { equippedOf, maxHP, nameOf } from '../game/rules';
 import { owns, setUi, useGame } from '../game/store';
 import type { Char } from '../game/types';
 import { T } from '../lib/util';
-import BattleView from './Battle';
-import DungeonView, { LockPanel } from './Dungeon';
+import { lazy } from 'react';
+const BattleView = lazy(()=>import('./Battle'));
+const DungeonView = lazy(()=>import('./Dungeon'));
+const LockPanel = lazy(()=>import('./Dungeon').then(m=>({default:m.LockPanel})));
 
 function useNow() {
   const s = useGame(), b = s.game.battle, dg = s.dungeon, mine = s.chars.filter(owns);

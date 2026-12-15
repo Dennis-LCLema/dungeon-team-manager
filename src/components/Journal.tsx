@@ -2,10 +2,7 @@ import {useState} from 'react';
 import {isDM,update,useGame,toast,addLog} from '../game/store';
 import {addItemTo,chargeTeam} from '../game/rules';
 import {ITEM_BY_ID} from '../game/data';
-import type {World} from '../game/types';
-
-const groups=['Guild','Merchants','Scouts'];
-const reputation=(w:World,g:string)=> (w.history||[]).reduce((n,h)=>n+(h.group===g?h.change||0:0),0);
+import {factions as groups,reputation,standing,milestones} from '../game/progress';
 export function Memory({id,name}:{id:string;name:string}){
  const w=useGame().world;
  const [choice,set]=useState(''),[group,pick]=useState(groups[0]);
@@ -29,10 +26,16 @@ export function Memory({id,name}:{id:string;name:string}){
 export function Journal(){
  const w=useGame().world;
  return <section className="card"><h2>Campaign journal</h2>
- <div className="row">{groups.map(g=><b className="tag" key={g}>{g} {reputation(w,g)}</b>)}</div>
+ <div className="row">{groups.map(g=><b className="tag" key={g}>{g} · {standing(reputation(w,g))} ({reputation(w,g)})</b>)}</div>
+ <details className="honors"><summary>Achievements · {milestones(w).filter(m=>m.count>=m.need).length} / {milestones(w).length}</summary>
+ <p className="small">Choose a title on your sheet. Complete quests for Guild standing, solve sealed arches for Scouts, or record a shared memory with a character for any faction.</p>
+ {milestones(w).map(m=><div key={m.title}>
+ <b>{m.count>=m.need?'✓ ':''}{m.title}</b><span>{m.goal} · {m.count}/{m.need}</span>
+ <progress aria-label={m.title} max={m.need} value={Math.max(0,Math.min(m.count,m.need))}/>
+ </div>)}</details>
  <p>{w.quests.filter(q=>q.done).length} quests completed · {w.rematches||0} rival victories</p>
  <p>Finish one quest to open the guild supply stall. Three earn the legendary Oathstar.</p>
- {(w.history||[]).map((h,i)=><div className="list-item" key={i}><small>{new Date(h.at).toLocaleDateString()}</small> {h.text} {h.group && <b>{h.group} {h.change}</b>}</div>)}
+ {(w.history||[]).map((h,i)=><div className="list-item" key={i}><small>{new Date(h.at).toLocaleDateString()}</small> {h.text} {h.group && <b>{h.group} {(h.change||0)>0?'+':''}{h.change}</b>}</div>)}
  {w.quests.filter(q=>q.done && !w.history?.some(h=>h.text.includes('“'+q.title+'”'))).map(q=><p key={q.id}>Completed · {q.title}</p>)}
  </section>;
 }

@@ -2,12 +2,13 @@ import { combineRolls } from './initiative';
 import { AI_URL } from './ai';
 import { gameCode } from './firebase';
 import { adjudicate, combatState, type Action } from './referee';
-import { applyGameplay, G, me, toast, trimLog } from './store';
+import { applyGameplay, remote, G, me, toast, trimLog } from './store';
 import type { Shared } from './types';
 import { stable } from '../lib/util';
 
 let pending = false;
 export async function submit(action: Action) {
+  if(remote.turn==='retrying'||remote.reconnecting)throw Error('Waiting for the shared game to reconnect. No new action spent.');
   if (pending) throw new Error('Still resolving the previous action.');
   const player = me()?.name;
   if (!player) throw new Error('Sign in first.');

@@ -198,7 +198,7 @@ export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(
 export const ITEM_BY_NAME: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(i => [i.n.toLowerCase(), i]));
 
 export const ROOM: Record<string, { n: string; g: string }> = {
-  start:{ n:'Entrance', g:'S' }, empty:{ n:'Empty room', g:'·' }, enemy:{ n:'Wild Pokémon', g:'⚔' }, house:{ n:'Monster House', g:'!' },
+  seal:{ n:'Sealed arch', g:'◈' }, start:{ n:'Entrance', g:'S' }, empty:{ n:'Empty room', g:'·' }, enemy:{ n:'Wild Pokémon', g:'⚔' }, house:{ n:'Monster House', g:'!' },
   treasure:{ n:'Treasure chest', g:'◆' }, trap:{ n:'Trap', g:'▲' }, rest:{ n:'Wonder Spring', g:'✚' }, medic:{ n:'Rescue Corps Camp', g:'♥' }, shop:{ n:'Kecleon Shop', g:'₽' },
   stairs:{ n:'Stairs down', g:'▼' }, boss:{ n:'Boss', g:'★' }
 };

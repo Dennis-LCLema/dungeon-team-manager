@@ -1,3 +1,4 @@
+import './navigation.css';
 import { TableLink } from './components/Table';
 import { Connection } from './components/Connection';
 import { SettingsMenu } from './components/Music';
@@ -14,17 +15,17 @@ import { initSync } from './game/sync';
 import { lsGet, lsSet } from './lib/util';
 import { sfx } from './lib/sfx';
 const Account = lazy(() => import('./views/Account'));
-import BattleView from './views/Battle';
+const BattleView = lazy(() => import('./views/Battle'));
 const DM = lazy(() => import('./views/DM'));
-import DungeonView from './views/Dungeon';
+const DungeonView = lazy(() => import('./views/Dungeon'));
 const Log = lazy(() => import('./views/Log'));
 import Login from './views/Login';
-import Party from './views/Party';
-import Play from './views/Play';
-import Sheet from './views/Sheet';
+const Party = lazy(() => import('./views/Party'));
+const Play = lazy(() => import('./views/Play'));
+const Sheet = lazy(() => import('./views/Sheet'));
 const Storage = lazy(() => import('./views/Storage'));
-import WorldView from './views/World';
-import Setup from './views/Setup';
+const WorldView = lazy(() => import('./views/World'));
+const Setup = lazy(() => import('./views/Setup'));
 
 /** Help text is hidden until someone asks for it, so screens stay short. Remembered on this device. */
 function toggleTips() {
@@ -137,7 +138,7 @@ function Shell() {
   if (!dm && tab !== 'account') {
     const own = s.chars.filter(owns), busy = (!!b && !b.result) || s.dungeon.state !== 'idle';
     const todo = own.find(c => (!c.scores || !c.persona) && !(busy && c.reserve));
-    if (!own.length || todo) return <main className="gutter"><Setup c={own.length ? todo! : null} /></main>;
+    if (!own.length || todo) return <main className="gutter"><Suspense fallback={<p>Opening character setup…</p>}><Setup c={own.length ? todo! : null} /></Suspense></main>;
   }
 
   const nl = s.loot.lines.length, myCount = s.chars.filter(owns).length, mine = myCount > 0;
@@ -169,8 +170,12 @@ function Shell() {
     <>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="mobile-section gutter">
-        <label>Go to section
-          <select value={mobileTab} onChange={e => go(e.target.value)}>
+        <nav className="quick-sections" aria-label="Quick navigation">
+          {tabs.filter(([k])=>(dm?['party','battle','dungeon']:['play','mine','world']).includes(k)).map(([k,label])=>
+            <button type="button" key={k} aria-current={isOn(k)?'page':undefined} onClick={()=>go(k)}>{k==='mine'?(myCount>1?'Sheets':'My sheet'):label}</button>)}
+        </nav>
+        <label><span>All sections</span>
+          <select aria-label="Go to section" value={mobileTab} onChange={e => go(e.target.value)}>
             {mobileTabs.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             {!dm && <option value="account">Account</option>}
           </select>
@@ -219,7 +224,7 @@ export default function App() {
 
   useEffect(() => {
     loadDex().then(() => setDexState('ready'), (e: Error) => setDexState(e.message));
-    // Sprites are 1 MB+: show the app first and let them pop in when they arrive.
+    // Load the portrait index independently of the active screen.
     void loadSpriteIds().then(() => setUi({}));
     void initSync();
     document.body.classList.toggle('tips', lsGet('pmd-tips', false));
@@ -230,8 +235,8 @@ export default function App() {
       <header className="top">
         <div className="topin gutter">
           <div className="logo"><svg width="32" height="34" viewBox="0 0 36 38" aria-hidden="true"><path d="M18 2 33 10 30 28 18 36 6 28 3 10Z" fill="#173f58" stroke="#f3cc83" strokeWidth="2"/><path d="M18 5 22 15 31 18 22 21 18 33 14 21 5 18 14 15Z" fill="#f3cc83"/><path d="M18 12 22 18 18 24 14 18Z" fill="#143551"/></svg><div>Dungeon <span>Team</span> Manager</div></div>
-          <span className={`sync ${remote.live && !remote.readOnly ? 'live' : ''}`}>
-            {remote.live ? (remote.readOnly ? 'Shared · view only' : 'Shared team') : 'This device'}
+          <span role="status" className={`sync ${remote.turn!=='idle'||remote.reconnecting?'busy':remote.live && !remote.readOnly ? 'live' : ''}`}>
+            {remote.turn==='retrying'?'Turn pending':remote.reconnecting?'Reconnecting':remote.turn==='sending'?'Saving turn…':remote.live ? (remote.readOnly ? 'Shared · view only' : 'Shared team') : 'This device'}
           </span>
           {who?.role === 'dm' ? <button className="btn ghost iconbtn" disabled={!canUndo()} onClick={undo} title="Undo your last change" aria-label="Undo your last change">↩</button> : null}
           {who ? (

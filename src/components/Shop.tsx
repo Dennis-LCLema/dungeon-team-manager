@@ -1,3 +1,4 @@
+import { Compare } from './Compare';
 import { useState } from 'react';
 import { ItemInfo, ItemShelf } from './ItemShelf';
 import { setShopOff } from '../game/explore';
@@ -74,6 +75,8 @@ export function ShopList({ find }: { find: FindShop }) {
   const stock = find(s)?.stock || [], mine = own ? s.chars.filter(owns) : [];
   const [to, setTo] = useState('');
   const dest = (mine.find(c => c.id === to) || mine[0])?.id;
+  const [preview,setPreview]=useState('');
+  const hero=own?mine.find(c=>c.id===dest):s.chars.find(c=>c.id===preview)||s.chars[0];
   const have = own ? walletOf(s, who!.name) : teamMoney(s);
   const rows=stock.map((l,i)=>({l,i})).filter(({l})=>!affordable || (!l.sold && (l.price||0)<=have));
   return (
@@ -85,6 +88,9 @@ export function ShopList({ find }: { find: FindShop }) {
           : mine.length > 1 ? <label className="row small" style={{ gap: 6, margin: 0 }}>Goes to<select value={dest} onChange={e => setTo(e.target.value)} style={{ width: 'auto' }}>{mine.map(c => <option key={c.id} value={c.id}>{nameOf(c)}'s bag</option>)}</select></label>
           : mine[0] ? <span className="muted">Goes to {nameOf(mine[0])}'s bag</span> : null}
       </div>
+      {!own && !selling && hero && <label>Preview gear for<select value={hero.id} onChange={e=>setPreview(e.target.value)}>
+        {s.chars.map(c=><option key={c.id} value={c.id}>{nameOf(c)}</option>)}
+      </select></label>}
       <div className="trade-switch">
         <button className="btn" aria-pressed={!selling} onClick={() => setSelling(false)}>Buy</button>
         <button className="btn" aria-pressed={selling} onClick={() => setSelling(true)}>Sell</button>
@@ -95,7 +101,7 @@ export function ShopList({ find }: { find: FindShop }) {
         empty={stock.length?'No affordable stock. Uncheck the budget filter to see all offers.':'Nothing on the shelves yet.'}
         render={({l,i})=>(
         <div className="list-item trade-row" key={l.id}>
-          <ItemInfo it={l}>{l.special && <small>Rare find</small>}</ItemInfo>
+          <ItemInfo it={l}>{l.special && <small>Rare find</small>}<Compare c={hero} it={l}/></ItemInfo>
           <span className="mono small">{l.base != null && l.base !== l.price && <del className="muted">{money(l.base)} </del>}{money(l.price)}</span>
           {l.sold ? <span className="tag">Sold</span> : <button className="btn sm primary" disabled={have < (l.price || 0) || (own && !dest)} onClick={() => buy(find, i, dest, l.id, l.price)}>Buy</button>}
         </div>

@@ -1,4 +1,6 @@
 import { BattlePortrait } from '../components/BattlePortrait';
+import { titles } from '../game/progress';
+import { Compare } from '../components/Compare';
 import { Equipment } from '../components/Equipment';
 import { submit } from '../game/submit';
 import { ItemInfo, ItemShelf } from '../components/ItemShelf';
@@ -508,7 +510,7 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
         const offer = tmPrice(d0?.v || 0, rate);
         return (
           <div className="list-item trade-row" key={it.name}>
-            <ItemInfo it={it} def={d0}>{tm && <small>Learning uses one TM. PP limits uses before a refill.</small>}</ItemInfo>
+            <ItemInfo it={it} def={d0}>{slot && <Compare c={c} it={it}/>}{tm && <small>Learning uses one TM. PP limits uses before a refill.</small>}</ItemInfo>
             {it.tm ? <>
               <button className="btn sm primary" disabled={!tm || !!known} onClick={async () => {
                 if (await ask('Teach ' + nameOf(c) + ' ' + T(tm!.name) + '? This uses one TM. ' + d0?.d, 'Learn move')) use(i);
@@ -906,9 +908,15 @@ function JumpBar() {
     const d = [...document.querySelectorAll<HTMLDetailsElement>('main details.card')].find(x => x.querySelector('summary')?.textContent?.startsWith(label));
     if (!d) return toast(`This Pokémon has no ${label} section.`, 'bad');
     d.open = true;
-    d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    d.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth', block: 'start' });
   };
-  return <nav className="jump" aria-label="Jump to a section">{JUMPS.map(l => <button key={l} className="btn sm" onClick={() => go(l)}>{l}</button>)}</nav>;
+  return <nav className="jump" aria-label="Jump to a section">
+    {JUMPS.map(l => <button key={l} className="btn sm" onClick={() => go(l)}>{l}</button>)}
+    <select className="jump-more" aria-label="More sheet sections" value="" onChange={e=>go(e.target.value)}>
+      <option value="" disabled>More</option>
+      {JUMPS.slice(3).map(l=><option key={l}>{l}</option>)}
+    </select>
+  </nav>;
 }
 
 export default function Sheet() {
@@ -951,6 +959,19 @@ export default function Sheet() {
             </div>
           </div>
           <Equipment c={c}/>
+          {edit ? <label>Adventurer title
+            <select value={c.title||''} onChange={e=>{
+              const title=e.target.value;
+              withChar(c.id,(hero,d)=>{
+                if(!title)delete hero.title;
+                else if(titles(d.world,hero).includes(title))hero.title=title;
+              });
+            }}>
+              <option value="">No title</option>
+              {titles(s.world,c).map(t=><option key={t}>{t}</option>)}
+            </select>
+            <small>Earn more in World → Journal, by evolving, reaching level 10 or forging rank 2 gear.</small>
+          </label> : c.title && <span className="tag">{c.title}</span>}
           {edit && <BattlePortrait c={c}/>}
           <fieldset className="plain" disabled={!dm}>
             {dm ? <div className="grid2 stack" style={{ marginTop: 12 }}>

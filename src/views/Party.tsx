@@ -106,7 +106,7 @@ export default function Party() {
           onClick={() => { setUi({ activeId: c.id, tab: 'sheet' }); window.scrollTo(0, 0); }}>
           <span className="party-face"><Avatar c={c} size={56} /><Equipment c={c} small/></span>
           <div className="info">
-            <div className="row between"><span className="name">{nameOf(c)}</span><span className="small mono">Lv {c.level}</span></div>
+            <div className="row between"><span className="name">{nameOf(c)}{c.title && <small className="hero-title">{c.title}</small>}</span><span className="small mono">Lv {c.level}</span></div>
             <div className="small muted">{c.nickname ? T(c.species) + ' · ' : ''}{c.player || 'No player'}{owns(c) ? ' · You' : ''}</div>
             <div className="row" style={{ gap: 4, margin: '4px 0' }}><Types x={c} /></div>
             <div className="row between small health-label"><b>{c.hpCur <= 0 ? 'Fainted' : c.status ? T(c.status) : 'HP'}</b><span className="mono">{c.hpCur} / {maxHP(c)}</span></div>

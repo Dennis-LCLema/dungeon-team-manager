@@ -4,7 +4,7 @@
 import { clampN, roll, toID, uid } from '../lib/util';
 import { CAST, FLAVOR, ITEMS, ITEM_BY_ID, LAB_FLOORS, LAYERS, NODE_POS, TOWNS, RAR, RESCUES, THEME, TRAPS, labLvl, layerLvl } from './data';
 import { dex } from './dex';
-import { G, addLog, me } from './store';
+import { G, addLog, me, isDM } from './store';
 import type { AreaEv, Dungeon, Enemy, FloorMap, LootLine } from './types';
 import { customMove, TIER, addLoot, blessTeam, levelCap, lootLine, lootTeam, pickItem, randomTM, rollChest, rollRarity } from './rules';
 import { buildEnemy, buildRivals, specialize } from './battle';
@@ -57,7 +57,39 @@ export function genFloor(dg: Dungeon): FloorMap {
   if (dg.kind === 'labyrinth' && quiet.length && roll(4) === 1) cells[quiet[roll(quiet.length) - 1]].t = 'medic';
   const fights = open.filter(k => cells[k].t === 'enemy' || cells[k].t === 'house');
   if (fights.length < 2) open.filter(k => cells[k].t === 'empty').slice(0, 2 - fights.length).forEach(k => { cells[k].t = 'enemy'; });
+  // Only optional branches. Never replace a fight or the exit.
+  const candidates=open.filter(k=>cells[k].t==='empty' && freeSide(m,k));
+  if(candidates.length && roll(3)!==1)cells[candidates[roll(candidates.length)-1]].t='seal';
   return m;
+}
+
+function freeSide(m:FloorMap,pos:string){
+  const [x,y]=pos.split(',').map(Number);
+  for(const [a,b] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){
+    const key=a+','+b;
+    if(a>=0&&b>=0&&a<m.w&&b<m.h&&!m.cells[key])return key;
+  }
+}
+export const seals=[
+  {text:'Water rises around three stone fish. Only the lowest spout still flows. Which wheel drains the pool?',answers:['Crown','Middle','Floor'],correct:2,hint:'Follow the water down.'},
+  {text:'The floor sinks beneath heavy boots. A feather marks the last tile. What will keep the bridge raised?',answers:['A light step','A heavy pack','Two boulders'],correct:0,hint:'The lighter the load, the higher the bridge.'},
+  {text:'A bronze door repeats each knock one beat later. Its inscription reads “Together.” When should you strike again?',answers:['Immediately','With the echo','After silence'],correct:1,hint:'Match the sound of the door.'},
+];
+export function openSeal(pos:string,answer:number){
+  const s=G(),dg=s.dungeon,m=dg.map,c=m?.cells[pos],ev=c?.ev;
+  if(!isDM()||s.game.battle||dg.state!=='in'||!m||m.pos!==pos||c?.t!=='seal'||c.done||!ev||ev.puzzle==null)return;
+  const puzzle=seals[ev.puzzle];
+  if(!puzzle||puzzle.correct!==answer){ev.clue=true;return;}
+  const key=freeSide(m,pos);
+  if(!key)return;
+  const merchant=roll(2)===1;
+  m.cells[key]={t:merchant?'shop':'treasure',ev:merchant?{hiddenShop:true}:{}};
+  m.edges[ek(pos,key)]=1;
+  c.done=true;
+  ev.passage=key;
+  const text=dg.name+' · Floor '+dg.floor+' · Opened a hidden passage.';
+  (s.world.history??=[]).unshift({at:Date.now(),text,group:'Scouts',change:1});
+  addLog(text+' Scouts +1.');
 }
 
 const bst = (b: number[]) => b.reduce((a, v) => a + v, 0);
@@ -168,7 +200,15 @@ export function enterRoom(k: string) {
   c.v = true;
   if (['enemy', 'house', 'boss'].includes(c.t)) c.ev = { enemies: rollEncounter(dg, c.t) };
   else if (c.t === 'trap') c.ev = { trap: roll(TRAPS.length) - 1 };
-  else if (c.t === 'shop') c.ev = { stock: rollShop(dg) };
+  else if (c.t === 'seal') c.ev={puzzle:roll(seals.length)-1};
+  else if (c.t === 'shop') {
+    const stock=rollShop(dg);
+    if(c.ev?.hiddenShop){
+      const shop={stock,off:0};
+      setShopOff(shop,20);
+      c.ev={stock,off:shop.off,hiddenShop:true};
+    }else c.ev={stock};
+  }
   else if (c.t === 'medic') CAST.filter(m => m.team === 'medics').forEach(m => { const w = G().world; if (!w.met[m.id]) { w.met[m.id] = true; (w.metAt ||= {})[m.id] = Date.now(); } });
   else if (c.t === 'empty') { c.ev = { flavor: FLAVOR[roll(FLAVOR.length) - 1] }; c.done = true; }
   const msg = ({

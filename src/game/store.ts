@@ -272,7 +272,7 @@ export function ask(msg: string, ok = 'Yes'): Promise<boolean> {
 }
 
 /* ---------- Sync status (set by sync.ts) ---------- */
-export const remote = { live: false, readOnly: false };
+export const remote = { live:false, readOnly:false, reconnecting:false, turn:'idle' as 'idle'|'sending'|'retrying' };
 export function setRemote(p: Partial<typeof remote>) { Object.assign(remote, p); setUi({}); }
 
 /* ---------- Who is using the app ----------

@@ -519,7 +519,7 @@ export function completeQuest(d: Shared, id: string) {
   const q = d.world.quests.find(x => x.id === id);
   if (!q || q.done) return;
   q.done = true;
-  (d.world.history ||= []).unshift({at:Date.now(), text:'Completed “'+q.title+'”. The guild sent a Pearl to storage.'});
+  (d.world.history ||= []).unshift({at:Date.now(),group:'Guild',change:1, text:'Completed “'+q.title+'”. The guild sent a Pearl to storage.'});
   addItemTo(d.storage.items,ITEM_BY_ID.pearl,1);
   if(!d.world.relic && d.world.quests.filter(x=>x.done).length>=3){
     d.world.relic=true;

@@ -35,6 +35,15 @@ let sending = false;              // a battle commit is on its way
 let batch: { writes: Write[]; before: Record<string, string | undefined> } | null = null; // that commit, or one waiting to be retried
 let held: GameDoc | null = null;  // a battle that arrived while a commit was on its way
 let offline = false;
+const disconnected=new Set<string>();
+function connection(key:string,ok:boolean){
+  if(ok)disconnected.delete(key);else disconnected.add(key);
+  if(remote.reconnecting!==!!disconnected.size)setRemote({reconnecting:!!disconnected.size});
+}
+export function retryTurn(){
+  if(!started && disconnected.has('startup'))void initSync();
+  if(!sending && offline)flush();
+}
 // A battle send that hasn't finished by then counts as failed and is tried again; before this, one stalled send froze the device.
 const COMMIT_WAIT = 8000;
 const mark = (key: string, j: string | undefined) => { if (j === undefined) delete known[key]; else known[key] = j; };
@@ -94,10 +103,14 @@ function flush() {
   const mine = { writes, before }, rev = baseRev;
   batch = mine;
   sending = true;
-  const stalled = new Promise<never>((_, fail) => setTimeout(() => fail(new Error('timeout')), COMMIT_WAIT));
+  if(!offline)setRemote({turn:'sending'});
+  let timeout:ReturnType<typeof setTimeout>;
+  const stalled = new Promise<never>((_, fail) => {timeout=setTimeout(() => fail(new Error('timeout')),COMMIT_WAIT);});
   Promise.race([db.commit(writes.map((w, i) => ({ path: w.path, body: bodies[i] })), { path: DOCS.game, rev }), stalled]).then((theirs: GameDoc | null) => {
     sending = false;
-    if (offline) { offline = false; toast('Back online. Your change was sent.'); }
+    if(offline && !theirs)toast('Back online. Your change was sent.');
+    offline=false;
+    setRemote({turn:'idle'});
     if (!theirs) { batch = null; baseRev = Math.max(baseRev, rev + 1); }
     else if (theirs.by === ME) { unsend(mine); baseRev = Math.max(baseRev, theirs.rev || 0); } // an earlier try landed after all: send this on top of it
     else onGame(theirs);
@@ -106,10 +119,12 @@ function flush() {
     // No connection: keep the change on this device and try again shortly.
     sending = false;
     unsend(mine);
+    setRemote({turn:'retrying'});
     if (!offline) { offline = true; toast('No connection. Your change will send as soon as this device is back online.', 'bad'); }
     setTimeout(flush, 2000);
     return false;
   }).then((sent: boolean) => {
+    clearTimeout(timeout);
     const h = held;
     held = null;
     if (h) onGame(h);
@@ -136,6 +151,7 @@ function onGame(raw: GameDoc, first = false) {
     if (unsent || j === mine) return;
   } else if (rev != null && rev < baseRev && !first) return; // older than what this device already has
   if (!first && rev === baseRev && j === known.game && !batch) return;
+  if(offline){offline=false;setRemote({turn:'idle'});}
   const base = batch?.before.game ?? known.game;
   baseRev = rev || 0;
   known.game = j;
@@ -203,6 +219,7 @@ export function mergeStorage(base: Shared['storage'] | null, mine: Shared['stora
 
 function watchDoc(k: SharedDocKey, path: string) {
   db.doc(path).onSnapshot((snap: any) => {
+    connection(k,true);
     const first = !ready[k];
     ready[k] = true;
     if (!snap.exists) { scheduleFlush(); return; }
@@ -217,7 +234,7 @@ function watchDoc(k: SharedDocKey, path: string) {
     else if (k === 'storage') { replaceFromRemote({ ...s, storage: mergeStorage(base ? JSON.parse(base) : null, s.storage, d) }); scheduleFlush(); }
     // shortcut: other documents are last-writer-wins; fine while one person acts at a time (turns, DM-only screens).
     else scheduleFlush();
-  }, () => setTimeout(() => watchDoc(k, path), 3000)); // an errored listener stops for good: listen again
+  }, () => {connection(k,false);setTimeout(() => watchDoc(k,path),3000);}); // an errored listener stops for good: listen again
 }
 
 /** Connect the store to a database (the Claude one, the Firebase wrapper, or a test double). */
@@ -231,6 +248,7 @@ export function startSync(database: any) {
 let lost = false;
 function watchChars() {
   db.collection('chars').onSnapshot((snap: any) => {
+    connection('chars',true);
     if (lost) { lost = false; setRemote({ live: true }); toast('Reconnected to the shared team.'); }
     const remoteChars: Char[] = snap.docs.filter((d: any) => d.exists).map((d: any) => clone(d.data()));
     const s = G();
@@ -257,6 +275,7 @@ function watchChars() {
     if (changed) replaceFromRemote({ ...s, chars: next.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)) });
     else scheduleFlush();
   }, () => {
+    connection('chars',false);
     if (!lost) { lost = true; setRemote({ live: false }); toast('Lost the connection to the shared team. Reconnecting…', 'bad'); }
     setTimeout(watchChars, 3000);
   });
@@ -277,7 +296,17 @@ export async function initSync() {
   } else {
     const code = gameCode();
     if (!FIREBASE_CONFIG || !code) return;
-    try { database = await firebaseDb(code); connectTable(database); } catch { toast('Could not reach the shared team. Check your internet, then reload.', 'bad'); return; }
+    try {
+      database = await firebaseDb(code);
+      connectTable(database);
+      connection('startup',true);
+    } catch {
+      started=false;
+      connection('startup',false);
+      toast('Shared team unavailable. Retrying automatically.', 'bad');
+      setTimeout(()=>{if(!started && !document.hidden && navigator.onLine)void initSync();},15000);
+      return;
+    }
   }
   startSync(database);
 }

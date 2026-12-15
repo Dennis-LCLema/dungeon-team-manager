@@ -60,9 +60,10 @@ for(const [i,name] of names.entries()){
     })
     window.seed=Object.fromEntries([...chars.map(c=>['chars/'+c.id,c]), ...Object.entries({game:'game/current', dungeon:'game/dungeon',loot:'game/loot',world:'game/world',storage:'game/storage',log:'game/log',users:'config/users',rules:'config/rules'}).map(([k,path])=>[path,base[k]])])
     Object.assign(docs,window.seed)
-    window.begin=()=>update(s=>{
+    window.begin=(boss=false)=>update(s=>{
       s.dungeon={state:'in',kind:'labyrinth',name:'Test descent',layer:1,to:2,floor:6}
       const enemy=buildEnemy('Zubat',1,false,'enemy')
+      enemy.boss=boss
       enemy.hpCur=enemy.hpMax=18
       enemy.moves=[{...toTableMove(getMove('swift')),dice:'1d4'}]
       startBattle(s.chars.map(c=>c.id),[enemy],null,'normal')
@@ -118,6 +119,9 @@ await dm.evaluate(async()=>{const {update}=await import('/src/game/store.ts'),{a
 await luis.waitForFunction(()=>window.state().c.find(c=>c.player==='Luis').items.length===4)
 await luis.evaluate(async()=>{const {setUi}=await import('/src/game/store.ts');setUi({activeId:window.state().c.find(c=>c.player==='Luis').id,tab:'sheet'})})
 const bag=luis.locator('details.card').filter({has:luis.locator('summary').filter({hasText:/^Bag \(/})}).last()
+await luis.getByLabel('Adventurer title',{exact:false}).selectOption('Explorer')
+await dm.waitForFunction(()=>window.state().c.some(c=>c.title==='Explorer'))
+assert(await luis.locator('.quick-sections').isVisible())
 await bag.evaluate(el=>el.open=true)
 for(const name of ['Marian Poncho','Dawn Wand']){
  for(let i=0;i<4;i++){const ok=luis.getByRole('button',{name:/Got it|Awesome/}).first();if(await ok.isVisible())await ok.click()}
@@ -125,6 +129,10 @@ for(const name of ['Marian Poncho','Dawn Wand']){
  await shelf.getByLabel('Sort by').selectOption('rare')
  await shelf.getByRole('searchbox').fill(name)
  assert.equal(await shelf.locator('.trade-row').count(),1)
+ const comparison=luis.locator('.trade-row .compare-gear').first()
+ await comparison.locator('summary').click()
+ assert.match(await comparison.innerText(),/Replaces/)
+ if(name==='Dawn Wand')assert.match(await comparison.innerText(),/Special hit/)
  const eq=luis.locator('.trade-row').filter({hasText:name}).getByText('Equip',{exact:true})
  await eq.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
  await eq.click()
@@ -157,6 +165,7 @@ await advance('d20',async()=>{const input=dm.locator('input[aria-label*="River"]
 let state=await advance('start',()=>button(dm,'Begin battle'))
 for(const pg of pages){
  const stage=pg.locator('.stage')
+ assert.equal(await stage.locator('.weather.rain i').count(),18)
  assert.equal(await stage.getAttribute('data-scene'),'labyrinth-2')
  await stage.evaluate(async el=>{
   const image=new Image()
@@ -185,7 +194,7 @@ for(const pg of pages){
 }
 await juan.emulateMedia({reducedMotion:'reduce'})
 await juan.locator(animated).waitFor({state:'detached'})
-assert.equal(await juan.locator('.stage img.battle-motion').count(),0)
+assert.equal(await juan.locator('.stage img.battle-motion,.weather').count(),0)
 await juan.emulateMedia({reducedMotion:'no-preference'})
 await juan.locator(animated).waitFor()
 await luis.evaluate(()=>{document.body.dataset.speed='instant'})
@@ -247,7 +256,8 @@ assert.deepStrictEqual(state.r[0].totals,state.b.totals)
 assert(seen.length===new Set(seen).size)
 console.log('Verified animation IDs',seen.length,'on all clients')
 await advance('close',()=>button(dm,'End battle'))
-await advance('new encounter',()=>dm.evaluate(()=>window.begin()))
+await advance('new encounter',()=>dm.evaluate(()=>window.begin(true)))
+for(const pg of pages)await pg.locator('.foe-entry').waitFor({state:'attached'})
 await Promise.all([luis,juan].map(p=>button(p,'Auto-roll')))
 await new Promise(r=>setTimeout(r,900))
 const final=await sync('simultaneous rolls')
@@ -277,6 +287,42 @@ const won=await advance('finish raid',()=>dm.evaluate(async()=>{
  await submit({kind:'move',actor:b.order[b.turn].id,target:b.enemies[0].id,name:'swift',manual:{d20:20,dmg:12}})
 }))
 assert.equal(won.b.result,'win')
+for(const pg of pages)await pg.locator('.final-blow').waitFor({state:'attached',timeout:4000})
 assert.equal(won.l.lines.filter(l=>l.itemId==='huntpeak').length,1)
+await advance('leave raid',()=>button(dm,'End battle'))
+await dm.evaluate(async()=>{
+ const {update,setUi}=await import('/src/game/store.ts')
+ update(s=>{
+  s.dungeon={state:'in',name:'The Lost Market',floor:2,floors:4,lvl:4,map:{w:5,h:5,pos:'2,2',
+    cells:{'2,2':{t:'seal',v:true,ev:{puzzle:0}},'1,2':{t:'start',v:true}},edges:{'1,2|2,2':1}}}
+ })
+ setUi({tab:'dungeon'})
+})
+for(const pg of pages){
+ const answer=pg.locator('.room-panel').getByRole('button',{name:'Floor',exact:true})
+ await answer.waitFor()
+ assert.equal(await answer.isEnabled(),pg===dm)
+}
+await button(dm,'Crown')
+for(const pg of pages)await pg.getByText('Follow the water down.').waitFor()
+await button(dm,'Floor')
+for(const pg of pages)await pg.getByText(/Follow the new path to D3/).waitFor()
+await dm.evaluate(async()=>{
+ const {update}=await import('/src/game/store.ts')
+ const {lootLine}=await import('/src/game/rules.ts')
+ const {ITEM_BY_ID}=await import('/src/game/data.ts')
+ update(s=>{
+   const m=s.dungeon.map
+   m.pos='3,2'
+   m.cells[m.pos]={t:'shop',v:true,ev:{hiddenShop:true,off:20,stock:[{...lootLine(ITEM_BY_ID.ironclaws,'Test',''),price:120,base:150}]}}
+ })
+})
+for(const pg of pages){
+ const compare=pg.locator('.market .compare-gear').first()
+ await compare.locator('summary').click()
+ assert.match(await compare.innerText(),/Physical hit/)
+ assert.equal(await pg.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+}
+console.log('Verified player and DM puzzle access, passage sync and market comparisons')
 assert.deepStrictEqual(errors,[])
 }finally{await browser?.close();await server.close()}

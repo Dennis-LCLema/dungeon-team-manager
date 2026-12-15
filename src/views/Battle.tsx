@@ -1,3 +1,4 @@
+import { SceneEffects } from '../components/SceneEffects';
 import { Strategy,Totals } from '../components/Strategy';
 import { useStillBattle } from '../components/BattlePortrait';
 import { Equipment, gearSummary } from '../components/Equipment';
@@ -871,6 +872,7 @@ function Stage({ b }: { b: Battle }) {
   return (
     <><div data-scene={b.bg} className={`stage n${most <= 2 ? 2 : most <= 4 ? 4 : 6}`} aria-label="Battle scene. Tap a Pokémon to target it."
       style={{ '--fs': size + 'px', backgroundImage: landscape(b.scene ?? 0, b.bg) } as React.CSSProperties}>
+      {!still && <SceneEffects b={b}/>}
       <div key={'team' + quake('enemy')} className={`side team ${quake('enemy') ? 'quake' : ''} ${big ? 'big' : ''}`}>{team.map(([o, k]) => fig(o, k))}</div>
       <div key={'foes' + quake('team')} className={`side foes ${quake('team') ? 'quake' : ''} ${big ? 'big' : ''}`}>{foes.map(([o, k]) => fig(o, k))}</div>
       {last && <BattleFX key={last.id} hit={last} />}

@@ -36,7 +36,7 @@ export interface Char extends Mon {
   form: string; nickname: string; player: string; abilities: string[]; levelMoves: { name: string; level: number }[];
   evo: { stage: number; targets: EvoTarget[] }; evoLevel: number | null; evoChoice: string; equipped: string[];
   items: BagItem[]; assists: Assist[]; notes: string; history: { from: string; to: string; level: number }[];
-  inDungeon: boolean; img: string; hpv?: number; xp?: number; createdAt?: number; custom?: boolean; tree: Tree;
+  inDungeon: boolean; img: string; battleGif?: string; hpv?: number; xp?: number; createdAt?: number; custom?: boolean; tree: Tree;
   megaForm?: number; megaReady?: boolean; mega?: { state: 'draft' | 'pending' | 'active' | 'passed'; trial: string; by?: string };
   blessings?: number; friend?: number;
   /** Waiting in the Safe Zone: not on the travelling team, so no battles, dungeons, loot or XP until called back. */

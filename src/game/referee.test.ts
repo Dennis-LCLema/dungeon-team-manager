@@ -25,6 +25,13 @@ function fixture() {
   return combatState(s, 'Luis');
 }
 
+it('keeps custom battle GIFs out of combat requests',()=>{
+  const s=fixture();
+  s.chars[0].battleGif='data:image/gif;base64,test';
+  expect(combatState(s,'Luis').chars[0].battleGif).toBeUndefined();
+  expect(s.chars[0].battleGif).toBeTruthy();
+});
+
 const env = { GAME_CODE: 'local-test', ANTHROPIC_API_KEY: 'unused' };
 const post = (input: ReturnType<typeof fixture>, action: Action, code = env.GAME_CODE) => worker.fetch(new Request('https://example.org/play', {
   method: 'POST', headers: { Origin: 'https://dennis-lclema.github.io' }, body: JSON.stringify({ input, action, code }),

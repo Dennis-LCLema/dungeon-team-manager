@@ -138,6 +138,10 @@ await luis.locator('.held .poncho').evaluate(el=>el.scrollIntoView({block:'cente
 
 await luis.locator('.avatar.pic:has(.worn-gear)').first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
 
+// Two alternating solid pixels exercise custom motion without external artwork.
+const gif=Buffer.from('474946383961010001008000003858ff80dcff21f90400140000002c000000000100010000020244010021f90400140000002c00000000010001000002024c01003b','hex')
+await luis.locator('.battle-upload input').setInputFiles({name:'test.gif',mimeType:'image/gif',buffer:gif})
+await dm.waitForFunction(()=>window.state().c.some(c=>c.battleGif))
 await luis.evaluate(async()=>{const {setUi}=await import('/src/game/store.ts');setUi({tab:'play'})})
 await advance('intro',()=>dm.evaluate(()=>window.begin()))
 await advance('pause',()=>button(dm,'Pause battle'))
@@ -149,7 +153,30 @@ await advance('auto',()=>button(juan,'Auto-roll'))
 assert(await dm.getByText('Begin battle',{exact:true}).isDisabled())
 await advance('d20',async()=>{const input=dm.locator('input[aria-label*="River"]').first();await input.fill('20');await input.press('Enter')})
 let state=await advance('start',()=>button(dm,'Begin battle'))
-for(const pg of pages)assert.equal(await pg.locator('.stage .worn-gear > svg').count(),3)
+for(const pg of pages){
+ const gear=pg.getByRole('button',{name:'Inspect River equipment'})
+ assert.deepStrictEqual(await gear.locator('.kit-icon').evaluateAll(xs=>xs.map(x=>x.dataset.item)),['dawnwand','marianponcho','powerband'])
+ assert.equal(await pg.locator('.stage .worn-gear .mantle').count(),1)
+ const before=await pg.evaluate(async()=> (await import('/src/game/store.ts')).getUi().target)
+ await gear.click()
+ const panel=pg.locator('.kit-review')
+ assert.match(await panel.innerText(),/Dawn Wand/)
+ assert.match(await panel.innerText(),/Marian Poncho/)
+ assert.match(await panel.innerText(),/Power Band/)
+ assert.equal(await pg.evaluate(async()=> (await import('/src/game/store.ts')).getUi().target),before)
+ await panel.getByText('Close').click()
+}
+assert.deepStrictEqual(await sync('inspect equipment'),state)
+const animated='.stage img[src^="data:image/gif"]'
+for(const pg of pages)assert.equal(await pg.locator(animated).count(),1)
+await juan.emulateMedia({reducedMotion:'reduce'})
+await juan.locator(animated).waitFor({state:'detached'})
+await juan.emulateMedia({reducedMotion:'no-preference'})
+await juan.locator(animated).waitFor()
+await luis.evaluate(()=>{document.body.dataset.speed='instant'})
+await luis.locator(animated).waitFor({state:'detached'})
+await luis.evaluate(()=>{document.body.dataset.speed='normal'})
+await luis.locator(animated).waitFor()
 await dm.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
 
 for (const page of pages){
@@ -196,5 +223,6 @@ await new Promise(r=>setTimeout(r,900))
 const final=await sync('simultaneous rolls')
 console.log('waiting',final.b.order.filter(o=>o.wait).length)
 assert(!final.b.order.some(o=>o.wait))
+assert(final.c.some(c=>c.battleGif))
 assert.deepStrictEqual(errors,[])
 }finally{await browser?.close();await server.close()}

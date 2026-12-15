@@ -6,6 +6,61 @@ import { stillMotion } from './Dice';
 const tau = Math.PI * 2;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
+// Only draw while an action is playing. The same impact clock drives every client.
+function flourish(g:CanvasRenderingContext2D, type:string, x:number,y:number,p:number,color:string){
+  g.save();
+  g.translate(x,y);
+  g.globalAlpha=.87*Math.sin(Math.PI*p);
+  g.fillStyle=color;
+  g.lineWidth=1.5;
+  g.strokeStyle='#fff';
+  if(type==='heal'){
+    g.scale(1,.38);
+    for(let i=0;i<3;i++){
+      g.beginPath();
+      g.ellipse(0,45-110*p+i*15,24+10*Math.sin(p*Math.PI),28,p,0,tau);
+      g.strokeStyle=i===1?'#72ffd1':'#d4ffec';g.stroke();
+    }
+  }else if(type==='water'){
+    for(let i=0;i<3;i++){
+      g.beginPath();g.strokeStyle=i===1?'#7ce2ff':'#e0ffff';g.lineWidth=3;
+      g.ellipse(0,9,16+p*38,10+p*17,i*1.1,p*7,p*7+4);g.stroke();
+    }
+  }else{
+    const n=type==='electric'?5:8;
+    for(let i=0;i<n;i++){
+      g.save();
+      g.rotate(i*tau/n+p*(type==='grass'?2:.4));
+      g.translate(0,-14-37*(1-(1-p)**2));
+      g.scale(1-.6*p,1-.6*p);
+      g.beginPath();
+      if(type==='electric'){
+        g.moveTo(0,10);g.lineTo(-5,-4);g.lineTo(3,-1);g.lineTo(-2,-21);
+        g.strokeStyle='#ffed72';g.lineWidth=3;g.stroke();
+      }else if(type==='grass'){
+        g.rotate(p*4);
+        g.moveTo(0,10);g.quadraticCurveTo(-12,-2,0,-12);g.quadraticCurveTo(10,2,0,10);
+        g.fillStyle=i%2?'#5be47e':'#a6ee54';g.fill();g.moveTo(0,9);g.lineTo(0,-6);g.stroke();
+      }else if(type==='fire'){
+        g.moveTo(0,-16);g.bezierCurveTo(14,4,5,9,0,9);g.bezierCurveTo(-12,8,-2,-5,0,-16);
+        g.fillStyle=i%2?'#ffab30':'#ff5e18';g.fill();g.strokeStyle='#fff397';g.stroke();
+      }else if(type==='ice'){
+        g.moveTo(0,-18);g.lineTo(5,0);g.lineTo(0,8);g.lineTo(-5,0);g.closePath();
+        g.fillStyle='#8feeff';g.fill();g.stroke();
+      }else{
+        g.rotate(2*p);
+        for(let k=0;k<8;k++){
+          const a=k*tau/8,r=k%2?2:7;
+          g.lineTo(Math.cos(a)*r,Math.sin(a)*r);
+        }
+        g.closePath();g.fill();g.stroke();
+      }
+      g.restore();
+    }
+  }
+  g.restore();
+}
+
 /** One short-lived canvas per resolved action. Coordinates follow both rows and wrapped parties. */
 function Effect({ hit }: { hit: AttackResult }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -35,12 +90,13 @@ function Effect({ hit }: { hit: AttackResult }) {
       g.strokeStyle = ink; g.lineWidth = width;
       g.beginPath(); g.arc(x, y, r, 0, tau); g.stroke();
     };
+    const clear=()=>g.clearRect(0,0,box.width,box.height);
     const began = performance.now();
     let frame = 0;
     const paint = (now: number) => {
       const ms = (now - began)*(document.body.dataset.speed==='fast'?2:1);
+      clear();
       if(document.hidden) return;
-      g.clearRect(0, 0, box.width, box.height);
       if (ms > 1850 || stillMotion()) return;
       g.globalCompositeOperation = 'lighter';
       g.shadowColor = color;
@@ -79,6 +135,9 @@ function Effect({ hit }: { hit: AttackResult }) {
           }
         }
         if (impact < 0 || impact >= 1.5 || miss) return;
+        if(impact<1 && (heal || (!hit.status && hit.dmg!==0))) {
+          flourish(g,heal?'heal':hit.moveType,x,y,impact,color);
+        }
         const count = Math.min(hit.hits?.length || 1, 4);
         for (let j = 0; j < count; j++) {
           const p = impact - j * .16;
@@ -104,7 +163,9 @@ function Effect({ hit }: { hit: AttackResult }) {
       frame = requestAnimationFrame(paint);
     };
     frame = requestAnimationFrame(paint);
-    return () => cancelAnimationFrame(frame);
+    const hide=()=>{if(document.hidden){cancelAnimationFrame(frame);clear();}};
+    document.addEventListener('visibilitychange',hide);
+    return () => {cancelAnimationFrame(frame);document.removeEventListener('visibilitychange',hide);};
   }, [hit]);
   return <canvas ref={ref} className="combat-fx" aria-hidden="true" />;
 }

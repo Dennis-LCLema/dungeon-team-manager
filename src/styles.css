@@ -339,6 +339,8 @@ fieldset[disabled] .filebtn{opacity:.45}
 .avatar.pic img.px{image-rendering:pixelated;transform:scale(1.45)}
 .stage .side.team .avatar.pic img.px{transform:scale(-1.45,1.45)}
 
+.stage .side.team img.battle-motion[src^="motion/"]:not([src^="motion/back/"]){transform:scaleX(-1)}
+
 /* World sub-tabs */
 .subtabs{margin-bottom:12px;gap:6px}
 

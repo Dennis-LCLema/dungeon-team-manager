@@ -37,8 +37,8 @@ export function BattlePortrait({c}:{c:Char}){
     else delete x.battleGif;
   });
   return <details className="battle-upload">
-    <summary>Battle GIF · {c.battleGif?'Custom':'Optional'}</summary>
-    <p className="small">Upload your own GIF up to 256 × 256 pixels and 96 KB. The party sees it during battle. Instant speed and reduced motion keep the usual portrait.</p>
+    <summary>Battle GIF · {c.battleGif?'Custom':'Automatic'}</summary>
+    <p className="small">Battles automatically use the matching animation when available. Override it with your own GIF up to 256 × 256 pixels and 96 KB. The party sees it during battle. Instant speed and reduced motion keep the usual portrait.</p>
     <div className="row">
       <label className="btn sm filebtn">{c.battleGif?'Replace GIF':'Add battle GIF'}
         <input type="file" accept="image/gif" onChange={e=>{

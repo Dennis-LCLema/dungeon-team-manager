@@ -1,7 +1,7 @@
 import {huntRoll, empower, rollEncounter} from './explore';
 import {forgeGear, matchedSet, heldDmg, completeQuest} from './rules';
 import {fieldDamage,linked} from './tactics';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rollDice } from '../lib/util';
 import { chooseTactic, specialize, controls, sideOf, summonFriend, moveDice, autoTurn, beginBattle, buildRivals, checkEnd, chooseInit, grownSpecies, abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
@@ -373,6 +373,28 @@ describe('item notifications', () => {
 });
 
 describe('shiny sprites', () => {
+  it('resolves every supported battle view to a bundled file, including special forms', async () => {
+    const sprites = JSON.parse(readFileSync('public/sprites.json', 'utf8'));
+    vi.stubGlobal('fetch', async () => ({ json: async () => sprites }));
+    const { loadSpriteIds, battleSprite } = await import('./pokeapi');
+    await loadSpriteIds();
+    vi.unstubAllGlobals();
+    expect(battleSprite('Hawlucha',false,true)).toBe('motion/back/701.gif');
+    expect(battleSprite('Aggron-Mega',true,false)).toBe('motion/shiny/10053.gif');
+    expect(battleSprite('Arceus-Fire',true,true)).toBe('motion/back/shiny/493-fire.gif');
+    expect(battleSprite('Pikachu-Libre',true,true)).toBe('motion/shiny/10084.gif');
+    expect(battleSprite('Hawlucha-Mega',false,true)).toBeNull();
+    expect(battleSprite('unknown',true,true)).toBeNull();
+    const files = new Set(['','back/','shiny/','back/shiny/'].flatMap(folder=>
+      readdirSync('public/motion/'+folder).filter(f=>f.endsWith('.gif')).map(f=>'motion/'+folder+f)));
+    const resolved = new Set<string>();
+    for (const name of Object.keys(sprites.names)) for (const shiny of [true,false]) for (const back of [true,false]) {
+      const url = battleSprite(name,shiny,back);
+      if (url) resolved.add(url);
+    }
+    expect([...resolved].filter(x=>!files.has(x))).toEqual([]);
+    expect([...files].filter(x=>!resolved.has(x))).toEqual([]);
+  });
   it('use the bundled shiny Aron line, and the normal sprite for other shinies', async () => {
     const sprites = JSON.parse(readFileSync('public/sprites.json', 'utf8'));
     vi.stubGlobal('fetch', async () => ({ json: async () => sprites }));

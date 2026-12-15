@@ -832,8 +832,7 @@ function Stage({ b }: { b: Battle }) {
     const x = bGet(o);
     if (!x) return null;
     const n = nameOf(x), foe = sideOf(o) === 'enemy';
-    const gif=!still && !b.result && !isOut(x) && x.kind!=='enemy' && x.megaOn==null && x.battleGif;
-    const portrait=typeof gif==='string' && gif.startsWith('data:image/gif;base64,') && gif.length<=131094 ? {...x,img:gif} : x;
+    const facing = still || b.result || isOut(x) ? undefined : foe ? 'front' : 'back';
     const isActor = last?.actorId ? last.actorId === o.id : last?.actor === n;
     const isTarget = last?.targetId && !last.area ? last.targetId === o.id : !!last && last.target.split(', ').includes(n);
     const struck = isTarget && landed && (!last.each || !!last.each[n]);
@@ -854,7 +853,7 @@ function Stage({ b }: { b: Battle }) {
         {float ? <i className={`float ${last!.heal ? 'heal' : !last!.hit ? 'miss' : last!.crit ? 'crit' : 'dmg'}`}>{float}</i> : null}
         {isTarget && last?.heal ? <i className="restore-wave" aria-hidden="true">✦</i> : null}
         {struck && phys ? <i className="slash" /> : null}
-        <Avatar c={portrait} size={x.kind==='enemy' && x.hunt==='titan'?size+22:x.kind==='enemy' && x.hunt?size+8:size} />
+        <Avatar c={x} facing={facing} size={x.kind==='enemy' && x.hunt==='titan'?size+22:x.kind==='enemy' && x.hunt?size+8:size} />
         <span>{x.status ? STATUS[x.status].g + ' ' : ''}{n}</span>
         <HpBar cur={x.hpCur} max={hpMaxOf(x)} />
         {b.warnings?.[o.id] && !isOut(x) && <small className="danger-label">⚠ +4</small>}

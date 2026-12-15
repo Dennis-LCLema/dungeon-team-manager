@@ -115,13 +115,18 @@ const button=(p,name)=>p.getByRole('button',{name,exact:true}).first().click()
 await dm.evaluate(async()=>{const {update}=await import('/src/game/store.ts'),{addItemTo}=await import('/src/game/rules.ts'),{ITEM_BY_ID}=await import('/src/game/data.ts');update(s=>{const hero=s.chars.find(c=>c.player==='Luis');for(const k of ['marianponcho','dawnwand','powerband'])addItemTo(hero.items,ITEM_BY_ID[k],1)})})
 await luis.waitForFunction(()=>window.state().c.find(c=>c.player==='Luis').items.length===4)
 await luis.evaluate(async()=>{const {setUi}=await import('/src/game/store.ts');setUi({activeId:window.state().c.find(c=>c.player==='Luis').id,tab:'sheet'})})
-const bag=luis.locator('details.card').filter({has:luis.locator('.trade-row')}).last()
+const bag=luis.locator('details.card').filter({has:luis.locator('summary').filter({hasText:/^Bag \(/})}).last()
 await bag.evaluate(el=>el.open=true)
 for(const name of ['Marian Poncho','Dawn Wand']){
  for(let i=0;i<4;i++){const ok=luis.getByRole('button',{name:/Got it|Awesome/}).first();if(await ok.isVisible())await ok.click()}
+ const shelf=bag.locator('.item-shelf').first()
+ await shelf.getByLabel('Sort by').selectOption('rare')
+ await shelf.getByRole('searchbox').fill(name)
+ assert.equal(await shelf.locator('.trade-row').count(),1)
  const eq=luis.locator('.trade-row').filter({hasText:name}).getByText('Equip',{exact:true})
  await eq.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
  await eq.click()
+ await shelf.getByText('Reset filters').click()
 }
 if(await luis.getByRole('button',{name:'Got it'}).isVisible())await luis.getByRole('button',{name:'Got it'}).click()
 const hold=luis.locator('.trade-row').filter({hasText:'Power Band'}).getByText('Hold',{exact:true})
@@ -193,4 +198,3 @@ console.log('waiting',final.b.order.filter(o=>o.wait).length)
 assert(!final.b.order.some(o=>o.wait))
 assert.deepStrictEqual(errors,[])
 }finally{await browser?.close();await server.close()}
-

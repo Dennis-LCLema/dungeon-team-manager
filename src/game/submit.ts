@@ -37,6 +37,7 @@ export async function submit(action: Action) {
         if (stable(c) === stable(input.chars[i])) return;
         const old = s.chars[i];
         s.chars[i] = { ...c, img: old.species === c.species ? old.img : '', notes: old.notes };
+        if(old.battleGif && old.species===c.species) s.chars[i].battleGif=old.battleGif;
       });
       if (action.kind !== 'bag') s.game.battle = result.game.battle;
       if (result.game.events?.length) s.game.events = [...(s.game.events || []), ...result.game.events].slice(-12);

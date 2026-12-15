@@ -2,7 +2,7 @@ import {useState, type ReactNode} from 'react';
 import {CATS, RAR, type ItemDef} from '../game/data';
 import {defOf} from '../game/rules';
 import {RarChip} from './common';
-import {Poncho} from './Poncho';
+import {ItemArt} from './ItemArt';
 import './items.css';
 
 // Original line icons, with shape and text labels independent of rarity colour.
@@ -26,7 +26,7 @@ export function ItemInfo({it,def=defOf(it),children}:{it:Entry;def?:ItemDef|null
   const cat=def?.cat||'other';
   return <div className="item-info">
     <span className={'item-art art-'+cat} aria-hidden="true">
-      {def?.id==='marianponcho'?<Poncho/>:<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={icons[cat]||icons.gear}/></svg>}
+      {def && ['weapon','armor','held'].includes(cat)?<ItemArt id={def.id}/>:<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={icons[cat]||icons.gear}/></svg>}
     </span>
     <div className="item-copy">
       <div className="item-title"><b>{it.name||def?.n}</b>{it.qty!=null && <span className="item-count" aria-label={'Quantity '+it.qty}>×{it.qty}</span>}</div>

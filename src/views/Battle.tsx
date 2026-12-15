@@ -1,3 +1,5 @@
+import { useStillBattle } from '../components/BattlePortrait';
+import { Equipment, gearSummary } from '../components/Equipment';
 import { ReadBattle } from '../components/ReadBattle';
 import { Table } from '../components/Table';
 import { BattleMoves } from '../components/TeamMoves';
@@ -817,6 +819,9 @@ function Combatant({ b, o, k }: { b: Battle; o: OrderEntry; k: number }) {
 
 /** Battle scene: the background slot, both sides' sprites, and a lunge/shake for the latest move. */
 function Stage({ b }: { b: Battle }) {
+  const [view,setView]=useState('');
+  const still=useStillBattle();
+  const inspected=bGet(b.order.find(o=>o.id===view));
   const last = b.phase === 'intro' ? undefined : b.last, attack = !!last && !last.status, phys = last?.cls === 'physical', landed = attack && !!last!.hit && !!last!.dmg, tc = { '--tc': (last && TCOL[last.moveType]) || '#fff' } as React.CSSProperties;
   const picked = useUi().target, idx = b.order.map((o, k) => [o, k] as const);
   const team = idx.filter(([o]) => sideOf(o) === 'team'), foes = idx.filter(([o]) => sideOf(o) === 'enemy');
@@ -826,6 +831,8 @@ function Stage({ b }: { b: Battle }) {
     const x = bGet(o);
     if (!x) return null;
     const n = nameOf(x), foe = sideOf(o) === 'enemy';
+    const gif=!still && !b.result && !isOut(x) && x.kind!=='enemy' && x.megaOn==null && x.battleGif;
+    const portrait=typeof gif==='string' && gif.startsWith('data:image/gif;base64,') && gif.length<=131094 ? {...x,img:gif} : x;
     const isActor = last?.actorId ? last.actorId === o.id : last?.actor === n;
     const isTarget = last?.targetId && !last.area ? last.targetId === o.id : !!last && last.target.split(', ').includes(n);
     const struck = isTarget && landed && (!last.each || !!last.each[n]);
@@ -837,6 +844,7 @@ function Stage({ b }: { b: Battle }) {
       : last.hit ? (last.dmg ? `−${last.dmg}${(last.hits?.length || 0) > 1 ? ` ×${last.hits!.length}` : ''}` : 'No effect') : last.d20 == null ? 'Blocked' : 'Miss';
     const sel = picked === o.id && !isOut(x) && !b.result;
     return (
+      <div key={o.id} className="stage-unit">
       <button type="button" key={o.id + (anim || float ? last!.id : '')} style={tc} disabled={isOut(x) || !!b.result} aria-pressed={sel} aria-label={`Target ${n}, ${x.hpCur} of ${hpMaxOf(x)} HP`}
         className={`fig ${anim} ${isOut(x) ? 'down' : ''} ${struck && isOut(x) ? 'ko' : ''} ${k === b.turn && !b.result ? 'turn' : ''} ${sel ? 'sel' : ''}`}
         data-attacker={isActor || undefined} data-defender={isTarget || undefined}
@@ -845,23 +853,32 @@ function Stage({ b }: { b: Battle }) {
         {float ? <i className={`float ${last!.heal ? 'heal' : !last!.hit ? 'miss' : last!.crit ? 'crit' : 'dmg'}`}>{float}</i> : null}
         {isTarget && last?.heal ? <i className="restore-wave" aria-hidden="true">✦</i> : null}
         {struck && phys ? <i className="slash" /> : null}
-        <Avatar c={x} size={x.kind==='enemy' && x.hunt==='titan'?size+22:x.kind==='enemy' && x.hunt?size+8:size} />
+        <Avatar c={portrait} size={x.kind==='enemy' && x.hunt==='titan'?size+22:x.kind==='enemy' && x.hunt?size+8:size} />
         <span>{x.status ? STATUS[x.status].g + ' ' : ''}{n}</span>
         <HpBar cur={x.hpCur} max={hpMaxOf(x)} />
         <small className="fig-hp">{x.hpCur}/{hpMaxOf(x)}</small>
       </button>
+      {(!foe || x.weapon || x.armor || x.held) && <button className="kit-button" type="button"
+        aria-expanded={view===o.id} aria-label={'Inspect '+n+' equipment'} aria-description={gearSummary(x)}
+        onClick={()=>setView(view===o.id?'':o.id)}><Equipment c={x} small/></button>}
+      </div>
     );
   };
   // The side that takes a hit shakes; harder for a crit or a knockout.
   const quake = (from: string) => (landed && last!.actorSide === from ? last!.id : ''), big = landed && (!!last!.crit || !!last!.ko);
   return (
-    <div className={`stage n${most <= 2 ? 2 : most <= 4 ? 4 : 6}`} aria-label="Battle scene. Tap a Pokémon to target it."
+    <><div className={`stage n${most <= 2 ? 2 : most <= 4 ? 4 : 6}`} aria-label="Battle scene. Tap a Pokémon to target it."
       style={{ '--fs': size + 'px', backgroundImage: landscape(b.scene ?? 0, b.bg) } as React.CSSProperties}>
       <div key={'team' + quake('enemy')} className={`side team ${quake('enemy') ? 'quake' : ''} ${big ? 'big' : ''}`}>{team.map(([o, k]) => fig(o, k))}</div>
       <div key={'foes' + quake('team')} className={`side foes ${quake('team') ? 'quake' : ''} ${big ? 'big' : ''}`}>{foes.map(([o, k]) => fig(o, k))}</div>
       {last && <BattleFX key={last.id} hit={last} />}
       {attack && landed && last!.crit ? <i key={'crit' + last!.id} className="critflash" /> : null}
     </div>
+    {inspected && <section className="kit-review" aria-label="Equipped items">
+      <div className="row between"><strong>{nameOf(inspected)} · Equipment</strong>
+        <button type="button" className="btn sm" onClick={()=>setView('')}>Close</button></div>
+      <Equipment c={inspected}/>
+    </section>}</>
   );
 }
 

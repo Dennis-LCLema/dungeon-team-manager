@@ -1,3 +1,5 @@
+import { BattlePortrait } from '../components/BattlePortrait';
+import { Equipment } from '../components/Equipment';
 import { submit } from '../game/submit';
 import { ItemInfo, ItemShelf } from '../components/ItemShelf';
 import { sellTM, tmPrice, traderPct } from '../components/Shop';
@@ -948,6 +950,8 @@ export default function Sheet() {
               </div>
             </div>
           </div>
+          <Equipment c={c}/>
+          {edit && <BattlePortrait c={c}/>}
           <fieldset className="plain" disabled={!dm}>
             {dm ? <div className="grid2 stack" style={{ marginTop: 12 }}>
               <label>Nickname<Field id={c.id} f="nickname" value={c.nickname} /></label>

@@ -1,3 +1,4 @@
+import { Equipment, gearSummary } from '../components/Equipment';
 import { Table } from '../components/Table';
 import { TeamMoves } from '../components/TeamMoves';
 import { useState } from 'react';
@@ -101,9 +102,9 @@ export default function Party() {
     const pp = lim.reduce((a, m) => a + m.ppCur, 0), ppMax = lim.reduce((a, m) => a + (m.ppMax || 0), 0);
     return (
       <div className="team-member" key={c.id}>
-        <button className={`card rcard ${owns(c) ? 'mine' : ''}`} aria-label={`Open ${nameOf(c)}'s character sheet`} style={{ font: 'inherit', color: 'inherit', textAlign: 'left', width: '100%' }}
+        <button className={`card rcard ${owns(c) ? 'mine' : ''}`} aria-label={`Open ${nameOf(c)}'s character sheet`} aria-description={gearSummary(c)} style={{ font: 'inherit', color: 'inherit', textAlign: 'left', width: '100%' }}
           onClick={() => { setUi({ activeId: c.id, tab: 'sheet' }); window.scrollTo(0, 0); }}>
-          <Avatar c={c} size={56} />
+          <span className="party-face"><Avatar c={c} size={56} /><Equipment c={c} small/></span>
           <div className="info">
             <div className="row between"><span className="name">{nameOf(c)}</span><span className="small mono">Lv {c.level}</span></div>
             <div className="small muted">{c.nickname ? T(c.species) + ' · ' : ''}{c.player || 'No player'}{owns(c) ? ' · You' : ''}</div>

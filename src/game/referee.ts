@@ -17,7 +17,11 @@ export function combatState(s: Shared, player: string) {
   const state = blankShared(), user = s.users.list.find(u => u.name === player);
   if (!user) throw new Error('Sign in to play.');
   state.users.list = [{ name: player, role: user.role }];
-  state.chars = s.chars.map(c => ({ ...c, notes: '', img: '' }));
+  state.chars = s.chars.map(c => {
+    const copy = { ...c, notes: '', img: '' };
+    delete copy.battleGif;
+    return copy;
+  });
   state.game.battle = s.game.battle;
   state.rules = s.rules;
   state.world.deepest = s.world.deepest;

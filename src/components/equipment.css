@@ -1,0 +1,31 @@
+.battle-upload{margin:12px 0;color:var(--muted)}
+.battle-upload summary{cursor:pointer;font-size:14px}
+.kit-full{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin-top:12px;text-align:left}
+.kit-slot{display:flex;gap:10px;background:var(--soft);border:1px solid var(--line);border-radius:15px;padding:10px;align-items:flex-start;overflow-wrap:anywhere}
+.kit-slot small,.kit-slot b,.kit-rule{display:block}
+.kit-slot small{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.kit-slot b{font-size:15px}
+.kit-rule{font-size:13px;line-height:1.4;color:var(--muted);margin-top:3px}
+.kit-icon{--edge:#f7b263;display:inline-grid;place-items:center;flex:none;width:42px;height:42px;background:linear-gradient(140deg,#364a67,#101e32);border:2px solid var(--edge);border-radius:50%;box-shadow:0 1px 3px #0003}
+.kit-armor{--edge:#82c6ff}
+.kit-held{--edge:#69dbb6}
+.kit-icon.vacant{color:#c6d4e3;background:#162842b0;border:1px dashed #91a6bb;font:600 11px/1 sans-serif}
+.kit-icon svg{width:84%;height:84%;display:block;margin:0}
+.kit-icons{display:flex;gap:2px;justify-content:center;align-items:center}
+.kit-icons .kit-icon{width:22px;height:22px;border-width:1.5px}
+.party-face,.stage-unit{display:flex;flex-direction:column;align-items:center;gap:5px}
+.stage-unit{max-width:calc(var(--fs) + 14px)}
+.n6 .stage-unit{max-width:calc(var(--fs) + 5px)}
+.kit-button{display:grid;place-items:center;min-height:34px;padding:4px 0;border:none;border-radius:12px;background:transparent;cursor:pointer;color:white;width:100%;margin:-4px 0}
+.kit-button:hover,.kit-button[aria-expanded=true],.kit-button:focus-visible{background:#0e1b33bb;outline:2px solid #ffdc90}
+.kit-button .kit-icon{width:min(22px,calc((var(--fs) + 1px)/3));height:min(22px,calc((var(--fs) + 1px)/3))}
+.kit-review{border:1px solid var(--line);background:var(--card);padding:12px;border-radius:16px;margin-top:8px}
+.kit-review .kit-full{grid-template-columns:1fr}
+.stage .worn-gear :is(.gear-hand,.gear-charm){display:none}
+.kit-review .kit-slot{padding:7px 10px}
+@media(prefers-reduced-motion:no-preference){
+  body:not([data-speed=instant]) .kit-review{animation:kit-open .18s ease-out}
+  .stage .fig.turn .avatar-w::after{content:"";position:absolute;inset:-7px;border:2px solid #ffdd81;border-radius:50%;pointer-events:none;animation:turn-halo .8s ease-out both}
+}
+@keyframes kit-open{from{opacity:0;transform:translateY(-4px)}}
+@keyframes turn-halo{from{opacity:1;transform:scale(.7)}to{opacity:0;transform:scale(1.32)}}

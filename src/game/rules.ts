@@ -308,6 +308,7 @@ export function evolve(c: Char, target: string) {
     c.levelMoves = p.levelMoves; c.evo = ev; c.evoLevel = defaultEvoLevel(ev); c.evoChoice = ev.targets[0]?.name || '';
     if (c.evoLevel && c.evoLevel <= c.level) c.evoLevel = c.level + 1;
     c.custom = false;
+    delete c.battleGif;
     c.img = ''; // an uploaded picture showed the old form: back to the new species' own sprite
     c.hpCur = Math.max(1, Math.round(ratio * maxHP(c)));
     grantMoves(c);

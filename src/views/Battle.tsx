@@ -1,3 +1,4 @@
+import { Strategy,Totals } from '../components/Strategy';
 import { useStillBattle } from '../components/BattlePortrait';
 import { Equipment, gearSummary } from '../components/Equipment';
 import { ReadBattle } from '../components/ReadBattle';
@@ -844,7 +845,7 @@ function Stage({ b }: { b: Battle }) {
       : last.hit ? (last.dmg ? `−${last.dmg}${(last.hits?.length || 0) > 1 ? ` ×${last.hits!.length}` : ''}` : 'No effect') : last.d20 == null ? 'Blocked' : 'Miss';
     const sel = picked === o.id && !isOut(x) && !b.result;
     return (
-      <div key={o.id} className="stage-unit">
+      <div key={o.id} className={'stage-unit'+(b.rows?.[o.id]==='back'?' back-row':'')}>
       <button type="button" key={o.id + (anim || float ? last!.id : '')} style={tc} disabled={isOut(x) || !!b.result} aria-pressed={sel} aria-label={`Target ${n}, ${x.hpCur} of ${hpMaxOf(x)} HP`}
         className={`fig ${anim} ${isOut(x) ? 'down' : ''} ${struck && isOut(x) ? 'ko' : ''} ${k === b.turn && !b.result ? 'turn' : ''} ${sel ? 'sel' : ''}`}
         data-attacker={isActor || undefined} data-defender={isTarget || undefined}
@@ -856,11 +857,13 @@ function Stage({ b }: { b: Battle }) {
         <Avatar c={portrait} size={x.kind==='enemy' && x.hunt==='titan'?size+22:x.kind==='enemy' && x.hunt?size+8:size} />
         <span>{x.status ? STATUS[x.status].g + ' ' : ''}{n}</span>
         <HpBar cur={x.hpCur} max={hpMaxOf(x)} />
+        {b.warnings?.[o.id] && !isOut(x) && <small className="danger-label">⚠ +4</small>}
+        {b.rows?.[o.id]==='back' && <small className="back-label">Back</small>}
         <small className="fig-hp">{x.hpCur}/{hpMaxOf(x)}</small>
       </button>
       {(!foe || x.weapon || x.armor || x.held) && <button className="kit-button" type="button"
         aria-expanded={view===o.id} aria-label={'Inspect '+n+' equipment'} aria-description={gearSummary(x)}
-        onClick={()=>setView(view===o.id?'':o.id)}><Equipment c={x} small/></button>}
+        onClick={()=>setView(view===o.id?'':o.id)}><Equipment c={x} small pulse={b.pulses?.filter(p=>p.actor===x.id&&p.round===b.round).at(-1)}/></button>}
       </div>
     );
   };
@@ -915,6 +918,8 @@ export default function BattleView() {
     panel = (
       <div className="card" style={{ textAlign: 'center' }}>
         <h2>{b.result === 'win' ? '🏆 Victory!' : '💫 The team fainted…'}</h2>
+        <Totals stats={b.totals}/>
+        {b.prizes?.map(n=><p key={n}>Bounty earned · {n}</p>)}
         {b.xp?.length ? <>
           <div className="row" style={{ justifyContent: 'center', margin: '8px 0' }}>
             {b.xp.map(z => <span key={z.id} className={`tag ${z.g ? 'good' : ''}`}>{z.n} {z.g ? `+${z.g} XP${z.fin ? ' ★' : ''}` : 'fainted, no XP'}</span>)}
@@ -955,6 +960,7 @@ export default function BattleView() {
       <div className="battle-layout">
         <div className="arena">
           <Stage b={b} />
+          {b.phase==='fight' && !b.result && <Strategy b={b}/>}
           {dm && !b.result && <><Tactics b={b} /><button className="btn sm" onClick={pause}>Pause battle</button></>}
           <div id="hitslot" />
           {b.phase === 'fight' && !b.result && <div className="last-action"><small>Latest</small><span>{b.log.find(l => !l.startsWith('—'))}</span></div>}

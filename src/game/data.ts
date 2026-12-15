@@ -179,11 +179,21 @@ export const ITEMS: ItemDef[] = [
   // Sold only at the Explorers' Guild: never dropped, never in the market. Strong, and priced to match.
   It('guildfeast', 'Guild Feast', 'gear', 'r', 900, 'Feeds the whole team: everyone heals 4d6 HP.', { teamHeal:'4d6' }, { noDrop:true, guild:true }),
   It('guildtonic', "Guildmaster's Tonic", 'med', 'v', 1600, 'Drink: heal 6d6+10 HP and cure every status.', { heal:'6d6+10', cure:'all' }, { noDrop:true, guild:true }),
+  It('huntpack', 'Packrunner Pin', 'held', 'r', 0, 'Gain +3 initiative and +2 Attack score.', {init:3,stat:{atk:2}}, {noDrop:true}),
+  It('huntgrove', 'Groveheart', 'held', 'v', 0, 'Recover 2 HP at the start of each turn and gain +2 Heart score.', {regen:2,stat:{heart:2}}, {noDrop:true}),
+  It('huntpeak', 'Summit Plate', 'armor', 'l', 0, 'Gain +3 Guard and +2 Sp. Guard.', {guard:3,spguard:2}, {noDrop:true}),
+  It('huntprism', 'Prism Band', 'held', 'l', 0, 'Gain +2 Sp. Atk score and score critical hits on 19 or 20.', {crit:19,stat:{spa:2}}, {noDrop:true}),
   It('guildbadge', "Veteran's Badge", 'held', 'v', 3500, 'Hold: +2 Attack, +2 Sp. Atk and +2 Heart scores.', { stat:{ atk:2, spa:2, heart:2 } }, { noDrop:true, guild:true }),
   It('dawncharm', 'Dawn Ember Charm', 'held', 'v', 3200, 'Hold: in battle, regain 3 HP at the start of each of your turns.', { regen:3 }, { noDrop:true, guild:true }),
   It('pathgauntlet', 'Pathfinder Gauntlet', 'weapon', 'v', 4000, 'Weapon: every damaging move gets +1 to hit and +1d6 damage.', { wHit:1, wDie:'1d6' }, { noDrop:true, guild:true }),
   It('wardenaegis', "Warden's Aegis", 'armor', 'v', 4500, 'Armor: +2 Guard and +2 Sp. Guard.', { guard:2, spguard:2 }, { noDrop:true, guild:true })
 ];
+export const hunts = [
+  {kind:'alpha',title:'Pack leader',target:'Alpha',reward:'huntpack',odds:'10%'},
+  {kind:'guardian',title:'Ancient oath',target:'Named guardian',reward:'huntgrove',odds:'3%'},
+  {kind:'titan',title:'Above the clouds',target:'Colossus',reward:'huntpeak',odds:'2%'},
+  {kind:'mega',title:'Prism depths',target:'Wild Mega',reward:'huntprism',odds:'8% from floor 16 in compatible habitats'},
+] as const;
 export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 export const ITEM_BY_NAME: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(i => [i.n.toLowerCase(), i]));
 

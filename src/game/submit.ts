@@ -43,6 +43,7 @@ export async function submit(action: Action) {
       if (result.game.events?.length) s.game.events = [...(s.game.events || []), ...result.game.events].slice(-12);
       if (result.log.entries.length) s.log.entries = trimLog([...result.log.entries, ...s.log.entries]);
       if (result.loot.lines.length) s.loot.lines.push(...result.loot.lines);
+      if(result.game.battle?.prizes?.length) s.world.bounties=result.world.bounties;
       if (result.world.announce) s.world.announce = result.world.announce;
       const room = result.game.battle?.room;
       if (room?.world && result.world.area[room.world]?.done && s.world.area[room.world]) s.world.area[room.world].done = true;

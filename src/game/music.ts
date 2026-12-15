@@ -1,5 +1,18 @@
+import {maxHP} from './rules';
 import { nodeById } from './explore';
 import type { Shared } from './types';
+
+export function battleScore(s:Shared){
+  const b=s.game.battle;
+  if(!b||b.result)return null;
+  if(b.paused)return 'pause';
+  const team=s.chars.filter(x=>b.order.some(o=>o.ref==='pc'&&o.id===x.id));
+  const live=b.enemies.filter(e=>!e.outReason && e.hpCur>0 && e.side==='enemy');
+  if(team.some(x=>x.hpCur>0 && x.hpCur*4<=maxHP(x)))return 'danger';
+  if(live.some(e=>b.enraged?.includes(e.id)))return 'surge';
+  if(live.some(e=>e.boss||e.gatekeeper))return 'boss';
+  return 'battle';
+}
 
 /**
  * Music files to try for the current scene, most specific first (public/music/<name>.mp3).

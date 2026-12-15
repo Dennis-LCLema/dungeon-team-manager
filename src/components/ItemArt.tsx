@@ -13,6 +13,10 @@ const feather='M3 22l4-8C2 6 16 2 22 2l-4 9-6 2 4 1-8 3Z';
 const dot='M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0';
 const facets='M5 10h14M12 3l-3 7 3 10 3-10Z';
 const designs:Record<string,[string,string,string]>={
+ huntpack:['ff8a68',star,'M7 10l5 4 5-4-5 8Z'],
+ huntgrove:['4de0a4',feather,dot],
+ huntpeak:['ebc85b',ward,'M4 15l6-9 3 6 3-4 4 7Z'],
+ huntprism:['ba8cff',band,facets],
  oathstar:['ffbd34',star,dot],
  dawnwand:['ff995a',wand,'M16 1l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'],
  twinrings:['fda951','M15 14a6 6 0 1 1-12 0 6 6 0 1 1 12 0','M21 9a6 6 0 1 1-12 0 6 6 0 1 1 12 0M18 7l-3 5-3-5Z'],

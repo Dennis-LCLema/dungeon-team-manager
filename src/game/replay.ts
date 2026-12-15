@@ -37,6 +37,7 @@ export function recordBattle(prev: Battle | null, game: Shared['game'], chars: S
   }
   if (ended) {
     tape.result = b.result;
+    if(b.totals)tape.totals=b.totals;
     tape.frames.push({ round: b.round, title: b.result === 'win' ? 'Victory' : 'Defeat', detail: b.xp?.map(x => x.n + ' +' + x.g + ' XP').join(' · ') || b.log[0] || '' });
   }
   while (tape.frames.length > 60) { tape.frames.shift(); tape.skipped++; }

@@ -1,3 +1,4 @@
+import {Totals} from './Strategy';
 import { useEffect, useState } from 'react';
 import { useGame } from '../game/store';
 import type { Replay } from '../game/types';
@@ -15,6 +16,7 @@ function Playback({ tape }: { tape: Replay }) {
   }, [playing, i, last, speed]);
   const jump = (n: number) => { play(false); seek(n); };
   return <>
+    <Totals stats={tape.totals}/>
     <div className="reel" aria-live="polite">
       <div className="small">ROUND {f.round} /  {i + 1} of {last + 1}</div>
       <h3>{f.title}</h3>

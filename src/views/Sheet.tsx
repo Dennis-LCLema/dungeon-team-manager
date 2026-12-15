@@ -1,10 +1,10 @@
 import { submit } from '../game/submit';
-import { ItemFilter } from '../components/Catalog';
+import { ItemInfo, ItemShelf } from '../components/ItemShelf';
 import { sellTM, tmPrice, traderPct } from '../components/Shop';
 import { money } from '../lib/util';
 import { owns } from '../game/store';
 import { useEffect, useState } from 'react';
-import { Avatar, HpBar, InCharacter, RarChip, TypeChip, Types, XpBlock, run } from '../components/common';
+import { Avatar, HpBar, InCharacter, TypeChip, Types, XpBlock, run } from '../components/common';
 import { Workshop } from '../components/Workshop';
 import { ABILITY_FX, ABILITY_RULES, CHART, DEMEANORS, MASTERY, NATURES, QUIZ, STATS, STATUS, STORY_Q, TREE_FX, TYPES } from '../game/data';
 import { dex, dexInfo, evoLine, getMove, loadInfo } from '../game/dex';
@@ -419,7 +419,6 @@ function Moves({ c }: { c: Char }) {
 
 function Bag({ c, others }: { c: Char; others: Char[] }) {
   const rate = traderPct(useGame());
-  const [kind, setKind] = useState('');
   const [give, setGive] = useState({ item: 0, to: '' });
   const [found, setFound] = useState({ name: '', qty: 1, note: '' });
   const use = (i: number) => {
@@ -500,19 +499,14 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
           </div>
         );
       })}
-      {c.items.length || kind ? <ItemFilter value={kind} change={setKind} /> : null}
-      {kind && !c.items.some(it => (defOf(it)?.cat || 'other') === kind) ? <p>No matching items. <button className="btn sm" onClick={() => setKind('')}>Clear filter</button></p> : null}
-      {c.items.length ? c.items.map((it, i) => {
-        const d0 = defOf(it), slot = slotOf(d0);
-        if (kind && (d0?.cat || 'other') !== kind) return null;
+      <ItemShelf items={c.items} entry={it=>it} empty="Bag is empty. Take items from team Storage." render={(it,i)=>{
+        const d0=defOf(it), slot=slotOf(d0);
         const tm = it.tm && dex().m[it.tm] ? getMove(it.tm) : null;
         const known = tm && c.moves.some(m => m.name === tm.name);
         const offer = tmPrice(d0?.v || 0, rate);
         return (
           <div className="list-item trade-row" key={it.name}>
-            <div className="grow">{it.itemId === 'marianponcho' && <Poncho />}<b>{it.name}</b> {d0 ? <RarChip r={d0.r} /> : null} <span className="mono small">×{it.qty}</span><div className="small muted">{it.tm ? d0?.d : it.note || d0?.d || ''}</div>
-              {tm ? <div className="small">PP counts uses before a refill. Learning consumes one TM.</div> : null}
-            </div>
+            <ItemInfo it={it} def={d0}>{tm && <small>Learning uses one TM. PP limits uses before a refill.</small>}</ItemInfo>
             {it.tm ? <>
               <button className="btn sm primary" disabled={!tm || !!known} onClick={async () => {
                 if (await ask('Teach ' + nameOf(c) + ' ' + T(tm!.name) + '? This uses one TM. ' + d0?.d, 'Learn move')) use(i);
@@ -522,10 +516,10 @@ function Bag({ c, others }: { c: Char; others: Char[] }) {
               }}>Sell {money(offer)}</button> : null}
             </> : slot ? <button className="btn sm" onClick={() => hold(i)}>{slot === 'held' ? 'Hold' : 'Equip'}</button> : !isDM() && dmItem(it) ? <span className="tag">DM use only</span> : <button className="btn sm primary" onClick={() => use(i)}>Use</button>}
             <button className="btn sm ghost" onClick={() => store(i)}>Store</button>
-            <button className="btn sm ghost danger" onClick={() => drop(i)} aria-label="Throw away one">✕</button>
+            <button className="btn sm ghost danger" onClick={() => drop(i)} aria-label={`Discard one ${it.name}`}>Discard</button>
           </div>
         );
-      }) : <p className="small muted">Bag is empty. Take items from team Storage.</p>}
+      }}/>
       {c.items.length && others.length ? (
         <div className="row" style={{ marginTop: 8 }}>
           <select style={{ flex: 1, minWidth: 120 }} aria-label="Item to give" value={give.item} onChange={e => setGive({ ...give, item: +e.target.value })}>

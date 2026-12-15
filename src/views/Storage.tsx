@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Catalog, ItemFilter } from '../components/Catalog';
-import { Avatar, RarChip, run } from '../components/common';
+import { Catalog } from '../components/Catalog';
+import { ItemInfo, ItemShelf } from '../components/ItemShelf';
+import { Avatar, run } from '../components/common';
 import { ITEMS } from '../game/data';
 import { addItemTo, defOf, earn, looseDef, nameOf } from '../game/rules';
-import { addLog, canEdit, isDM, me, players, toast, update, useGame } from '../game/store';
+import { ask, addLog, canEdit, isDM, me, players, toast, update, useGame } from '../game/store';
 import { addWallet, walletOf } from '../components/Shop';
 import { money } from '../lib/util';
 import { PLOTS, RESTS_TO_GROW, WATER_TOOL, farmUnlocked, harvest, hasTool, plant } from '../game/farm';
@@ -86,7 +87,6 @@ function Farm() {
 export default function Storage() {
   const s = useGame(), dm = isDM(), st = s.storage;
   const mine = s.chars.filter(canEdit);
-  const [kind, setKind] = useState('');
   const [toId, setToId] = useState('');
   const target = mine.find(c => c.id === toId) || mine[0];
   const bags = mine.filter(c => c.items.length);
@@ -108,7 +108,13 @@ export default function Storage() {
     earn(d, pr);
     addLog(`${me()?.name} sold 1 ${it.name} for ${money(pr)}.`);
   });
-  const dropOne = (i: number) => update(d => { const it = d.storage.items[i]; if (!it) return; it.qty -= 1; if (it.qty <= 0) d.storage.items.splice(i, 1); });
+  const dropOne = async (name:string) => {
+    if(!dm || !await ask('Remove one '+name+' from team storage?', 'Remove item'))return;
+    update(d=>{
+      const i=d.storage.items.findIndex(x=>x.name===name);
+      if(i>=0 && isDM() && --d.storage.items[i].qty<=0)d.storage.items.splice(i,1);
+    });
+  };
   const store = (cid: string, i: number) => run(() => update(d => {
     const owner = d.chars.find(x => x.id === cid);
     if (!owner || !canEdit(owner)) return toast('You can only store items from your own bag.', 'bad');
@@ -132,21 +138,17 @@ export default function Storage() {
             </select>
           </label>
         ) : null}
-        <ItemFilter value={kind} change={setKind} />
-        {kind && !st.items.some(it => (defOf(it)?.cat || 'other') === kind) ? <p>No matching items. <button className="btn sm" onClick={() => setKind('')}>Clear filter</button></p> : null}
-        {st.items.length ? st.items.map((it, i) => {
-          const d0 = defOf(it);
-          if (kind && (d0?.cat || 'other') !== kind) return null;
+        <ItemShelf items={st.items} entry={it=>it} empty="Storage is empty." render={(it,i)=>{
+          const d0=defOf(it);
           return (
             <div className="list-item trade-row" key={it.name}>
-              <div className="grow"><b>{it.name}</b> {d0 ? <RarChip r={d0.r} /> : null} <span className="mono small">×{it.qty}</span>
-                <div className="small muted">{it.tm ? d0?.d : it.note || d0?.d || ''}</div></div>
+              <ItemInfo it={it} def={d0}></ItemInfo>
               {mine.length ? <button className="btn sm primary" onClick={() => take(i)}>Take 1</button> : null}
               {dm && d0?.v ? <button className="btn sm" onClick={() => sell(i)}>Sell {money(Math.floor(d0.v / 2))}</button> : null}
-              {dm ? <button className="btn sm ghost" onClick={() => dropOne(i)} aria-label="Remove one">−</button> : null}
+              {dm ? <button className="btn sm ghost" onClick={() => dropOne(it.name)} aria-label={`Remove one ${it.name}`}>Remove</button> : null}
             </div>
           );
-        }) : <p className="small muted">Storage is empty.</p>}
+        }}/>
       </section>
       <Wallets />
       <Farm />

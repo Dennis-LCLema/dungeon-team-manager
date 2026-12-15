@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ItemFilter } from './Catalog';
+import { ItemInfo, ItemShelf } from './ItemShelf';
 import { setShopOff } from '../game/explore';
 import { addItemTo, addWallet, chargeTeam, defByName, defOf, earn, lineDef, lootLine, nameOf, takeOne, teamMoney, walletOf } from '../game/rules';
 import { addLog, ask, isDM, me, owns, toast, update, useGame } from '../game/store';
 import type { ItemAsk, ShopBox, Shared } from '../game/types';
 import { clampN, money, roll, uid } from '../lib/util';
-import { RarChip, run } from './common';
+import { run } from './common';
 
 /** Finds one shop (its stock, discount and item requests) inside the shared state. */
 export type FindShop = (s: Shared) => Partial<ShopBox> | null | undefined;
@@ -70,15 +70,12 @@ export function PriceControls({ find, side = 'both' }: { find: FindShop; side?: 
 export function ShopList({ find }: { find: FindShop }) {
   const s = useGame(), who = me(), own = !!who && who.role !== 'dm';
   const [selling, setSelling] = useState(false);
-  const [kind, setKind] = useState(''), [query, setQuery] = useState('');
   const [affordable, setAffordable] = useState(false);
   const stock = find(s)?.stock || [], mine = own ? s.chars.filter(owns) : [];
   const [to, setTo] = useState('');
   const dest = (mine.find(c => c.id === to) || mine[0])?.id;
   const have = own ? walletOf(s, who!.name) : teamMoney(s);
-  const matches = (it: { name?: string; itemId?: string; tm?: string }) =>
-    (!kind || (defOf(it)?.cat || 'other') === kind) && (it.name || '').toLowerCase().includes(query.trim().toLowerCase());
-  const rows = stock.map((l, i) => ({ l, i })).filter(({ l }) => matches(l) && (!affordable || (!l.sold && (l.price || 0) <= have)));
+  const rows=stock.map((l,i)=>({l,i})).filter(({l})=>!affordable || (!l.sold && (l.price||0)<=have));
   return (
     <div className="market">
       <PriceControls find={find} />
@@ -92,24 +89,17 @@ export function ShopList({ find }: { find: FindShop }) {
         <button className="btn" aria-pressed={!selling} onClick={() => setSelling(false)}>Buy</button>
         <button className="btn" aria-pressed={selling} onClick={() => setSelling(true)}>Sell</button>
       </div>
-      <div className="trade-tools">
-        <label>Search<input type="search" placeholder="Item name" value={query} onChange={e => setQuery(e.target.value)} /></label>
-        <ItemFilter value={kind} change={setKind} />
-      </div>
-      <div className="row between small">
-        {!selling && <label className="row"><input type="checkbox" checked={affordable} onChange={e => setAffordable(e.target.checked)} />In stock and affordable</label>}
-        {(kind || query || (!selling && affordable)) && <button className="btn sm" onClick={() => { setKind(''); setQuery(''); setAffordable(false); }}>Clear filters</button>}
-      </div>
-      {selling ? <SellList find={find} matches={matches} /> : <>
-      <p role="status" className="small muted">{rows.length} of {stock.length} offers</p>
-      {rows.map(({ l, i }) => (
+      {selling ? <SellList find={find} /> : <>
+      <ItemShelf price items={rows} entry={row=>row.l}
+        extra={<label className="row"><input type="checkbox" checked={affordable} onChange={e=>setAffordable(e.target.checked)} />In stock and affordable</label>}
+        empty={stock.length?'No affordable stock. Uncheck the budget filter to see all offers.':'Nothing on the shelves yet.'}
+        render={({l,i})=>(
         <div className="list-item trade-row" key={l.id}>
-          <div className="grow"><b>{l.name}</b> <RarChip r={l.r} />{l.special ? <> <span className="tag good">Rare find</span></> : null}<div className="small muted">{l.tm ? defOf(l)?.d : l.desc}</div></div>
+          <ItemInfo it={l}>{l.special && <small>Rare find</small>}</ItemInfo>
           <span className="mono small">{l.base != null && l.base !== l.price && <del className="muted">{money(l.base)} </del>}{money(l.price)}</span>
           {l.sold ? <span className="tag">Sold</span> : <button className="btn sm primary" disabled={have < (l.price || 0) || (own && !dest)} onClick={() => buy(find, i, dest, l.id, l.price)}>Buy</button>}
         </div>
-      ))}
-      {stock.length ? null : <p className="small muted">Nothing on the shelves yet.</p>}
+      )}/>
       <AskItem find={find} />
       </>}
     </div>
@@ -224,21 +214,21 @@ export function sellOne(find: FindShop, id: string, name: string, quote: number)
   });
 }
 
-function SellList({ find, matches }: { find: FindShop; matches: (it: { name: string }) => boolean }) {
+function SellList({find}:{find:FindShop}) {
   const s = useGame(), sh = find(s);
   const sources = [...s.chars.filter(owns).map(c => ({ id: c.id, label: nameOf(c), items: c.items })),
     { id: '', label: 'Team storage', items: s.storage.items }];
-  const offers = sources.flatMap(src => src.items.filter(matches).map(it => ({
+  const offers = sources.flatMap(src => src.items.map(it => ({
     src, it, amount: adjusted(Math.floor((defOf(it)?.v || 0) / 2), sh?.sellPct),
   }))).filter(row => row.amount > 0);
   return <>
-    <p className="small muted" role="status">{offers.length ? 'Offers start at half list value.' : 'No matching items with a sale value.'}</p>
-    {offers.map(({ src, it, amount }) => <div className="list-item trade-row" key={src.id + ':' + it.name}>
-      <div className="grow"><b>{it.name}</b> ×{it.qty}<div className="small muted">{src.label}</div>
-        {it.tm && <div className="small">{defOf(it)?.d}</div>}</div>
+    <ItemShelf price items={offers} entry={row=>({...row.it,price:row.amount})}
+      extra={<small>Sale offers start at half list value, adjusted by this store.</small>} empty="No items with a sale value."
+      render={({src,it,amount})=><div className="list-item trade-row" key={src.id+':'+it.name}>
+      <ItemInfo it={it}><small>From {src.label}</small></ItemInfo>
       <button className="btn sm" onClick={async () => {
         if (await ask('Sell one ' + it.name + ' from ' + src.label + ' for ' + money(amount) + '?', 'Sell item')) sellOne(find, src.id, it.name, amount);
       }}>Sell {money(amount)}</button>
-    </div>)}
+    </div>}/>
   </>;
 }

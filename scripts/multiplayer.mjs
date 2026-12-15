@@ -61,6 +61,7 @@ for(const [i,name] of names.entries()){
     window.seed=Object.fromEntries([...chars.map(c=>['chars/'+c.id,c]), ...Object.entries({game:'game/current', dungeon:'game/dungeon',loot:'game/loot',world:'game/world',storage:'game/storage',log:'game/log',users:'config/users',rules:'config/rules'}).map(([k,path])=>[path,base[k]])])
     Object.assign(docs,window.seed)
     window.begin=()=>update(s=>{
+      s.dungeon={state:'in',kind:'labyrinth',name:'Test descent',layer:1,to:2,floor:6}
       const enemy=buildEnemy('Zubat',1,false,'enemy')
       enemy.hpCur=enemy.hpMax=18
       enemy.moves=[{...toTableMove(getMove('swift')),dice:'1d4'}]
@@ -155,6 +156,13 @@ assert(await dm.getByText('Begin battle',{exact:true}).isDisabled())
 await advance('d20',async()=>{const input=dm.locator('input[aria-label*="River"]').first();await input.fill('20');await input.press('Enter')})
 let state=await advance('start',()=>button(dm,'Begin battle'))
 for(const pg of pages){
+ const stage=pg.locator('.stage')
+ assert.equal(await stage.getAttribute('data-scene'),'labyrinth-2')
+ await stage.evaluate(async el=>{
+  const image=new Image()
+  image.src=getComputedStyle(el).backgroundImage.slice(5,-2)
+  await image.decode()
+ })
  const gear=pg.getByRole('button',{name:'Inspect River equipment'})
  assert.deepStrictEqual(await gear.locator('.kit-icon').evaluateAll(xs=>xs.map(x=>x.dataset.item)),['dawnwand','marianponcho','powerband'])
  assert.equal(await pg.locator('.stage .worn-gear .mantle').count(),1)

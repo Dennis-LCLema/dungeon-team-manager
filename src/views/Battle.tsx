@@ -13,7 +13,7 @@ import { Die, stillMotion } from '../components/Dice';
 import { sfx } from '../lib/sfx';
 import { CAST, FIELD_KINDS, FIELD_PRESETS, STATUS, SURPRISE, TCOL } from '../game/data';
 import { specialize, encounterRoles, type EncounterRole, STAGE_NAME, STUNTS, STUNT_EFFECTS, stuntStakes, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, giveCharms, joinBattle, resolveStunt, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
-import { landscape } from '../components/mapDecor';
+import { landscape } from '../components/landscape';
 import { aiReady, suggestStunt, type StuntRuling } from '../game/ai';
 import { M, MAX_LEVEL, defOf, typesOf, abilityFxText, lootTeam, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
 import { G, applyGameplay, addLog, announce, ask, isDM, owns, setUi, toast, update, useGame, useUi } from '../game/store';
@@ -869,7 +869,7 @@ function Stage({ b }: { b: Battle }) {
   // The side that takes a hit shakes; harder for a crit or a knockout.
   const quake = (from: string) => (landed && last!.actorSide === from ? last!.id : ''), big = landed && (!!last!.crit || !!last!.ko);
   return (
-    <><div className={`stage n${most <= 2 ? 2 : most <= 4 ? 4 : 6}`} aria-label="Battle scene. Tap a Pokémon to target it."
+    <><div data-scene={b.bg} className={`stage n${most <= 2 ? 2 : most <= 4 ? 4 : 6}`} aria-label="Battle scene. Tap a Pokémon to target it."
       style={{ '--fs': size + 'px', backgroundImage: landscape(b.scene ?? 0, b.bg) } as React.CSSProperties}>
       <div key={'team' + quake('enemy')} className={`side team ${quake('enemy') ? 'quake' : ''} ${big ? 'big' : ''}`}>{team.map(([o, k]) => fig(o, k))}</div>
       <div key={'foes' + quake('team')} className={`side foes ${quake('team') ? 'quake' : ''} ${big ? 'big' : ''}`}>{foes.map(([o, k]) => fig(o, k))}</div>

@@ -138,11 +138,12 @@ export function startBattle(pcIds: string[], enemiesIn: Enemy[], room: Battle['r
 /** Scene family and palette used to draw the battlefield. */
 export function battleBackground(s: Shared, room: Battle['room']) {
   const dg = s.dungeon, layer = s.world.layer;
-  if (room?.world) return { bg: `overworld-${layer}`, scene: layer };
-  if (room && dg.state === 'in') {
-    if (dg.kind === 'labyrinth') return { bg: `labyrinth-${dg.to}`, scene: dg.to ?? layer };
-    if (dg.kind === 'rift') return { bg: `rift-${dg.layer}`, scene: dg.layer ?? layer };
-    return { bg: 'dungeon', scene: roll(LAYERS.length) - 1 };
+  if (room?.world || (dg.state === 'in' && dg.kind === 'wild')) return { bg: `overworld-${layer}`, scene: layer };
+  if (dg.state === 'in') {
+    const depth = (dg.kind==='labyrinth' ? dg.to : dg.layer) ?? layer;
+    const scene = LAYERS[depth] ? depth : 0;
+    if (dg.kind === 'labyrinth' || dg.kind === 'rift') return { bg: `${dg.kind}-${scene}`, scene };
+    return { bg: 'dungeon', scene };
   }
   return { bg: 'battle', scene: layer };
 }

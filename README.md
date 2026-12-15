@@ -4,7 +4,7 @@
 
 The supplied [Showdown GIFs](https://github.com/PokeAPI/sprites#showdown) are credited to the Smogon community via PokéAPI. The battle stage loads individual files from `public/motion` on demand. Use the original numeric filenames and back/shiny folders. The exceptions in `src/game/motion-forms.json` map special forms or select a still portrait when no matching file exists. Custom Battle GIFs override the base form. Instant speed and reduced motion disable these animations.
 
-![Lumen Rest, the lantern-lit town where every adventure begins](public/backgrounds/overworld-0.webp)
+![Lumen Rest, the lantern-lit town where every adventure begins](reference-backgrounds/overworld-0.webp)
 
 **A companion app for a Pokémon Mystery Dungeon–style tabletop campaign.**
 The Dungeon Master runs the world, battles and loot from one screen. Each player follows along on their own phone and acts on their Pokémon's turn.
@@ -57,7 +57,7 @@ The Dungeon Master runs the world, battles and loot from one screen. Each player
 - ❓ **Short screens**: help text stays hidden until someone taps **?** in the top bar
 - 💰 Loot rolls with suggestions for who should get each item, shops, **Charisma haggling** and quests
 - 🧑‍🤝‍🧑 A story cast: village guildmasters, a rival team, a medical corps, and a mysterious trickster. Players see characters once they've met them, and a friendship meter changes prices and help
-- 🖼️ Painted battle backgrounds for every layer, Labyrinth descent and Red Rift, plus pixel sprites for 1,200+ Pokémon
+- 🖼️ Underground vector scenes for every layer, Labyrinth descent and Red Rift, plus pixel sprites for 1,200+ Pokémon
 - 🎵 Scene-based music: drop MP3s in `public/music/` (see the README there). The soundtrack will be added last
 - 🌱 **Farming**: own a Garden Hoe to unlock the team farm, plant berries from storage, and harvest them after long rests
 
@@ -118,7 +118,7 @@ src/
   components/  shared pieces: avatars, popups, shop, music player
   views/       one file per tab (Team, World, Dungeon, Battle, DM tools…)
 public/
-  backgrounds/ battle backgrounds (WebP)
+  motion/      battle GIFs
   music/       background music slots (MP3)
   dex.json, dexinfo.json, sprites.json   Pokédex data and pixel sprites
 ```
@@ -128,6 +128,8 @@ Built with React, TypeScript and Vite. Every change to the game goes through `up
 ---
 
 ## Credits
+
+- Underground scenery uses [Crystal cluster](https://game-icons.net/1x1/lorc/crystal-cluster.html) by Lorc, scaled and recolored under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See [battle art notes](BACKGROUNDS.md).
 
 - Pokémon data and pixel sprites from [PokéAPI](https://pokeapi.co).
 - Pokémon and all related names are © Nintendo, Game Freak and The Pokémon Company. This is a free, non-commercial fan project for a private tabletop group, not affiliated with or endorsed by them.

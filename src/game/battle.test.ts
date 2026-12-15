@@ -1,3 +1,5 @@
+import {landscape} from '../components/landscape';
+import {battleBackground} from './battle';
 import {huntRoll, empower, rollEncounter} from './explore';
 import {forgeGear, matchedSet, heldDmg, completeQuest} from './rules';
 import {fieldDamage,linked} from './tactics';
@@ -319,6 +321,31 @@ describe('haggle', () => {
   });
 });
 
+
+describe('underground scenery',()=>{
+  it('uses the destination for a descent and retains the setting for a manual battle',()=>{
+    const s = structuredClone(G());
+    s.world.layer=1;
+    s.dungeon={state:'in',name:'Descent',kind:'labyrinth',layer:1,to:2};
+    expect(battleBackground(s,null)).toEqual({bg:'labyrinth-2',scene:2});
+    expect(battleBackground(s,{floor:6})).toEqual(battleBackground(s,null));
+    expect(battleBackground(s,{world:'1:w-vale'})).toEqual({bg:'overworld-1',scene:1});
+    s.dungeon={state:'in',name:'Custom',layer:4};
+    expect(battleBackground(s,{floor:1})).toEqual({bg:'dungeon',scene:4});
+    s.dungeon.kind='rift';
+    expect(battleBackground(s,null)).toEqual({bg:'rift-4',scene:4});
+  });
+  it('renders distinct, local scenery without falling back to the sunset',()=>{
+    for(let layer=0;layer<9;layer++){
+      const scenes=['labyrinth','rift','overworld'].map(kind=>landscape(layer,kind+'-'+layer));
+      expect(new Set(scenes).size).toBe(3);
+      for(const url of scenes){
+        expect(url).toContain('data:image/svg+xml');
+        expect(decodeURIComponent(url)).not.toMatch(/undefined|NaN|id="sky"/);
+      }
+    }
+  });
+});
 
 describe('music', () => {
   it('picks the track for the scene, most specific first', () => {

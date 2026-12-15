@@ -714,9 +714,14 @@ header.top{background:linear-gradient(115deg,#0c2139,#173b50);color:#fff;border:
 .battle-layout .card{margin:0}
 .arena .stage{min-height:344px;margin:0;border-radius:18px;padding:22px 20px;background-position:center;box-shadow:inset 0 -50px 80px #0e112c60}
 .arena .fig{gap:4px;min-width:0}
+.arena .stage{background-color:#101e30}
+.arena .fig>span:not(.avatar){white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.arena .fig .avatar-w{filter:drop-shadow(0 3px 3px #02081499)}
+.arena .fig .bar{box-shadow:0 0 0 1px #ffffff5e;background:#06111e}
+.arena .fig .fig-hp{font-size:11px;font-variant-numeric:tabular-nums}
 .arena .fig>span:not(.avatar),.fig-hp{padding:2px 6px;border-radius:6px;background:#081627ca;max-width:100%}
 .fig-hp{font:600 10px/1.1 var(--f-body)}
-.arena .fig .avatar{background:radial-gradient(ellipse at bottom,#0a203d66,transparent 74%)!important;box-shadow:0 2px 0 #ffffff50}
+.arena .fig .avatar{background:radial-gradient(ellipse at bottom,#0c233abd,#07142155 68%,transparent 74%)!important;box-shadow:0 2px 0 #ffffff50}
 .arena .fig.turn .avatar{box-shadow:0 0 0 3px #ffde8b}
 .arena .fig.sel .avatar{box-shadow:0 0 0 2px #fff,0 0 0 4px #168074}
 .last-action{display:flex;gap:12px;align-items:baseline;padding:11px 14px;background:var(--card);border:1px solid var(--line);margin-top:8px;border-radius:12px;font-size:13px;overflow-wrap:anywhere}

@@ -22,6 +22,16 @@
 .arrival-copy p{margin:18px auto;color:#d2dfef;font-size:16px;line-height:1.5;max-width:34ch}
 .arrival-copy .btn{width:100%;min-height:48px;background:var(--aura);color:#081423;border:0}
 .arrival-copy [role=status]{padding:14px 0 0;border-top:1px solid #ffffff2b;font-size:14px;color:var(--aura)}
+/* Keep the DM action in view when a phone is turned sideways. */
+@media (min-width:480px) and (max-height:520px) and (orientation:landscape){
+ .arrival[open]{display:grid;grid-template-columns:36% minmax(0,1fr);width:min(720px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))}
+ .arrival .arrival-art,.arrival.brief .arrival-art{height:auto;min-height:180px}
+ .arrival .arrival-seal{width:min(26vw,180px)}
+ .arrival-copy{padding:12px}
+ .arrival-copy h1{font-size:clamp(21px,4vw,28px);margin:5px 0}
+ .arrival-copy p{margin:8px auto;font-size:14px;line-height:1.35}
+ .arrival-copy [role=status]{padding-top:8px}
+}
 @media(prefers-reduced-motion:no-preference){
  .arrival:not(.still) .avatar-w{animation:arrival-step .82s cubic-bezier(.2,.9,.3,1.2)}
  .arrival:not(.still) .arrival-seal{animation:arrival-light 1.35s ease-out}

@@ -11,16 +11,33 @@ import { buildEnemy, buildRivals, specialize } from './battle';
 
 export const ek = (a: string, b: string) => (a < b ? a + '|' + b : b + '|' + a);
 export const partyChars = () => { const p = G().chars.filter(c => c.inDungeon); return p.length ? p : G().chars.filter(c => c.player && !c.reserve); };
-export const knownRoom = (m: FloorMap, k: string) => {
-  const c = m.cells[k];
-  return !!c && !!(c.v || m.rev || mapNb(m, k).some(n => m.cells[n]?.v));
+// Chart recipients are player accounts. A new floor starts with no charts.
+export type MapView = FloorMap & { marked?: Set<string> };
+export function mapFor(m:FloorMap,player?:string,dm=false):MapView {
+  const charts=(m.charts||[]).filter(x=>x.recipient==='*'||x.recipient===player?.toLowerCase());
+  return {...m,rev:dm||!!m.rev||charts.some(x=>x.full),marked:new Set(charts.flatMap(x=>x.rooms))};
+}
+export function sensedRooms(m:FloorMap,total:number){
+  if(!Number.isInteger(total)||total<15)return [];
+  return total>=20?Object.keys(m.cells):mapNb(m,m.pos).filter(k=>!m.cells[k].v);
+}
+export function shareChart(recipient:string,rooms:string[],full=false){
+  const m=G().dungeon.map;
+  if(!m||!isDM()||G().dungeon.state!=='in'||(recipient!=='*'&&!partyChars().some(c=>c.player?.toLowerCase()===recipient)))return;
+  const valid=[...new Set(rooms.filter(k=>Object.hasOwn(m.cells,k)))];
+  m.charts=(m.charts||[]).filter(x=>x.recipient!==recipient);
+  if(full||valid.length)m.charts.push({recipient,rooms:valid,full});
+}
+export const visibleRoom=(m:MapView,k:string)=>{
+  const c=m.cells[k];
+  return !!c && !!(c.v||m.rev||m.marked?.has(k)||(c.t==='trap'&&m.trapsSeen)||(['stairs','boss'].includes(c.t)&&m.stairsSeen));
 };
-export const visibleRoom = (m: FloorMap, k: string) => {
+export const knownRoom = (m: MapView, k: string) => {
   const c = m.cells[k];
-  return knownRoom(m, k) && (c.v || m.rev || (c.t === 'trap' && m.trapsSeen) || ((c.t === 'stairs' || c.t === 'boss') && m.stairsSeen));
+  return !!c && (visibleRoom(m,k)||mapNb(m,k).some(n=>m.cells[n]?.v));
 };
-export const visiblePath = (m: FloorMap, a: string, b: string) =>
-  !!(m.edges[ek(a, b)] && knownRoom(m, a) && knownRoom(m, b) && (m.cells[a].v || m.cells[b].v || m.rev));
+export const visiblePath = (m: MapView, a: string, b: string) =>
+  !!(m.edges[ek(a,b)] && (m.cells[a].v || m.cells[b].v || m.rev || (m.marked?.has(a)&&m.marked.has(b))));
 
 export const mapNb = (m: FloorMap, k: string) => Object.keys(m.edges).filter(e => e.split('|').includes(k)).map(e => e.split('|').find(z => z !== k)!);
 
@@ -129,6 +146,7 @@ export function empower(e:Enemy,kind:NonNullable<Enemy['hunt']>,size:number) {
     const [name,types,[hp,atk,def,spa,spd,spe]]=forms[roll(forms.length)-1];
     e.base={hp,atk,def,spa,spd,spe};
     e.types=[...types];
+    e.wildForm=name;
     e.name='Wild '+name.replace('-Mega',' Mega');
   }
   e.hunt=kind;

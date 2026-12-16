@@ -60,13 +60,14 @@ for(const [i,name] of names.entries()){
     })
     window.seed=Object.fromEntries([...chars.map(c=>['chars/'+c.id,c]), ...Object.entries({game:'game/current', dungeon:'game/dungeon',loot:'game/loot',world:'game/world',storage:'game/storage',log:'game/log',users:'config/users',rules:'config/rules'}).map(([k,path])=>[path,base[k]])])
     Object.assign(docs,window.seed)
+    const {rollEncounter,empower}=await import('/src/game/explore.ts')
     window.begin=(boss=false)=>update(s=>{
       s.dungeon={state:'in',kind:'labyrinth',name:'Test descent',layer:1,to:2,floor:6}
       const enemy=buildEnemy('Zubat',1,false,'enemy')
-      enemy.boss=boss
+      if(boss==='titan')empower(enemy,'titan',2)
       enemy.hpCur=enemy.hpMax=18
       enemy.moves=[{...toTableMove(getMove('swift')),dice:'1d4'}]
-      startBattle(s.chars.map(c=>c.id),[enemy],null,'normal')
+      startBattle(s.chars.map(c=>c.id),boss==='gate'?rollEncounter({...s.dungeon,floor:5,floors:5,gatekeeper:'Venusaur'},'boss'):[enemy],null,'normal')
     })
   }
   const sub={}
@@ -256,14 +257,33 @@ assert.deepStrictEqual(state.r[0].totals,state.b.totals)
 assert(seen.length===new Set(seen).size)
 console.log('Verified animation IDs',seen.length,'on all clients')
 await advance('close',()=>button(dm,'End battle'))
-await advance('new encounter',()=>dm.evaluate(()=>window.begin(true)))
-for(const pg of pages)await pg.locator('.foe-entry').waitFor({state:'attached'})
+await juan.emulateMedia({reducedMotion:'reduce'})
+await luis.evaluate(()=>document.body.dataset.speed='instant')
+for(const kind of ['gate','titan']){
+ await advance(kind,()=>dm.evaluate(kind=>window.begin(kind),kind))
+ for(const pg of pages)await pg.locator('dialog.arrival.'+kind).waitFor({state:'visible'})
+ await new Promise(resolve=>setTimeout(resolve,2700))
+ for(const pg of pages){
+  const modal=pg.locator('dialog.arrival')
+  assert(await modal.evaluate(el=>el.matches(':modal')&&getComputedStyle(el).opacity==='1'&&el.getBoundingClientRect().top>=0))
+  assert.match(await modal.innerText(),kind==='gate'?/Gatekeeper/i:/Colossus/i)
+  assert.equal(await pg.locator('.arrival.still').count(),pg===dm?0:1)
+  assert.equal(await modal.getByRole('button',{name:'Open initiative'}).count(),pg===dm?1:0)
+  assert.equal(await pg.getByRole('button',{name:'Auto-roll'}).count(),0)
+ }
+ await advance('release '+kind,()=>button(dm,'Open initiative'))
+ for(const pg of pages)await pg.locator('dialog.arrival').waitFor({state:'detached'})
+ for(const pg of [juan,luis])assert.equal(await pg.getByRole('button',{name:'Begin battle',exact:true}).count(),0)
+}
+await juan.emulateMedia({reducedMotion:'no-preference'})
+await luis.evaluate(()=>document.body.dataset.speed='normal')
 await Promise.all([luis,juan].map(p=>button(p,'Auto-roll')))
 await new Promise(r=>setTimeout(r,900))
 const final=await sync('simultaneous rolls')
 console.log('waiting',final.b.order.filter(o=>o.wait).length)
 assert(!final.b.order.some(o=>o.wait))
 assert(final.c.some(c=>c.battleGif))
+await advance('begin raid',()=>button(dm,'Begin battle'))
 await advance('raid setup',()=>dm.evaluate(async()=>{
  const {update}=await import('/src/game/store.ts')
  update(s=>{
@@ -294,7 +314,7 @@ await dm.evaluate(async()=>{
  const {update,setUi}=await import('/src/game/store.ts')
  update(s=>{
   s.dungeon={state:'in',name:'The Lost Market',floor:2,floors:4,lvl:4,map:{w:5,h:5,pos:'2,2',
-    cells:{'2,2':{t:'seal',v:true,ev:{puzzle:0}},'1,2':{t:'start',v:true}},edges:{'1,2|2,2':1}}}
+    cells:{'2,2':{t:'seal',v:true,ev:{puzzle:0}},'1,2':{t:'start',v:true},'2,1':{t:'trap'},'2,0':{t:'stairs'}},edges:{'1,2|2,2':1,'2,1|2,2':1,'2,0|2,1':1}}}
  })
  setUi({tab:'dungeon'})
 })
@@ -303,6 +323,25 @@ for(const pg of pages){
  await answer.waitFor()
  assert.equal(await answer.isEnabled(),pg===dm)
 }
+const mapped=(p,key)=>p.locator('[data-room="'+key+'"]')
+assert.equal(await mapped(dm,'2,0').getAttribute('title'),'Stairs down')
+assert.equal(await mapped(juan,'2,1').getAttribute('title'),'Unexplored room')
+await dm.locator('.cartography>summary').click()
+await dm.getByLabel('Share with',{exact:true}).selectOption('luis')
+await dm.locator('.cartography details summary').click()
+await dm.getByLabel('Roll total').fill('17')
+await button(dm,'Preview discovery')
+await button(dm,'Share 1 selected with Luis')
+await luis.locator('[data-room="2,1"][title="Trap"]').waitFor()
+assert.equal(await mapped(juan,'2,1').getAttribute('title'),'Unexplored room')
+assert.equal(await mapped(luis,'2,0').count(),0)
+await dm.getByLabel('Share with',{exact:true}).selectOption('*')
+await button(dm,'Full floor')
+await button(dm,'Share full floor with everyone')
+for(const pg of pages)await pg.locator('[data-room="2,0"][title="Stairs down"]').waitFor()
+await button(dm,'Remove reveal')
+await mapped(juan,'2,0').waitFor({state:'detached'})
+assert.equal(await mapped(luis,'2,1').getAttribute('title'),'Trap')
 await button(dm,'Crown')
 for(const pg of pages)await pg.getByText('Follow the water down.').waitFor()
 await button(dm,'Floor')

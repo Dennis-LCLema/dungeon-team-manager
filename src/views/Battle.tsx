@@ -893,6 +893,7 @@ export default function BattleView() {
       <section className="card"><h2>Battle</h2><p className="small muted" style={{ margin: 0 }}>No battle right now. When Dennis starts one, it shows up here and you'll act on your Pokémon's turn.</p></section>
     );
   }
+  if(b.entrance && b.phase==='intro' && !b.result && !b.paused)return null;
   const cur = b.order[b.turn], actor = bGet(cur);
   const end = () => run(async () => {
     if (!b.result && !(await ask('End this battle?', 'End battle'))) return;

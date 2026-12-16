@@ -62,6 +62,7 @@ export interface Char extends Mon {
   homebrew?: { name: string; desc: string; state: 'draft' | 'pending' | 'approved'; fx?: AbilityFx };
 }
 export interface Enemy extends Mon {
+  wildForm?:string;
   hunt?: 'titan'|'guardian'|'mega'|'alpha';
   role?: 'alpha' | 'warden' | 'duelist';
   kind: 'enemy'; side: 'enemy' | 'npc'; name: string; shadow: boolean; heartGauge: number; hpMax: number;
@@ -127,6 +128,8 @@ export interface Battle {
   enraged?: string[];
   combo?: {actor:string; target:string; type:string; round:number};
   tactics?: 'easy' | 'normal' | 'hard';
+  /** Enemy on the shared pre-initiative reveal. Only the DM can advance it. */
+  entrance?:string;
   id: string; phase: 'intro' | 'fight'; surprise: 'normal' | 'ambush' | 'jump'; why: string; round: number; turn: number;
   order: OrderEntry[]; enemies: Enemy[]; log: string[]; result: null | 'win' | 'lose';
   room: { pos?: string; floor?: number; boss?: boolean; world?: string } | null;
@@ -177,6 +180,8 @@ export interface CellEv { puzzle?:number; passage?:string; clue?:boolean; hidden
 export interface Cell { t: string; v?: boolean; done?: boolean; ev?: CellEv }
 export interface FloorMap {
   vault?:string;
+  charts?:{recipient:string;rooms:string[];full:boolean}[];
+  discovery?:string;
   w: number; h: number; cells: Record<string, Cell>; edges: Record<string, number>; pos: string;
   rev?: boolean; trapsSeen?: boolean; stairsSeen?: boolean;
 }

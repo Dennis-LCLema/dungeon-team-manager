@@ -819,10 +819,11 @@ export function applyItem(user: Char, idx: number, target0: Fighter | null, inBa
   if (fx.reveal || fx.revealTraps || fx.revealStairs) {
     if (!inDg || !dg.map) return { ok: false, msg: 'Use it inside a dungeon.' };
     take();
+    dg.map.discovery=who+' used '+def.n+' · '+(fx.reveal?'Full floor':fx.revealTraps?'Traps marked':'Exit marked');
     if (fx.reveal) dg.map.rev = true;
     if (fx.revealTraps) dg.map.trapsSeen = true;
     if (fx.revealStairs) dg.map.stairsSeen = true;
-    return { ok: true, msg: `${who} used ${def.n}. ${fx.reveal ? 'The whole floor is revealed!' : fx.revealTraps ? 'Every trap on this floor is revealed.' : 'The stairs are marked on the map.'}` };
+    return { ok: true, msg: `${who} used ${def.n}. ${fx.reveal ? 'The whole floor is revealed!' : fx.revealTraps ? 'Every trap on this floor is revealed.' : 'The exit is marked on the map.'}` };
   }
   if (!fx.keep) take();
   return { ok: true, msg: `${who} used ${def.n}. ${def.d}` };

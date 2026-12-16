@@ -1,5 +1,11 @@
 # Dungeon Team Manager
 
+### Encounter reveals and dungeon maps
+
+Gatekeepers, bosses, Rift Lords, guardians, Colossus raids, Alphas and wild Megas have a shared opening scene. The DM chooses **Open initiative**, then **Begin battle** after the rolls. Instant speed and reduced motion show a still scene.
+
+In **Dungeon → DM map**, choose a player or everyone, select rooms or the full floor and share. A sense check of 15–19 suggests adjacent unexplored rooms and 20+ selects the floor. The DM can adjust the suggestion. Removing a reveal preserves visits and item discoveries. Sharing controls the display for each player. The underlying floor data is synchronized to all devices.
+
 ### Campaign play
 
 - On phones, use the three shortcuts or All sections. The character sheet keeps Moves, Bag and Ability visible. More opens the other sections.
@@ -7,7 +13,7 @@
 - Look for sealed arches on new floors. Agree on an answer and let the DM enter it. Follow the new path to treasure or a secret merchant offering 20% off.
 - Check World → Journal for achievements and faction standing. Pick an unlocked adventurer title on each character sheet.
 - Keep the app open while a shared turn is pending. Retry now resends the pending change. If a different move wins the turn, review the updated battle before acting again.
-- Instant speed and reduced motion suppress boss entrances, finishing effects and weather.
+- Instant speed and reduced motion suppress animated movement, finishing effects and weather.
 
 ### Battle animations
 

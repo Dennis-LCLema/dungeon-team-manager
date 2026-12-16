@@ -27,7 +27,7 @@ export function Avatar({ c, size = 48, facing }: { c: Fighter; size?: number; fa
   const sh = c.shiny ? <span className="shiny-dot" title="Shiny" aria-label="Shiny">✨</span> : null;
   const [broken, setBroken] = useState('');
   // A Mega Evolved Pokémon shows its Mega form's sprite, when the app has one.
-  const form = megaOf(c)?.[0];
+  const form = c.kind==='enemy' && c.wildForm ? c.wildForm : megaOf(c)?.[0];
   const mega = form ? spriteUrl(form, c.shiny) : null, own = mega ? '' : c.img;
   const [failedMotion,setFailedMotion] = useState('');
   const custom = facing && c.kind!=='enemy' && c.megaOn==null ? c.battleGif : '';

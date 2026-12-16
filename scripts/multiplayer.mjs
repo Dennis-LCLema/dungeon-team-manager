@@ -271,6 +271,17 @@ for(const kind of ['gate','titan']){
   assert.equal(await modal.getByRole('button',{name:'Open initiative'}).count(),pg===dm?1:0)
   assert.equal(await pg.getByRole('button',{name:'Auto-roll'}).count(),0)
  }
+ const original=dm.viewportSize()
+ for(const [width,height] of [[320,568],[568,320],[844,390],[768,1024],[1366,768]]){
+  await dm.setViewportSize({width,height})
+  const fits=await dm.locator('dialog.arrival button').evaluate(btn=>{
+   const box=btn.getBoundingClientRect(), dialog=btn.closest('dialog').getBoundingClientRect()
+   return box.top>=Math.max(0,dialog.top)&&box.bottom<=Math.min(innerHeight,dialog.bottom)
+     &&box.left>=0&&box.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth
+  })
+  assert(fits,kind+' initiative button clipped at '+width+'x'+height)
+ }
+ await dm.setViewportSize(original)
  await advance('release '+kind,()=>button(dm,'Open initiative'))
  for(const pg of pages)await pg.locator('dialog.arrival').waitFor({state:'detached'})
  for(const pg of [juan,luis])assert.equal(await pg.getByRole('button',{name:'Begin battle',exact:true}).count(),0)

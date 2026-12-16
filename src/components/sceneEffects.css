@@ -1,4 +1,4 @@
-.weather,.foe-entry,.final-blow{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.weather,.final-blow{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .weather i{position:absolute;bottom:-5%;width:3px;height:3px;border-radius:50%;background:#ffedc4;animation:rise-grain 11s linear infinite}
 .weather.embers i{background:#ffba50;box-shadow:0 0 6px #ff622a;animation-duration:4s}
 .weather.spores i{width:5px;height:5px;background:#ceff98;box-shadow:0 0 7px #acfd7b;animation-duration:8s}
@@ -7,20 +7,15 @@
 .weather.rain i:nth-child(3n){animation-duration:1.6s}
 @keyframes rise-grain{50%{transform:translate(14px,-29vh)}100%{transform:translate(-12px,-80vh)}}
 @keyframes drop-rain{from{transform:translate(55px,-95vh)}to{transform:translate(-20px,30px)}}
-.foe-entry,.final-blow{display:grid;align-content:center;justify-items:center;text-align:center;z-index:4;opacity:0;animation:show-title 2.3s both;background:linear-gradient(transparent 31%,#080e20ea 46% 55%,transparent 69%)}
-.foe-entry small{letter-spacing:.18em;color:#ffcb81;text-transform:uppercase;font-size:11px}
-.foe-entry strong,.final-blow strong{color:white;font:800 clamp(16px,3vw,24px) var(--f-display);padding:4px 14px;max-width:100%;overflow-wrap:anywhere}
+.final-blow{display:grid;align-content:center;justify-items:center;text-align:center;z-index:4;opacity:0;animation:show-title 2.3s both;background:linear-gradient(transparent 31%,#080e20ea 46% 55%,transparent 69%)}
+.final-blow strong{color:white;font:800 clamp(16px,3vw,24px) var(--f-display);padding:4px 14px;max-width:100%;overflow-wrap:anywhere}
 .final-blow{animation-duration:1.75s;animation-delay:.42s;background:radial-gradient(ellipse,#101429ee 10%,transparent 68%)}
 .final-blow:before{content:"Finishing move";color:#ffde8b;font-weight:700}
 @keyframes show-title{0%,100%{opacity:0;transform:scale(.96)}16%,74%{opacity:1;transform:scale(1)}}
-.arena .stage:has(.foe-entry){animation:stage-push 2.2s ease-out}
 .arena .stage:has(.final-blow){animation:stage-push 1.4s .32s ease-in-out}
 @keyframes stage-push{0%,100%{transform:none}45%{transform:translate(-.35%,.4%) scale(1.015)}}
-.arena .stage:has(.foe-entry) .foes{transform-origin:top right;animation:boss-arrives 1.25s ease-out}
-@keyframes boss-arrives{0%{opacity:.2;transform:translate(10%,-9%)}45%{opacity:1;transform:scale(1.09)}100%{transform:none}}
 .final-blow:after{content:"";position:absolute;inset:0;border:3px solid #ffcf6a;border-radius:50%;opacity:0;animation:victory-ring .65s .45s ease-out}
 @keyframes victory-ring{0%{transform:scale(.1);opacity:.7}100%{transform:scale(1.35);opacity:0}}
-body[data-speed=fast] .arena .stage:has(.foe-entry) .foes{animation-duration:.5s}
-body[data-speed=fast] .stage :is(.foe-entry,.final-blow){animation-duration:.9s;animation-delay:0s}
+body[data-speed=fast] .stage .final-blow{animation-duration:.9s;animation-delay:0s}
 body[data-speed=fast] .arena .stage{animation:none}
-@media(prefers-reduced-motion:reduce){.arena .stage{animation:none!important}.weather,.foe-entry,.final-blow{display:none}}
+@media(prefers-reduced-motion:reduce){.arena .stage{animation:none!important}.weather,.final-blow{display:none}}

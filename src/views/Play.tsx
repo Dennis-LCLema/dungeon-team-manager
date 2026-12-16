@@ -14,6 +14,7 @@ const LockPanel = lazy(()=>import('./Dungeon').then(m=>({default:m.LockPanel})))
 function useNow() {
   const s = useGame(), b = s.game.battle, dg = s.dungeon, mine = s.chars.filter(owns);
   if (b?.paused) return {kind:'wait',title:'Battle paused',sub:'The DM will resume play.'};
+  if (b?.entrance && !b.result && b.phase==='intro')return {kind:'wait',title:'Encounter',sub:'The DM will open initiative.'};
   if (b && !b.result && b.phase === 'intro') return { kind: 'go', title: b.surprise === 'ambush' ? 'Ambush! Roll for initiative' : 'Battle! Roll for initiative', sub: 'See where your Pokémon is in the turn order and plan your move.' };
   if (b && !b.result) {
     const mt = myTurnChar(), cur = bGet(b.order[b.turn]);

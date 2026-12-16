@@ -11,7 +11,8 @@ it('only shows connected rooms and hides the exit until discovered', () => {
   expect(visiblePath(m, '1,0', '2,0')).toBe(false);
   m.stairsSeen = true;
   expect(visibleRoom(m, '1,0')).toBe(true);
-  expect(visibleRoom(m, '2,0')).toBeFalsy();
+  expect(visibleRoom(m, '2,0')).toBe(true); // a Map Fragment marks even a distant exit
+  expect(visiblePath(m, '1,0', '2,0')).toBe(false);
   m.rev = true;
   expect(visiblePath(m, '1,0', '2,0')).toBe(true);
 });

@@ -14,6 +14,7 @@ import { G, activeChar, canUndo, charById, getUi, isDM, me, owns, remote, saveBa
 import { initSync } from './game/sync';
 import { lsGet, lsSet } from './lib/util';
 import { sfx } from './lib/sfx';
+const BossIntro = lazy(()=>import('./components/BossIntro'));
 const Account = lazy(() => import('./views/Account'));
 const BattleView = lazy(() => import('./views/Battle'));
 const DM = lazy(() => import('./views/DM'));
@@ -51,7 +52,7 @@ function useBattleNotices() {
     const live = b && !b.result ? b.id : null;
     if (live && live !== seen.current.battle) {
       setUi({ tab: 'play' });
-      if (b!.surprise === 'ambush') toast('Ambush! Roll for initiative.');
+      if (!b!.entrance && b!.surprise === 'ambush') toast('Ambush! Roll for initiative.');
       sfx('start');
       try { navigator.vibrate?.([120, 60, 120]); } catch { /* not supported */ }
     }
@@ -168,6 +169,8 @@ function Shell() {
   };
   return (
     <>
+      {b?.entrance && b.phase==='intro' && !b.result && !b.paused &&
+        <Suspense fallback={<div role="status">Opening encounter…</div>}><BossIntro key={b.id} b={b}/></Suspense>}
       <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="mobile-section gutter">
         <nav className="quick-sections" aria-label="Quick navigation">

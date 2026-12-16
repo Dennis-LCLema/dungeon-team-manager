@@ -56,6 +56,7 @@ export function adjudicate(input: Shared, action: Action) {
       return;
     }
     if (!b || b.result) throw new Error('Battle ended.');
+    if (b.phase==='intro' && b.entrance) throw Error('Wait for the DM to open initiative.');
     if (action.kind === 'initiative') {
       const o = b.order.find(x => x.id === action.actor);
       if (!o?.wait || !controls(o) || b.phase !== 'intro' || (s.rules.ownDice && !isDM())) throw new Error('Initiative unavailable.');

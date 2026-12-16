@@ -1,3 +1,4 @@
+import { Cartography } from '../components/Cartography';
 import { Minimap } from '../components/Minimap';
 import { useState } from 'react';
 import { Avatar, HpBar, TypeChip, run } from '../components/common';
@@ -6,7 +7,7 @@ import { labyrinthUrl } from '../components/mapDecor';
 import { ShopDm, ShopList } from '../components/Shop';
 import { CAST, LAYERS, ROOM, SAVE_LABEL, TRAPS, TYPES, labLvl } from '../game/data';
 import { rollSurprise, startBattle } from '../game/battle';
-import { seals, openSeal, announce, knownRoom, visibleRoom, visiblePath, enterRoom, finishRun, floorAnnounce, genFloor, leaveDungeon, mapNb, nextFloor, partyChars, rollEncounter } from '../game/explore';
+import { seals, openSeal, announce, mapFor, knownRoom, visibleRoom, visiblePath, enterRoom, finishRun, floorAnnounce, genFloor, leaveDungeon, mapNb, nextFloor, partyChars, rollEncounter } from '../game/explore';
 import { M, halveMoney, longRest, addLoot, avgLevel, equippedOf, maxHP, nameOf, rollChest, shortRestHeal } from '../game/rules';
 import { G, addLog, ask, canEdit, isDM, me, setUi, toast, update, useGame } from '../game/store';
 import type { Dungeon, FloorMap, TrapResult } from '../game/types';
@@ -65,7 +66,8 @@ export function LockPanel({ dg }: { dg: Dungeon }) {
   );
 }
 
-function FloorGrid({ m }: { m: FloorMap }) {
+function FloorGrid({ m:source }: { m: FloorMap }) {
+  const m=mapFor(source,me()?.name,isDM());
   const s = useGame(), cols = m.w * 2 - 1, rows = m.h * 2 - 1, here = m.pos, adj = new Set(mapNb(m, here));
 
   const tmpl = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 ? 'var(--corridor)' : 'var(--room)')).join(' ');
@@ -85,8 +87,8 @@ function FloorGrid({ m }: { m: FloorMap }) {
       const can = isDM() && adj.has(k) && !battling;
       const label = (show ? ROOM[c.t].n : 'Unexplored room') + (k === here ? ', the team is here' : '');
       out.push(
-        <button key={key} className={`mc room ${c.v ? 'vis' : 'fog'} ${show ? 't-' + c.t : ''} ${c.done ? 'done' : ''} ${k === here ? 'here' : ''}`}
-          disabled={!can} title={label} aria-label={label} onClick={() => move(k)}>
+        <button key={key} className={`mc room ${c.v ? 'vis' : show?'charted':'fog'} ${show ? 't-' + c.t : ''} ${c.done ? 'done' : ''} ${k === here ? 'here' : ''}`}
+          data-room={k} disabled={!can} title={label} aria-label={label} onClick={() => move(k)}>
           {k === here ? <i className="team" /> : null}<span>{show ? ROOM[c.t].g : '?'}</span>
         </button>,
       );
@@ -304,6 +306,8 @@ export default function DungeonView() {
         {dg.cleared ? <div className="banner" style={{ margin: '10px 0 0' }}>Dungeon cleared! Hand out the boss loot, then return to town.</div> : null}
       </section>
       <Minimap m={dg.map} floor={dg.floor} />
+      {dm ? <Cartography key={dg.name+':'+dg.floor} m={dg.map}/> :
+        dg.map.charts?.some(x=>x.recipient==='*'||x.recipient===me()?.name.toLowerCase()) && <p role="status" className="card">The DM shared a map with you for this floor. Gold outlines mark revealed rooms.</p>}
       <Bounties/>
       <details className="card"><summary>Rare hunts · field guide</summary>
         <p>Search new enemy rooms for Alphas (10%), named guardians (3%) and colossal raids (2%). From floor 16, another 8% can be wild Megas if a compatible species lives here.</p>
@@ -322,7 +326,7 @@ export default function DungeonView() {
           </div>
           <details><summary>Map key</summary><div className="legend small muted">
             {['start', 'enemy', 'house', 'treasure', 'trap', 'rest', 'medic', 'shop', 'seal', 'stairs', 'boss'].map(t => <span key={t}><b className={`t-${t}`}>{ROOM[t].g}</b> {ROOM[t].n}</span>)}
-            <span><b>?</b> Unexplored</span>
+            <span><b>?</b> Unexplored</span><span>Gold border · Revealed, unvisited</span>
           </div></details>
         </section>
         <div>

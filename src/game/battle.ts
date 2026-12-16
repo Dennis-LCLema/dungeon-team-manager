@@ -1,6 +1,7 @@
 /* Battle engine. State-changing functions run inside update(). */
 import {gearPulse,healed,markDefeat,tacticsDamage,totals} from './strategy';
 import { fieldDamage, linked, pairs } from './tactics';
+import {headliner} from './entrance';
 import { byInit } from './initiative';
 import { T, clampN, fmt, roll, rollDice, uid } from '../lib/util';
 import { hunts, ITEM_BY_ID, ABILITY_RULES, CAST, LAYERS, STATUS, STATUS_MOVES, STATUS_SAVE, SURPRISE } from './data';
@@ -77,7 +78,7 @@ export function rollSurprise(party: Fighter[], enemies: Enemy[]) {
 /** The DM types the d20 a player rolled with their own dice. Works until the fight begins; the turn order re-sorts. */
 export function setInitRoll(id: string, d20: number) {
   const b = BT(), o = b?.order.find(x => x.id === id), x = bGet(o);
-  if (!b || !o || !x || b.phase !== 'intro' || !isDM()) return;
+  if (!b || b.entrance || b.paused || !o || !x || b.phase !== 'intro' || !isDM()) return;
   if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) return;
   delete o.manual;
   o.r1 = d20;
@@ -91,7 +92,7 @@ export function setInitRoll(id: string, d20: number) {
 /** A player answers the initiative question for one of their Pokémon: the app's roll, or real dice. Independent of the player’s attack dice preference. */
 export function chooseInit(id: string, own: boolean) {
   const b = BT(), o = b?.order.find(x => x.id === id), x = bGet(o) as Char | null;
-  if (!b || !o || !x || b.phase !== 'intro' || !o.wait || !controls(o)) return;
+  if (!b || b.entrance || b.paused || !o || !x || b.phase !== 'intro' || !o.wait || !controls(o)) return;
   if (own) {
     if (o.manual) return;
     o.manual = true;
@@ -105,9 +106,16 @@ export function chooseInit(id: string, own: boolean) {
   b.order.sort(byInit);
   blog(`${nameOf(x)} rolled initiative: ${o.r2 != null ? `${Math.min(o.r1, o.r2)} (lower of ${o.r1} and ${o.r2})` : o.r1}${fmt(o.mod)} = ${o.init}.`);
 }
+export function openInitiative(id:string){
+  const b=BT();
+  if(!isDM()||!b||b.id!==id||!b.entrance||b.paused||b.result||b.phase!=='intro')return;
+  delete b.entrance;
+  blog('The DM opened initiative.');
+}
+
 export function beginBattle() {
   const b = BT();
-  if (!b || b.phase !== 'intro' || !isDM()) return;
+  if (!b || b.result || b.paused || b.entrance || b.phase !== 'intro' || !isDM()) return;
   if (b.order.some(o => o.wait)) return;
   b.phase = 'fight';
   blog('The battle begins!');
@@ -116,6 +124,7 @@ export function beginBattle() {
 
 export function startBattle(pcIds: string[], enemiesIn: Enemy[], room: Battle['room'], surprise: string, why?: string) {
   const s = G();
+  if(!isDM())return;
   const pcs = pcIds.map(id => s.chars.find(x => x.id === id)).filter(Boolean) as Char[];
   const enemies: Enemy[] = JSON.parse(JSON.stringify(enemiesIn));
   const sp = (SURPRISE[surprise] ? surprise : 'normal') as Battle['surprise'];
@@ -127,6 +136,8 @@ export function startBattle(pcIds: string[], enemiesIn: Enemy[], room: Battle['r
   s.chars.forEach(x => { x.megaOn = null; });
   const { bg, scene } = battleBackground(s, room);
   s.game.battle = { id: uid(), phase: 'intro', surprise: sp, why: why || '', round: 1, turn: 0, order, enemies, log: [], result: null, room: room || null, boost: {}, megaUsed: {}, flags: {}, bg, scene };
+  const lead=headliner(enemies);
+  if(lead)s.game.battle.entrance=lead.id;
   pcs.forEach(c=>totals(s.game.battle!,c));
   blog(`${SURPRISE[sp].n}${why ? ' ' + why : ''} Initiative: ` + order.map(o => `${nameOf(bGet(o)!)} ${o.wait ? '?' : o.init}`).join(', '));
   enemies.forEach(introduceOpponent);
@@ -207,7 +218,7 @@ function onBattleWon(b: Battle) {
 
 export function nextTurn(depth = 0) {
   const b = BT();
-  if (!b || b.result) return;
+  if (!b || b.result || b.phase!=='fight' || b.paused) return;
   for (const enemy of [...b.enemies]) {
     if ((!enemy.boss && enemy.role !== 'alpha') || enemy.side==='npc' || isOut(enemy) ||
         enemy.hpCur*2>enemy.hpMax || b.enraged?.includes(enemy.id)) continue;
@@ -1246,7 +1257,7 @@ export function chooseTactic(actor: Fighter, targets: Fighter[], allies: Fighter
 
 export function autoTurn() {
   const b = BT();
-  if (!b || b.result) return;
+  if (!b || b.result || b.phase!=='fight' || b.paused) return;
   const cur = b.order[b.turn];
   const actor = bGet(cur);
   if (!actor || isOut(actor)) { nextTurn(); return; }
@@ -1273,6 +1284,7 @@ const lineRoot = (species: string) => { let r = species.toLowerCase().replace(/[
 
 /** Chapter 1's graduation spar: Team Razorwind at the players' levels, each rival going after the player it chose. */
 export function startRivalSpar() {
+  if(!isDM())return;
   const s = G(), party = rivalParty();
   if (!party.length) throw new Error('Add the team first.');
   const enemies = buildRivals(CAST.filter(c => c.team === 'rivals').map(c => c.id));

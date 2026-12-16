@@ -4,7 +4,7 @@ import {huntRoll, empower, rollEncounter} from './explore';
 import {forgeGear, matchedSet, heldDmg, completeQuest} from './rules';
 import {fieldDamage,linked} from './tactics';
 import { readdirSync, readFileSync } from 'node:fs';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rollDice } from '../lib/util';
 import { chooseTactic, specialize, controls, sideOf, summonFriend, moveDice, autoTurn, beginBattle, buildRivals, checkEnd, chooseInit, grownSpecies, abilityInfo, bGet, buildEnemy, guessStat, pendingFx, handleKO, moveHelp, moveTraits, quickDice, resolveStunt, nextTurn, resolveMove, setInitRoll, sideStatus, stageFx, startBattle, toHit, triggerAbility } from './battle';
 import { setDex } from './dex';
@@ -14,6 +14,7 @@ import { G, LOG_KEEP, addLog, logKind, setUi, update } from './store';
 import { getMove } from './dex';
 import type { AttackResult, Char, Enemy, Move } from './types';
 
+beforeEach(()=>setUi({meName:'Dennis'}));
 beforeAll(() => { setDex(JSON.parse(readFileSync('public/dex.json', 'utf8'))); });
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -1125,7 +1126,11 @@ describe('per-battle PP, multi-hit, battle items, rivals and auto turns', () => 
 
   it('a player chooses the app roll or real dice for initiative, on every encounter', () => {
     const hero = createChar('Riolu', '', 'Juan', 3);
-    const fight = () => update(s => { s.game.battle = null; startBattle([hero.id], [buildEnemy('Zubat', 3, false, 'enemy')], null, 'normal'); });
+    const fight = () => {
+      setUi({meName:'Dennis'});
+      update(s => { s.game.battle = null; startBattle([hero.id], [buildEnemy('Zubat', 3, false, 'enemy')], null, 'normal'); });
+      setUi({meName:'Juan'});
+    };
     const entry = () => G().game.battle!.order.find(o => o.id === hero.id)!;
     setUi({ meName: 'Dennis' });
     update(s => { s.chars = [hero]; s.rules = { difficulty: 'normal' }; });

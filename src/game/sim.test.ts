@@ -5,9 +5,10 @@ import { expect, it, vi } from 'vitest';
 import { autoTurn, startRivalSpar } from './battle';
 import { setDex } from './dex';
 import { createChar } from './rules';
-import { G, update } from './store';
+import { G, update, setUi } from './store';
 
 it('the graduation spar is an even, short fight', { timeout: 120000 }, () => {
+  setUi({meName:'Dennis'});
   setDex(JSON.parse(readFileSync('public/dex.json', 'utf8')));
   // Fixed dice (a seeded random generator), so the test gives the same answer every run.
   let seed = 12345;

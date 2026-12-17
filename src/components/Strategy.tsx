@@ -55,7 +55,7 @@ export function Strategy({b}:{b:Battle}){
         </div>;
       })}
     </details>
-    {b.burst && <b>Team burst · +10 to the next hit on one foe</b>}
+    {b.burst && <b>Team burst · +10 to the next hit on one foe. Area attacks prioritize shadow auras.</b>}
     {!!wards.length && <div>Ward · 6 protection for {wards.map(o=>nameOf(bGet(o)!)).join(', ')}</div>}
     {gear?.map(p=><div className="gear-event" key={p.id}>✦ {p.text}</div>)}
   </section>;

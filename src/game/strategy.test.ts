@@ -1,3 +1,4 @@
+import {openChallenge,decide,scene as context} from './challenge';
 import {beforeAll,it,expect,vi,afterEach} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {setDex,getMove} from './dex';
@@ -168,10 +169,40 @@ it('carries the surge and shattering hit through referee responses and replay',(
  expect(after.game.replays![0].frames.some(f=>f.title.includes('Shadow Surge'))).toBe(true);
  after.users.list.push({name:'Dennis',role:'dm'});
  simulate(after,'Dennis',()=>continueSurge(b.id,e.id));
+ // Enemy initiative must not let the new guard steal the burst on a spread attack.
+ const guard=turn.enemies.find(x=>x.minion)!;
+ turn.order.sort((x,y)=>Number(y.id===guard.id)-Number(x.id===guard.id));
  turn.turn=turn.order.findIndex(o=>o.id===a.id);
+ expect(turn.order[0].id).toBe(guard.id);
  turn.burst=true;
  const next=adjudicate(after,hit);
  expect(next.game.battle?.last?.shattered).toBe(e.id);
  expect(next.game.battle?.surge).toBeUndefined();
  expect(next.game.battle?.brokenAuras).toEqual([e.id]);
+});
+it('lets the DM award Link once without advancing initiative',()=>{
+ const s=scene(),b=s.game.battle!,turn=b.turn;
+ s.users.list.push({name:'Dennis',role:'dm'});
+ simulate(s,'Dennis',()=>{
+  expect(openChallenge('Trap the guard',13,1,context(s))).toBe(true);
+  const q=s.game.challenge!;
+  expect(decide(q,'link','','')).toBe(true);
+  expect(decide(q,'link','','')).toBe(false);
+  expect(b.link).toBe(1);
+  expect(b.turn).toBe(turn);
+ });
+});
+it('holds a combo through an intervening enemy turn but expires on a skipped follow-up',()=>{
+ const s=scene(),b=s.game.battle!,[a,z]=s.chars,e=b.enemies[0];
+ simulate(s,'Dennis',()=>{
+  b.order=[a,e,z].map(x=>b.order.find(o=>o.id===x.id)!);
+  b.turn=0;
+  b.combo={actor:a.id,target:e.id,type:'steel',round:b.round};
+  nextTurn();
+  resolveMove(e,toTableMove(getMove('tackle')),a,{d20:1});
+  nextTurn();
+  expect(b.combo?.actor).toBe(a.id);
+  nextTurn();
+  expect(b.combo).toBeUndefined();
+ });
 });

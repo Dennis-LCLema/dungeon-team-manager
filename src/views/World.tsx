@@ -1,3 +1,4 @@
+import { Rulings } from '../components/Rulings';
 import { useState } from 'react';
 import { Avatar, InCharacter, RarChip, TypeChip, Types, run } from '../components/common';
 import { mapDecor } from '../components/mapDecor';
@@ -750,6 +751,7 @@ export default function WorldView() {
   return (
     <>
       {tabs}
+      {dm && <Rulings/>}
       {dg.state !== 'idle' ? (
         <section className="card callout row between">
           <span>{dg.state === 'prep' ? 'Getting ready for' : 'The team is in'} <b>{dg.name}</b>{dg.state === 'in' ? `, floor ${dg.floor}` : ''}.</span>

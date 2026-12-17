@@ -77,7 +77,7 @@ for(const [i,name] of names.entries()){
   window.receive=({docs,paths})=>{for(const path of new Set(paths.map(k=>k.startsWith('chars/')?'chars':k)))notify(docs,path)}
   startSync({collection:()=>({...ref('chars'),doc:id=>ref('chars/'+id)}),doc:ref,commit:window.sendWrites})
   setUi({meName:name,tab:name==='Dennis'?'battle':'play'})
-  window.state=()=>({b:G().game.battle,c:G().chars,r:G().game.replays,l:G().loot})
+  window.state=()=>({q:G().game.challenge,b:G().game.battle,c:G().chars,r:G().game.replays,l:G().loot})
   window.seen=[]
   const observer=new MutationObserver(()=>{const cv=document.querySelector('.combat-fx');if(!cv||cv.dataset.tested)return
     cv.dataset.tested='y'
@@ -317,6 +317,24 @@ console.log('waiting',final.b.order.filter(o=>o.wait).length)
 assert(!final.b.order.some(o=>o.wait))
 assert(final.c.some(c=>c.battleGif))
 await advance('begin raid',()=>button(dm,'Begin battle'))
+const panel=dm.locator('.quest-check')
+await panel.locator('summary').first().click()
+await panel.getByLabel('Challenge',{exact:true}).fill('Cut the ropes')
+await panel.getByLabel('Goal',{exact:true}).selectOption('1')
+await advance('start challenge',()=>button(dm,'Start challenge'))
+for(const pg of [luis,juan]){
+ await pg.locator('.quest-check').getByText('Cut the ropes').waitFor()
+ assert.equal(await pg.locator('.quest-check button').count(),0)
+}
+await panel.getByLabel('Hero',{exact:true}).selectOption({index:1})
+await panel.getByLabel('Table d20').fill('20')
+await advance('table roll',()=>button(dm,'Use table roll'))
+for(const pg of [luis,juan])await pg.locator('.quest-check').getByText(/Goal reached/).waitFor()
+await panel.getByLabel('Outcome',{exact:true}).selectOption('success')
+await button(dm,'Review outcome')
+await advance('resolve challenge',()=>button(dm,'Confirm outcome'))
+for(const pg of [luis,juan])await pg.locator('.quest-check').waitFor({state:'hidden'})
+
 await juan.emulateMedia({reducedMotion:'reduce'})
 const surged=await advance('cross half HP',()=>dm.evaluate(async()=>{
  const {update}=await import('/src/game/store.ts')

@@ -248,7 +248,7 @@ export function nextTurn(depth = 0) {
   const b = BT();
   if (!b || b.result || b.phase!=='fight' || b.paused || (depth===0 && b.surge)) return;
   beginSurges();
-  if (b.combo && b.combo.actor!==b.order[b.turn]?.id) delete b.combo;
+  if (b.combo && b.order[b.turn]?.ref==='pc' && b.combo.actor!==b.order[b.turn]?.id) delete b.combo;
   delete b.ask;
   delete b.stunt;
   for (let i = 0; i < b.order.length; i++) {
@@ -261,6 +261,7 @@ export function nextTurn(depth = 0) {
     if (!isOut(bGet(b.order[b.turn]))) break;
   }
   const x = bGet(b.order[b.turn]), f = heldFx(x);
+  if (b.combo && (b.round-b.combo.round>1 || x?.id===b.combo.actor || isOut(bGet(b.order.find(o=>o.id===b.combo?.target))))) delete b.combo;
   if (x && b.flags?.[x.id]?.protect) b.flags[x.id].protect = false; // Protect lasts until its user's next turn
   if (x && b.flags?.[x.id]?.stunted) b.flags[x.id].stunted = false; // one stunt per turn
   if (x && b.flags?.[x.id]?.quickUsed) b.flags[x.id].quickUsed = false; // one bonus-action move per turn
@@ -414,7 +415,8 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
       res.extra=((res.extra||'')+' '+note).trim();
       blog(nameOf(actor)+' · '+note);
     }
-    delete bt.combo;
+    // Enemy actions do not spend the party’s follow-up window.
+    if(actor.kind!=='enemy')delete bt.combo;
     if (res.hit && res.dmg && !res.area && !res.ohko && !tr.fixed && actor.kind!=='enemy' && target.kind==='enemy' && target.side==='enemy') {
       if (combo) blog('Combo! '+nameOf(actor)+' added 3 damage with '+T(mv.name)+'.');
       if (pairs[mv.type] && !isOut(target)) bt.combo={actor:actor.id,target:target.id,type:mv.type,round:bt.round};
@@ -1178,6 +1180,8 @@ function resolveArea(actor: Fighter, mv: Move, tr: MoveTraits, res: AttackResult
   base = Math.max(1, base + fieldDamage(bt,mv.type) + (shadowAura(bt,actor.id) ? 2 : 0));
   // `only`: the second turn of a two-turn move, which always lands on its one target (a DEX save halves it).
   const caught = only ? [only].filter(x => !isOut(x)) : bt.order.map(o => bGet(o)).filter((x): x is Fighter => !!x && x.id !== actor.id && !isOut(x) && (tr.area === 'all' || onTeam(x) !== aTeam));
+  // Only reorder this attack's recipients, never initiative. A guarded or immune foe still skips damage.
+  if(bt.burst && actor.kind!=='enemy')caught.sort((x,y)=>Number(shadowAura(bt,y.id))-Number(shadowAura(bt,x.id)));
   const each: Record<string, number> = {}, lines: string[] = [];
   caught.forEach(t => {
     const tn = nameOf(t), tab = abilityOf(t), f = bt.flags?.[t.id] || {};

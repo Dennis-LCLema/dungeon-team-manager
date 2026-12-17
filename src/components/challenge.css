@@ -1,0 +1,13 @@
+.quest-check{border-inline-start:3px solid #6dd5ca;overflow-wrap:anywhere}
+.quest-check .eyebrow{color:inherit}
+.quest-check :is(label,details,p){display:block;margin:.6rem 0}
+.quest-check :is(select,input){display:block;width:100%;min-width:0;max-width:100%;margin-top:.3rem}
+.quest-check .btn{margin:.4rem .35rem .2rem 0}
+.check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+.check-grid progress{display:block;width:100%;height:.65rem;accent-color:#63d4be}
+.check-grid b+b progress{accent-color:#f59c72}
+.quest-check .check-line{border-inline-start:2px solid #8495c0;padding-left:.6rem}
+@media(prefers-reduced-motion:no-preference){
+ .check-line{animation:check-in .32s ease-out}
+ @keyframes check-in{from{opacity:0;transform:translateY(5px)}}
+}

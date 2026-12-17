@@ -224,7 +224,7 @@ export interface Person { id: string; name: string; species: string; role: strin
 
 export interface Shared {
   chars: Char[];
-  game: { replays?: Replay[]; battle: Battle | null; bsetup: { pcs: string[]; enemies: Enemy[] }; events?: GameEvent[] };
+  game: { challenge?:import('./challenge').Challenge; replays?: Replay[]; battle: Battle | null; bsetup: { pcs: string[]; enemies: Enemy[] }; events?: GameEvent[] };
   dungeon: Dungeon;
   loot: { lines: LootLine[] };
   rules: { difficulty: string; /** Players roll real dice for attacks and the DM types them in. */ ownDice?: boolean; /** Players who chose real dice for themselves, by lowercase name. */ dice?: Record<string, boolean> };

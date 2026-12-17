@@ -1,3 +1,4 @@
+import {attempt,decide,openChallenge,scene,tally,undoCheck} from './challenge';
 import {beforeAll, expect, it} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {setDex,getMove} from './dex';
@@ -61,5 +62,48 @@ it('blocks relocation during a battle and records the decision without using a t
     expect(rule({kind:'note'},'Free action',b.id)).toBe(true);
     expect(b.log[0]).toBe(s.log.entries[0].text);
     expect(b.turn).toBe(turn);
+  });
+});
+it('checks DM authority, natural rolls, correction, duplicate submissions and scene changes',()=>{
+  const {s,c}=setup();
+  s.dungeon={state:'idle',name:''};
+  const start=()=>openChallenge('Negotiate',12,2,scene(s));
+  simulate(s,'Luis',()=>expect(start()).toBe(false));
+  simulate(s,'Dennis',()=>expect(start()).toBe(true));
+  const q=s.game.challenge!;
+  simulate(s,'Luis',()=>{
+    expect(attempt(q,c.id,'heart',20)).toBe(false);
+    expect(decide(q,'inspire',c.id,'')).toBe(false);
+  });
+  simulate(s,'Dennis',()=>{
+    const old={...q};
+    expect(attempt(q,c.id,'heart',21)).toBe(false);
+    expect(attempt(q,c.id,'heart',20)).toBe(true);
+    expect(attempt(old,c.id,'heart',20)).toBe(false);
+    expect(attempt(q,c.id,'heart',1)).toBe(true);
+    expect(tally(q)).toEqual({wins:1,misses:1,done:false});
+    expect(undoCheck(q)).toBe(true);
+    expect(attempt(q,c.id,'heart',20)).toBe(true);
+    expect(attempt(q,c.id,'heart')).toBe(false);
+    s.world.at='elsewhere';
+    expect(decide(q,'inspire',c.id,'')).toBe(false);
+    expect(decide(q,'cancel','','')).toBe(true);
+    expect(start()).toBe(true);
+    expect(decide(s.game.challenge!,'inspire',c.id,'Parley')).toBe(true);
+    expect(c.inspired).toBe(true);
+    expect(s.game.challenge).toBeUndefined();
+  });
+});
+it('adds nearby intel without moving, overwriting charts or claiming rooms',()=>{
+  const {s}=setup(),m=s.dungeon.map!;
+  m.edges={'0,0|1,0':1};
+  m.charts=[{recipient:'*',rooms:['0,0']},{recipient:'luis',rooms:['1,0']}];
+  simulate(s,'Dennis',()=>{
+    expect(openChallenge('Scout',13,1,scene(s))).toBe(true);
+    expect(decide(s.game.challenge!,'scout','','')).toBe(true);
+    expect(m.charts).toContainEqual({recipient:'luis',rooms:['1,0']});
+    expect(m.charts?.find(x=>x.recipient==='*')?.rooms).toEqual(['0,0','1,0']);
+    expect(m.pos).toBe('0,0');
+    expect(m.cells['1,0'].done).toBeFalsy();
   });
 });

@@ -15,6 +15,7 @@ import { G, activeChar, canUndo, charById, getUi, isDM, me, owns, remote, saveBa
 import { initSync } from './game/sync';
 import { lsGet, lsSet } from './lib/util';
 import { sfx } from './lib/sfx';
+const ChallengePanel = lazy(()=>import('./components/Challenge'));
 const ShadowSurge = lazy(()=>import('./components/ShadowSurge'));
 const BossIntro = lazy(()=>import('./components/BossIntro'));
 const Account = lazy(() => import('./views/Account'));
@@ -193,7 +194,10 @@ function Shell() {
           <button key={k} className={`tab ${isOn(k) ? 'on' : ''}`} aria-current={isOn(k) ? 'page' : undefined} onClick={() => go(k)}>{l}</button>
         ))}
       </nav>
-      <main id="main-content" tabIndex={-1} className="gutter"><TurnBanner tab={tab} go={go} /><Suspense fallback={<div className="loading"><span className="spin" /> Loading…</div>}>{(TAB_VIEWS[tab] || TAB_VIEWS.party)()}</Suspense></main>
+      <main id="main-content" tabIndex={-1} className="gutter"><TurnBanner tab={tab} go={go} />
+        {(s.game.challenge || (dm && ['battle','dungeon','world','dm'].includes(tab))) &&
+          <Suspense fallback={null}><ChallengePanel key={s.game.challenge?'active':tab}/></Suspense>}
+        <Suspense fallback={<div className="loading"><span className="spin" /> Loading…</div>}>{(TAB_VIEWS[tab] || TAB_VIEWS.party)()}</Suspense></main>
       <DataLists />
     </>
   );

@@ -356,6 +356,7 @@ function Moves({ c }: { c: Char }) {
   });
   const addCustom = () => {
     if (!cm.name.trim()) return toast('Give the move a name.', 'bad');
+    if(cm.cls!=='status' && cm.dice && !/^(?:[1-9]|1[0-9]|20)d(?:[1-9]|[1-9][0-9]|100)(?:[+-]\d{1,3})?$/.test(cm.dice.trim()))return toast('Use dice like 2d6 or 1d8+2 (up to 20d100).','bad');
     const mv = customMove(cm.name, cm.type, cm.cls, cm.dice || '2d6', cm.pp ? Math.max(1, Math.min(10, Math.round(+cm.pp) || 1)) : null, cm.desc);
     if (c.moves.some(m => m.name === mv.name)) return toast(`${nameOf(c)} already knows a move called ${T(mv.name)}.`, 'bad');
     withChar(c.id, x => { learnMove(x, mv); });
@@ -415,6 +416,7 @@ function Moves({ c }: { c: Char }) {
             <label>PP per battle (blank = at-will)<input type="number" min={1} value={cm.pp} onChange={e => setCm({ ...cm, pp: e.target.value })} /></label>
             <label>Effect<input value={cm.desc} onChange={e => setCm({ ...cm, desc: e.target.value })} /></label>
           </div>
+          <p className="small muted">Battle preview · {moveHelp(customMove(cm.name,cm.type,cm.cls,cm.dice||'2d6',Number(cm.pp)||null,cm.desc))}</p>
           <button className="btn" style={{ marginTop: 8 }} onClick={addCustom}>Add custom move</button>
         </details>
       </> : null}

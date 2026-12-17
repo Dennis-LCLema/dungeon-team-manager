@@ -80,7 +80,7 @@ export function genFloor(dg: Dungeon): FloorMap {
   return m;
 }
 
-function freeSide(m:FloorMap,pos:string){
+export function freeSide(m:FloorMap,pos:string){
   const [x,y]=pos.split(',').map(Number);
   for(const [a,b] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){
     const key=a+','+b;
@@ -147,7 +147,7 @@ export function empower(e:Enemy,kind:NonNullable<Enemy['hunt']>,size:number) {
     e.base={hp,atk,def,spa,spd,spe};
     e.types=[...types];
     e.wildForm=name;
-    e.name='Wild '+name.replace('-Mega',' Mega');
+    e.name='Wild '+name.replace(/^(.+)-Mega(.*)$/, 'Mega $1$2').replace(/-/g,' ');
   }
   e.hunt=kind;
   if(kind==='alpha') specialize(e,'alpha');
@@ -192,7 +192,7 @@ export function rollEncounter(dg: Dungeon, type: string): Enemy[] {
     out.push(e);
   }
   const counts: Record<string, number> = {};
-  out.forEach(e => { e.name = e.name.replace(/ [A-Z]$/, ''); counts[e.name] = (counts[e.name] || 0) + 1; });
+  out.forEach(e => { if(!e.wildForm)e.name = e.name.replace(/ [A-Z]$/, ''); counts[e.name] = (counts[e.name] || 0) + 1; });
   const seen: Record<string, number> = {};
   out.forEach(e => {
     if (counts[e.name] > 1) { seen[e.name] = (seen[e.name] || 0) + 1; e.name += ' ' + String.fromCharCode(64 + seen[e.name]); }

@@ -1,5 +1,6 @@
 // Pokédex data (public/dex.json and public/dexinfo.json, served beside the page).
-import { slug, toID } from '../lib/util';
+import {tableEffect} from './tableMoves';
+import { indexNames, slug, toID } from '../lib/util';
 import type { EvoTarget, Move, MoveClass, Stats } from './types';
 
 export interface DexSpecies {
@@ -27,6 +28,16 @@ export const dexReady = () => !!DEX;
 /** Homebrew moves, made for this campaign: [name, type, class, power, PP, description] and the rarity of each one's TM.
     The description is written the way the Pokédex writes its own, because the battle engine reads the effect from it. */
 export const HOMEBREW: Record<string, { m: Dex['m'][string]; r: string }> = {
+  silkrush: {r:'c',m:['Silk Rush','bug','physical',40,20,'Hits twice.']},
+  frostchime: {r:'u',m:['Frost Chime','ice','special',65,15,'20% chance to freeze the target.']},
+  stormrelay: {r:'u',m:['Storm Relay','electric','special',60,15,'30% chance to paralyze the target.']},
+  dustwave: {r:'r',m:['Dust Wave','ground','physical',75,10,'Hits all adjacent foes.']},
+  shadehook: {r:'r',m:['Shade Hook','ghost','physical',80,10,'Traps and damages the target for 4-5 turns.']},
+  skyneedle: {r:'u',m:['Sky Needle','flying','physical',65,15,'High critical hit ratio.']},
+  venomthread: {r:'u',m:['Venom Thread','poison','special',65,15,'30% chance to poison the target.']},
+  ironvow: {r:'u',m:['Iron Vow','steel','status',0,10,"Raises the user's Defense and Sp. Def by 1."]},
+  rallypulse: {r:'r',m:['Rally Pulse','fighting','status',0,5,'Heals all allies by 1/4 of max HP.']},
+  nightveil: {r:'u',m:['Night Veil','dark','status',0,10,"Lowers all foes' accuracy by 1."]},
   emberdash: { r: 'c', m: ['Ember Dash', 'fire', 'physical', 45, 20, 'A burning sprint that strikes before the foe can blink. Usually goes first.'] },
   rootsnare: { r: 'c', m: ['Root Snare', 'grass', 'physical', 40, 15, 'Roots burst from the floor and hold on. Traps and damages the target for 4-5 turns.'] },
   echohowl: { r: 'u', m: ['Echo Howl', 'normal', 'special', 70, 15, 'A howl that bounces off the Labyrinth walls. 30% chance to make the target flinch.'] },
@@ -39,7 +50,9 @@ export const HOMEBREW: Record<string, { m: Dex['m'][string]; r: string }> = {
   riftbreaker: { r: 'g', m: ['Rift Breaker', 'dragon', 'physical', 150, 5, 'A blow that cracks a Red Rift shut. User cannot move next turn.'] },
 };
 /** For tests and tools that read dex.json themselves. */
-export const setDex = (d: Dex) => { DEX = d; Object.entries(HOMEBREW).forEach(([id, h]) => { d.m[id] = h.m; }); };
+export const setDex = (d: Dex) => { DEX = d; Object.entries(HOMEBREW).forEach(([id, h]) => { d.m[id] = h.m; });
+  indexNames([...Object.values(d.s).map(x=>x.n),...Object.values(d.m).map(x=>x[0])]);
+};
 
 export function loadDex(): Promise<Dex> {
   if (!dexPromise) {
@@ -104,7 +117,7 @@ export function getEvos(speciesName: string): { stage: number; targets: EvoTarge
 export function getMove(name: string): Omit<Move, 'dice' | 'ppMax' | 'ppCur'> {
   const m = dex().m[toID(name)];
   if (!m) throw new Error(`No move called "${name}". Check the spelling, or add it as a custom move.`);
-  return { name: slug(m[0]), type: m[1], cls: m[2], power: m[3], gamePP: m[4], desc: m[5] };
+  return { name: slug(m[0]), type: m[1], cls: m[2], power: m[3], gamePP: m[4], desc: tableEffect({name:slug(m[0])}) ?? m[5] };
 }
 
 let PREVO: Record<string, string> | null = null;

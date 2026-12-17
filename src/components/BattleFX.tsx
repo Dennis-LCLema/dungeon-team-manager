@@ -138,6 +138,23 @@ function Effect({ hit }: { hit: AttackResult }) {
         if(impact<1 && (heal || (!hit.status && hit.dmg!==0))) {
           flourish(g,heal?'heal':hit.moveType,x,y,impact,color);
         }
+        // Support spells draw a rotating ward at each affected character.
+        if(hit.status && !heal){
+          if(impact>=1)return;
+          g.save();
+          g.translate(x,y);
+          g.rotate(impact*.85);
+          g.globalAlpha=Math.sin(Math.PI*impact)*.9;
+          const radius=24+13*Math.sin(impact*Math.PI/2);
+          ring(0,0,radius,2,color);
+          for(let j=0;j<6;j++){
+            g.rotate(tau/6);
+            g.strokeStyle=j%2?color:'#fff';
+            g.beginPath();g.moveTo(radius-6,0);g.lineTo(radius,4);g.lineTo(radius+6,0);g.lineTo(radius,-4);g.closePath();g.stroke();
+          }
+          g.restore();
+          return;
+        }
         const count = Math.min(hit.hits?.length || 1, 4);
         for (let j = 0; j < count; j++) {
           const p = impact - j * .16;

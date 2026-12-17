@@ -1,4 +1,9 @@
-export const T = (s: unknown) => String(s || '').split(/[-\s]/).map(w => (w ? w[0].toUpperCase() + w.slice(1) : '')).join(' ');
+const displayNames=new Map<string,string>();
+export function indexNames(names:string[]){
+  displayNames.clear();
+  for(const name of names)displayNames.set(slug(name),name);
+}
+export const T = (s: unknown) => displayNames.get(String(s)) ?? String(s || '').split(/[-\s]/).map(w => (w ? w[0].toUpperCase() + w.slice(1) : '')).join(' ');
 export const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
 export const roll = (n: number) => 1 + Math.floor(Math.random() * n);
 export const slug = (s: unknown) => String(s).trim().toLowerCase().replace(/♀/g, '-f').replace(/♂/g, '-m').replace(/[.'’:]/g, '').replace(/\s+/g, '-');

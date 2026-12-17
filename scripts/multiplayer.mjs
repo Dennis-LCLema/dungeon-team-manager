@@ -396,5 +396,15 @@ for(const pg of pages){
  assert.equal(await pg.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
 }
 console.log('Verified player and DM puzzle access, passage sync and market comparisons')
+for(const p of [juan,luis])assert.equal(await p.locator('.supply-panel').count(),0)
+await dm.locator('.supply-panel summary').click()
+await button(dm,'Review supplies')
+await button(dm,'Deliver supplies')
+for(const p of pages){
+ await p.locator('.supply-drop').waitFor()
+ await p.waitForFunction(()=>window.state().c.every(c=>c.items.some(x=>x.itemId==='revive'&&x.qty===1)))
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+}
+console.log('Verified DM supply delivery on all three clients')
 assert.deepStrictEqual(errors,[])
 }finally{await browser?.close();await server.close()}

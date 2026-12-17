@@ -1,4 +1,5 @@
 /* Battle engine. State-changing functions run inside update(). */
+import {pivots,rallies,scatters,tableEffect} from './tableMoves';
 import {gearPulse,healed,markDefeat,tacticsDamage,totals} from './strategy';
 import { fieldDamage, linked, pairs } from './tactics';
 import {headliner} from './entrance';
@@ -370,12 +371,24 @@ export function toHit(actor: Fighter, mv: Move, target: Fighter) {
 function standingHeroes(b:Battle){
   return G().chars.filter(c=>!isOut(c)&&b.order.some(o=>o.id===c.id));
 }
+export function blessingTarget(actor:Fighter){
+  return BT()?.order.map(o=>bGet(o)).find(x=>x && x.id!==actor.id && x.hpCur<=0 &&
+    onTeam(x)===onTeam(actor) && (x.kind!=='enemy'||x.outReason==='Fainted'));
+}
+
 export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: number; dmg?: number }, bonus?: boolean): AttackResult | null {
   const bt = BT(), tr = moveTraits(mv), locked = bt?.lock?.[actor.id];
+  if(!mv.custom && mv.name==='revival-blessing' && !blessingTarget(actor))throw Error('No fainted ally to revive.');
   const combo = linked(bt, actor, target, mv);
   const res = resolveCore(actor, mv, target, manual, bonus);
   if (bt && res) {
     if(res.heal)healed(bt,actor,res.heal);
+    if(res.hit && res.dmg && pivots(mv) && !isOut(actor)){
+      flag(actor.id).edge=true;
+      const note=nameOf(actor)+' repositions for advantage on the next attack.';
+      res.extra=[res.extra,note].filter(Boolean).join(' ');
+      blog(note);
+    }
     if(actor.kind==='enemy' && (actor.boss||actor.gatekeeper) && actor.side==='enemy' &&
        !res.status && !res.ohko && (res.d20!=null||res.area||res.dmg!=null)){
       const warnings=bt.warnings??={};
@@ -416,11 +429,15 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
 }
 
 function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: number; dmg?: number }, bonus?: boolean): AttackResult | null {
-  const who = nameOf(actor), tn = nameOf(target), bt = BT(), tr0 = moveTraits(mv);
+  const effect=tableEffect(mv);
+  const who = nameOf(actor), tn = nameOf(target), bt = BT();
+  const tr0 = moveTraits(effect ? {...mv,desc:effect} : mv);
   // The second turn of a two-turn move: PP was spent on the first.
   const striking = !!bt?.charge?.[actor.id] && bt.charge[actor.id].move === mv.name;
   const going = bt?.lock?.[actor.id]?.move === mv.name;
   if (!striking && !going && mv.ppMax != null) { if (mv.ppCur <= 0) return null; mv.ppCur--; }
+  // Saved moves may predate the tabletop rules. Spend PP on the original.
+  if(effect)mv={...mv,desc:effect};
   const aTeam = onTeam(actor), fld = fieldFor(bt, aTeam);
   const res: AttackResult = { id: uid(), actorId: actor.id, targetId: target.id, actor: who, actorSide: aTeam ? 'team' : 'enemy', target: tn, move: T(mv.name), moveType: mv.type, cls: mv.cls, manual: !!manual };
   const record = () => { if (bt) bt.last = res; return res; };
@@ -440,7 +457,7 @@ function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: 
           return area ? `${nameOf(x)}: ${l}` : l;
         });
         res.save = lines.join(' ');
-        if (area) res.target = aim.map(nameOf).join(', ');
+        if (area) { res.target = aim.map(nameOf).join(', '); res.targetIds=aim.map(x=>x.id); delete res.targetId; }
         blog(`${who} used ${T(mv.name)} on ${res.target}. ${res.save}`);
         return record();
       }
@@ -458,7 +475,10 @@ function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: 
       });
       if (/User faints/.test(d)) { actor.hpCur = 0; out.push(`${who} faints.`); knockout(actor, null); }
       res.save = out.join(' ');
-      if (hit.length) res.target = hit.map(nameOf).join(', ');
+      if (hit.length) {
+        res.target = hit.map(nameOf).join(', ');
+        if(hit.length===1)res.targetId=hit[0].id;else {res.targetIds=hit.map(x=>x.id);delete res.targetId;}
+      }
       blog(`${who} used ${T(mv.name)}. ${res.save}`);
       return record();
     }
@@ -717,7 +737,9 @@ export function moveDice(actor: Fighter, mv: Move, target: Fighter | null, bonus
 
 /** Short labels for a move's traits, for move buttons and the sheet. */
 export function traitLabels(mv: Move): string[] {
-  const t = moveTraits(mv), out: string[] = [];
+  const effect=tableEffect(mv);
+  const t = moveTraits(effect?{...mv,desc:effect}:mv), out: string[] = [];
+  if(pivots(mv))out.push('Reposition · next attack advantage');
   if (t.quick) out.push(`⚡ Bonus action (${quickDice(mv)})`);
   if (t.sureCrit) out.push('🎯 Always crits'); else if (t.crit19) out.push('🎯 Crits on 19–20');
   if (t.ohko) out.push('☠ One-hit KO (CON save)');
@@ -768,6 +790,10 @@ const stageHelp = (stats: string[], by: number) => stats.map(k => `${by > 0 ? '+
 /** What a move does in this game, in plain words: damage, what makes it special, and what any stat change means.
     shortcut: the support-move wording mirrors supportMove's tests by hand; change the two together. */
 export function moveHelp(mv: Move): string {
+  if(!mv.custom && mv.name==='revival-blessing')return 'Revives the first fainted ally in initiative order with half their maximum HP.';
+  const effect=tableEffect(mv);
+  if(effect && (rallies(mv)||scatters(mv)))return effect;
+  if(effect)mv={...mv,desc:effect};
   const d = mv.desc || '';
   if (mv.cls !== 'status' && mv.dice) {
     const t = moveTraits(mv), stat = mv.cls === 'physical' ? 'Attack' : 'Sp. Atk', guard = mv.cls === 'physical' ? 'Guard' : 'Sp. Guard';
@@ -797,6 +823,7 @@ export function moveHelp(mv: Move): string {
     if (side) out.push(`${side.pct}% chance to leave the target ${STATUS[side.st].n.toLowerCase()}: ${STATUS[side.st].d.charAt(0).toLowerCase()}${STATUS[side.st].d.slice(1)}`);
     if (t.stat) out.push(`${t.stat.pct < 100 ? t.stat.pct + '% chance: ' : 'On a hit: '}${t.stat.who === 'self' ? 'you get' : 'the target gets'} ${stageHelp(t.stat.stats, t.stat.by)}, until the battle ends.`);
     if (t.recharge) out.push('You lose your next turn.');
+    if (effect && pivots(mv))out.push(effect);
     if (out.length === 1) out.push('No extra effect: a plain, reliable hit.');
     return out.join(' ');
   }
@@ -827,10 +854,22 @@ function supportMove(actor: Fighter, mv: Move, target: Fighter, res: AttackResul
   const ally = !isOut(target) && onTeam(target) === aTeam ? target : actor;
   const names = (xs: Fighter[]) => {
     if (xs.length === 1) res.targetId = xs[0].id;
-    else delete res.targetId;
+    else {res.targetIds=xs.map(x=>x.id);delete res.targetId;}
     return res.target = xs.map(nameOf).join(', ');
   };
   const heal = (x: Fighter, frac: number) => { const before = x.hpCur; x.hpCur = Math.min(hpMaxOf(x), x.hpCur + Math.max(1, Math.floor(hpMaxOf(x) * frac))); return x.hpCur - before; };
+  if(!mv.custom && mv.name==='revival-blessing'){
+    const fallen=blessingTarget(actor)!;
+    fallen.hpCur=Math.ceil(hpMaxOf(fallen)/2);
+    if(fallen.kind==='enemy')fallen.outReason='';
+    res.heal=fallen.hpCur;
+    return names([fallen])+' returns with '+fallen.hpCur+' HP.';
+  }
+  if(rallies(mv)){
+    flag(ally.id).edge=true;
+    return names([ally])+' has advantage on the next attack.';
+  }
+  if(scatters(mv) && (isOut(target)||onTeam(target)===aTeam))return 'No foe targeted.';
   if (mv.name === 'focus-energy') { flag(actor.id).critUp = true; names([actor]); return `${who} focuses: it crits on a 19 or 20 for the rest of the battle.`; }
   if (mv.name === 'laser-focus') { flag(actor.id).laser = true; names([actor]); return `${who} takes aim: its next attack is a critical hit.`; }
   if (mv.name === 'acupressure') {
@@ -1249,6 +1288,8 @@ export function chooseTactic(actor: Fighter, targets: Fighter[], allies: Fighter
   }).filter(o=>o.value>0).sort((a,b)=>b.score-a.score);
   const best = options[0];
   if (mode === 'easy' && best) return options[roll(options.length)-1];
+  const pulse=ready.find(m=>!m.custom && m.name==='rally-pulse');
+  if(!locked && pulse && mode!=='easy' && [actor,...allies].filter(x=>!isOut(x)&&x.hpCur<=hpMaxOf(x)*.7).length>=2)return {m:pulse,t:actor};
   const heal = ready.find(m=>['recover','roost','soft-boiled','slack-off','milk-drink'].includes(m.name));
   if (!locked && heal && mode !== 'easy' && actor.hpCur <= hpMaxOf(actor)*(hard ? .45 : .3)
       && (!best || best.score < hpMaxOf(actor)*.45)) return {m:heal,t:actor};

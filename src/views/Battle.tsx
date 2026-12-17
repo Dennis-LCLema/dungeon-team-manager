@@ -14,7 +14,7 @@ import { Avatar, HpBar, TypeChip, Types, run } from '../components/common';
 import { Die, stillMotion } from '../components/Dice';
 import { sfx } from '../lib/sfx';
 import { CAST, FIELD_KINDS, FIELD_PRESETS, STATUS, SURPRISE, TCOL } from '../game/data';
-import { specialize, encounterRoles, type EncounterRole, STAGE_NAME, STUNTS, STUNT_EFFECTS, stuntStakes, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, giveCharms, joinBattle, resolveStunt, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
+import { blessingTarget, specialize, encounterRoles, type EncounterRole, STAGE_NAME, STUNTS, STUNT_EFFECTS, stuntStakes, moveDice, beginBattle, chooseInit, guessStat, pendingFx, moveHelp, moveTraits, traitLabels, abilityInfo, giveCharms, joinBattle, resolveStunt, bGet, buildRivals, setStatus, startRivalSpar, blog, buildEnemy, checkEnd, controls, handleKO, isOut, nextTurn, rollSurprise, setInitRoll, sideOf, startBattle, toHit } from '../game/battle';
 import { landscape } from '../components/landscape';
 import { aiReady, suggestStunt, type StuntRuling } from '../game/ai';
 import { M, MAX_LEVEL, defOf, typesOf, abilityFxText, lootTeam, clampHP, critOn, effectiveness, equippedOf, fmtMega, hpMaxOf, maxHP, megaForms, nameOf, prof, usableBag } from '../game/rules';
@@ -570,11 +570,14 @@ function TurnPanel({ b }: { b: Battle }) {
       <div className="movegrid">
         {moves.length ? moves.map((m, i) => {
           if (forced && m.name !== forced) return null;
+          const blessing=!m.custom && m.name==='revival-blessing';
+          const fallen=blessing?blessingTarget(actor):null;
           const out = m.ppMax != null && m.ppCur <= 0 && !forced, traits = traitLabels(m), spent = isPc && !!moveTraits(m).quick && quickUsed;
           return (
-            <button key={m.name} className="mv" style={{ '--tc': TCOL[m.type] || '#888' } as React.CSSProperties} disabled={out || spent} title={moveHelp(m)} onClick={() => pickMove(i)}>
+            <button key={m.name} className="mv" style={{ '--tc': TCOL[m.type] || '#888' } as React.CSSProperties} disabled={out || spent || (blessing&&!fallen)} title={moveHelp(m)} onClick={() => pickMove(i)}>
               <span className="mv-n">{T(m.name)}</span>
               <span className="mv-m"><TypeChip t={m.type} /><span className="mono">{m.dice ? diceOf(m) : 'status'}</span><span className="mono">{m.ppMax == null ? '∞' : `${m.ppCur}/${m.ppMax} PP`}</span></span>
+              {blessing && <span className="mv-t">{fallen?'Revive '+nameOf(fallen):'No fainted ally'}</span>}
               {traits.length ? <span className="mv-t">{traits.join(' · ')}</span> : null}
               {out ? <span className="eff none">Out of PP</span> : spent ? <span className="eff none">Used this turn</span> : effTag(m)}
             </button>
@@ -836,7 +839,7 @@ function Stage({ b }: { b: Battle }) {
     const n = nameOf(x), foe = sideOf(o) === 'enemy';
     const facing = still || b.result || isOut(x) ? undefined : foe ? 'front' : 'back';
     const isActor = last?.actorId ? last.actorId === o.id : last?.actor === n;
-    const isTarget = last?.targetId && !last.area ? last.targetId === o.id : !!last && last.target.split(', ').includes(n);
+    const isTarget = last?.targetIds ? last.targetIds.includes(o.id) : last?.targetId && !last.area ? last.targetId === o.id : !!last && last.target.split(', ').includes(n);
     const struck = isTarget && landed && (!last.each || !!last.each[n]);
     // The attacker lunges; the target shakes, dodges or glows; a number floats up over it.
     const anim = !last ? '' : isActor && attack ? (foe ? 'lunge-l' : 'lunge-r')
@@ -856,7 +859,7 @@ function Stage({ b }: { b: Battle }) {
         {isTarget && last?.heal ? <i className="restore-wave" aria-hidden="true">✦</i> : null}
         {struck && phys ? <i className="slash" /> : null}
         <Avatar c={x} facing={facing} size={x.kind==='enemy' && x.hunt==='titan'?size+22:x.kind==='enemy' && x.hunt?size+8:size} />
-        <span>{x.status ? STATUS[x.status].g + ' ' : ''}{n}</span>
+        <span className="fighter-name">{x.status ? STATUS[x.status].g + ' ' : ''}{n}</span>
         <HpBar cur={x.hpCur} max={hpMaxOf(x)} />
         {b.warnings?.[o.id] && !isOut(x) && <small className="danger-label">⚠ +4</small>}
         {b.rows?.[o.id]==='back' && <small className="back-label">Back</small>}
@@ -931,6 +934,7 @@ export default function BattleView() {
         </> : null}
         <button className="btn sm" onClick={() => { setUi({ tab: 'log' }); window.scrollTo(0, 0); }}>View battle replay</button>
         <p className="muted small">HP and PP changes are saved to each sheet.{b.result === 'win' && s.loot.lines.length ? ' Loot was rolled for the defeated Pokémon.' : ''}{dm ? '' : ' Dennis will take the team onward.'}</p>
+        {dm && b.result!=='win' && b.room && !b.room.world && <p>Back in the dungeon, choose Spawn supply room to give gear and Revives before trying again.</p>}
         {dm ? (
           <div className="row" style={{ justifyContent: 'center' }}>
             {b.result === 'win' && s.loot.lines.length ? <button className="btn gold" onClick={() => setUi({ tab: 'dm' })}>Hand out loot</button> : null}

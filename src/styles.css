@@ -819,3 +819,22 @@ body[data-speed=fast] .stage :is(.fig,.avatar,.gear-hand,.float,.ring,.burst,.sl
 .battle-links{margin:8px 0 12px}
 .battle-links .btn{flex:auto;min-height:42px}
 #current-room,#battle-actions,#battle-team,#battle-log{scroll-margin-top:calc(120px + env(safe-area-inset-top,0px))}
+
+.supply-panel label{margin:10px 0;font-size:14px}
+.supply-panel label.row{flex-direction:row;align-items:center;flex-wrap:nowrap;gap:9px;min-height:40px;margin:3px 0;color:var(--ink)}
+.supply-panel input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#116862}
+.supply-panel .small,.supply-drop{overflow-wrap:anywhere}
+.supply-panel .small:has(b){background:var(--soft);padding:9px 12px;border-radius:10px}
+.supply-panel select{font-size:16px;min-height:44px}
+.supply-drop{border-color:#32987c;overflow-wrap:anywhere}
+.supply-mark{position:absolute;right:0;top:-4px;color:#ffdf79;font-style:normal}
+.themed .t-supply>span,b.t-supply{color:#36c9aa}
+.arena .stage .stage-unit{flex:0 1 auto;max-width:min(154px,100%)}
+.arena .stage .stage-unit .fig{width:max-content;min-width:calc(var(--fs) + 8px);max-width:100%;font-size:12px}
+.arena .stage .stage-unit .fig .fighter-name{max-width:clamp(100px,31vw,154px);text-wrap:balance;line-height:1.25;overflow-wrap:anywhere;padding:3px 5px}
+.lineup li b{max-width:18ch;white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
+.turnorder .nm,.last-action span,.battle-panel h2,.battle-panel .mv-n,.battle-layout .cmd-title,.init-name,#battle-log p{white-space:normal;overflow-wrap:anywhere;min-width:0}
+@media(prefers-reduced-motion:no-preference){
+ body:not([data-speed=instant]) .supply-drop{animation:supply-arrive .42s ease-out}
+}
+@keyframes supply-arrive{from{opacity:0;transform:translateY(8px)}}

@@ -615,7 +615,7 @@ export function rollRarity(tier: number, bump?: number) {
 export function randomTM(tier: number) {
   if (!dexReady()) return null;
   const cap = [0, 70, 90, 110, 150][tier], M0 = dex().m;
-  const ids = Object.keys(M0).filter(id => { const m = M0[id]; return m[2] !== 'status' && m[3] >= 40 && m[3] <= cap; });
+  const ids = Object.keys(M0).filter(id => { const m = M0[id]; return (m[2] === 'status' ? !!HOMEBREW[id] && tier >= (tmRarity(id)==='r'?3:2) : m[3] >= 40 && m[3] <= cap); });
   return ids.length ? tmDef(ids[roll(ids.length) - 1]) : null;
 }
 /** The TM Gacha: one pull is one random TM of a rolled rarity. On the surface: Godly 1 in 200, Legendary 1 in 100, Rare 8%,
@@ -633,7 +633,7 @@ export function pullTM(layer: number): { def: ItemDef; tier: string } | null {
   if (!dexReady()) return null;
   let x = Math.random() * 100, tier = 'c';
   for (const [r, p] of gachaChances(layer)) { if (x < p) { tier = r; break; } x -= p; }
-  const M0 = dex().m, ids = Object.keys(M0).filter(id => M0[id][2] !== 'status' && M0[id][3] >= 40 && tmRarity(id) === tier);
+  const M0 = dex().m, ids = Object.keys(M0).filter(id => (!!HOMEBREW[id] || (M0[id][2] !== 'status' && M0[id][3] >= 40)) && tmRarity(id) === tier);
   return ids.length ? { def: tmDef(ids[roll(ids.length) - 1]), tier } : null;
 }
 export function pickItem(r: string, tier: number): ItemDef {

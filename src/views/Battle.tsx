@@ -1,3 +1,4 @@
+import { Rulings } from '../components/Rulings';
 import { SceneEffects } from '../components/SceneEffects';
 import { Strategy,Totals } from '../components/Strategy';
 import { useStillBattle } from '../components/BattlePortrait';
@@ -914,7 +915,7 @@ export default function BattleView() {
   if(b.paused) return <section className="card intermission"><small>Battle paused · Round {b.round}</small>
     <h2>{b.reveal||'The party takes a moment'}</h2>
     {dm && <button className="btn primary" onClick={pause}>Resume battle</button>}
-    <BattleMoves /></section>;
+    {dm && <Rulings/>}<BattleMoves /></section>;
   if (b.phase === 'intro') panel = <Intro b={b} />;
   else if (b.result) {
     panel = (
@@ -959,6 +960,14 @@ export default function BattleView() {
   return (
     <>
       <TurnOrder b={b} />
+      {dm ? <Rulings/> : <nav className="row battle-links" aria-label="Battle shortcuts">
+        {['Actions','Team','Battle log'].map((label,i)=><button key={label} className="btn sm" onClick={()=>{
+          const el=document.getElementById(['battle-actions','battle-team','battle-log'][i]);
+          if(el instanceof HTMLDetailsElement)el.open=true;
+          el?.focus({preventScroll:true});
+          el?.scrollIntoView({block:'start'});
+        }}>{label}</button>)}
+      </nav>}
       <div className="battle-layout">
         <div className="arena">
           <Stage b={b} />
@@ -967,7 +976,7 @@ export default function BattleView() {
           <div id="hitslot" />
           {b.phase === 'fight' && !b.result && <div className="last-action"><small>Latest</small><span>{b.log.find(l => !l.startsWith('—'))}</span></div>}
         </div>
-        <div className="battle-panel">{panel}</div>
+        <div id="battle-actions" tabIndex={-1} className="battle-panel">{panel}</div>
       </div>
       {!b.result && <ReadBattle b={b} />}
       {!b.result && <Table battle />}
@@ -979,9 +988,9 @@ export default function BattleView() {
         <summary>Foes</summary>
         {idx.filter(([o]) => sideOf(o) === 'enemy').map(([o, k]) => <Combatant key={o.id} b={b} o={o} k={k} />)}
       </details>
-      <details className="card" open={dm}><summary>Team</summary>{idx.filter(([o]) => sideOf(o) === 'team').map(([o, k]) => <Combatant key={o.id} b={b} o={o} k={k} />)}</details>
+      <details id="battle-team" tabIndex={-1} className="card" open={dm}><summary>Team</summary>{idx.filter(([o]) => sideOf(o) === 'team').map(([o, k]) => <Combatant key={o.id} b={b} o={o} k={k} />)}</details>
       {dm && !b.result ? <DmBattleTools /> : null}
-      <section className="card">
+      <section id="battle-log" tabIndex={-1} className="card">
         <div className="row between"><h2 style={{ margin: 0 }}>Battle log</h2>{dm ? <button className="btn sm danger" onClick={end}>End battle</button> : null}</div>
         <div className="log" style={{ marginTop: 8 }}>{logShown.map((l, i) => <p key={i}>{l}</p>)}</div>
         {b.log.length > logShown.length ? (

@@ -1,3 +1,4 @@
+import { Rulings } from '../components/Rulings';
 import { Cartography } from '../components/Cartography';
 import { Minimap } from '../components/Minimap';
 import { useState } from 'react';
@@ -211,7 +212,7 @@ function RoomPanel({ dg }: { dg: Dungeon }) {
     })}>{dg.kind === 'labyrinth' ? `Step out into ${LAYERS[dg.to ?? -1]?.n || 'the next layer'}` : dg.kind === 'rift' ? 'Seal the Rift and claim the treasure' : 'Return to town'}</button>
   ) : null;
   return (
-    <section className="card room-panel">
+    <section className="card room-panel" id="current-room" tabIndex={-1}>
       <div className="row between"><h2 style={{ margin: 0 }}>{ROOM[c.t].n}</h2><span className="small muted">Floor {dg.floor}</span></div>
       {body}
       {act ? <div className="row" style={{ marginTop: 10 }}>{act}</div> : null}
@@ -305,14 +306,10 @@ export default function DungeonView() {
         </div>
         {dg.cleared ? <div className="banner" style={{ margin: '10px 0 0' }}>Dungeon cleared! Hand out the boss loot, then return to town.</div> : null}
       </section>
+      {dm && <Rulings key={'rulings:'+dg.name+':'+dg.floor}/>}
       <Minimap m={dg.map} floor={dg.floor} />
       {dm ? <Cartography key={dg.name+':'+dg.floor} m={dg.map}/> :
         dg.map.charts?.some(x=>x.recipient==='*'||x.recipient===me()?.name.toLowerCase()) && <p role="status" className="card">The DM shared a map with you for this floor. Gold outlines mark revealed rooms.</p>}
-      <Bounties/>
-      <details className="card"><summary>Rare hunts · field guide</summary>
-        <p>Search new enemy rooms for Alphas (10%), named guardians (3%) and colossal raids (2%). From floor 16, another 8% can be wild Megas if a compatible species lives here.</p>
-        <p>Raids gain strength with party size. At half HP they call a guard and hit harder. Defeat them for guaranteed loot. Sneaking past forfeits it.</p>
-      </details>
       <Vault key={dg.name+dg.floor}/>
       <div className="dgrid">
         <section className="card">
@@ -341,6 +338,11 @@ export default function DungeonView() {
           </section>
         </div>
       </div>
+      <Bounties/>
+      <details className="card"><summary>Rare hunts · field guide</summary>
+        <p>Search new enemy rooms for Alphas (10%), named guardians (3%) and colossal raids (2%). From floor 16, another 8% can be wild Megas if a compatible species lives here.</p>
+        <p>Raids gain strength with party size. At half HP they call a guard and hit harder. Defeat them for guaranteed loot. Sneaking past forfeits it.</p>
+      </details>
     </>
   );
 }

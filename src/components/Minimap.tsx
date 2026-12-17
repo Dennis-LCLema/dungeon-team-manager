@@ -1,10 +1,11 @@
+import {roomLabel as label} from '../game/ruling';
 import {ROOM} from '../game/data';
 import {isDM,me} from '../game/store';
 import { mapFor,knownRoom, visiblePath, visibleRoom } from '../game/explore';
 import type { FloorMap } from '../game/types';
 
 const xy = (k: string) => k.split(',').map(v => 10 + 20 * Number(v));
-const label = (k: string) => String.fromCharCode(65 + Number(k.split(',')[0])) + (1 + Number(k.split(',')[1]));
+
 
 export function Minimap({ m:source, floor, battle }: { m: FloorMap; floor?: number; battle?: boolean }) {
   const m=mapFor(source,me()?.name,isDM());
@@ -34,7 +35,14 @@ export function Minimap({ m:source, floor, battle }: { m: FloorMap; floor?: numb
         ◎ Party · ● Visited · ○ Open<br />
         {exit && <b>◆ {m.cells[exit].t === 'stairs' ? 'Stairs' : 'Boss'} at {label(exit)}<br /></b>}
         {m.discovery && <p>{m.discovery}</p>}
-        {!battle && <button className="btn sm" onClick={() => document.getElementById('floor-map')?.scrollIntoView({ block: 'center' })}>Center full map</button>}
+        {!battle && <div className="row">
+          <button className="btn sm" onClick={() => document.getElementById('floor-map')?.scrollIntoView({ block: 'center' })}>Full map</button>
+          <button className="btn sm" onClick={()=>{
+            const room=document.getElementById('current-room');
+            room?.focus({preventScroll:true});
+            room?.scrollIntoView({block:'start'});
+          }}>Current room</button>
+        </div>}
       </div>
     </div>
   </details>;

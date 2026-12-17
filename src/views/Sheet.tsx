@@ -6,7 +6,8 @@ import { submit } from '../game/submit';
 import { ItemInfo, ItemShelf } from '../components/ItemShelf';
 import { sellTM, tmPrice, traderPct } from '../components/Shop';
 import { money } from '../lib/util';
-import { owns } from '../game/store';
+import './sheet.css';
+import { useUi, owns } from '../game/store';
 import { useEffect, useState } from 'react';
 import { Avatar, HpBar, InCharacter, TypeChip, Types, XpBlock, run } from '../components/common';
 import { Workshop } from '../components/Workshop';
@@ -921,6 +922,7 @@ function JumpBar() {
 
 export default function Sheet() {
   const s = useGame(), c = activeChar();
+  const page = useUi().sheetPage ?? 'Overview';
   const [hpAmt, setHpAmt] = useState('');
   if (!c) return null;
   const max = maxHP(c), rank = mastery(c.level), edit = canEdit(c), dm = isDM(), avail = pointsOf(c);
@@ -936,9 +938,43 @@ export default function Sheet() {
   return (
     <>
       {edit ? null : <div className="banner">You're looking at {nameOf(c)}. Only {c.player || 'the DM'} and the DM can change this sheet.</div>}
-      <JumpBar />
-      {c.inDungeon ? <div className="banner">🔒 Moves are locked for {s.dungeon.name || 'the dungeon'}. You can still use them and track PP.</div> : null}
+      {dm ? <JumpBar /> : <>
+        <section className="card sheet-head">
+          <Avatar c={c} size={64}/>
+          <div>
+            <div className="row between"><b className="name">{nameOf(c)}</b><b className="mono small">Lv {c.level}</b></div>
+            <div className="row"><Types x={c}/>{c.title && <small>{c.title}</small>}</div>
+          </div>
+          <div className="sheet-life">
+            <div className="row between"><b>HP {c.hpCur} / {max}</b>
+              <small>{c.hpCur<=0?'Fainted':c.status?STATUS[c.status].n:'No condition'}{c.inspired?' · Inspired':''}</small>
+            </div>
+            <HpBar cur={c.hpCur} max={max}/>
+          </div>
+        </section>
+        <nav className="sheet-pages" aria-label="Character sections">
+          {(['Overview','Stats','Moves','Bag','Profile'] as const).map(p=>
+            <button key={p} aria-pressed={page===p} onClick={()=>setUi({sheetPage:p})}>{p}</button>)}
+        </nav>
+      </>}
+      {c.inDungeon && (dm || page==='Moves') ? <div className="banner">🔒 Moves are locked for {s.dungeon.name || 'the dungeon'}. You can still use them and track PP.</div> : null}
       <fieldset className="plain" disabled={!edit}>
+        {!dm && page==='Overview' && <>
+          <section className="card sheet-summary">
+            <h2>Battle stats</h2>
+            <div className="sheet-values">
+              <span>Guard<b>{AC(c)}</b></span>
+              <span>Sp. Guard<b>{SAC(c)}</b></span>
+              <span>Initiative<b>{fmt(M(c,'spe'))}</b></span>
+            </div>
+            <XpBlock c={c}/>
+            <div className="row between small"><b>{avail} skill points</b><span>Mastery {rank}</span></div>
+          </section>
+          <section className="card"><h2>Equipment</h2><Equipment c={c}/></section>
+          {(c.mega?.state==='pending'||c.mega?.state==='active'||c.homebrew?.state==='pending') &&
+            <p className="banner">Check Stats for ability and Mega updates.</p>}
+        </>}
+        <div hidden={!dm && page!=='Profile'}>
         <section className="card">
           <div className="row" style={{ gap: 14, alignItems: 'flex-start' }}>
             <Avatar c={c} size={84} />
@@ -958,7 +994,7 @@ export default function Sheet() {
               </div>
             </div>
           </div>
-          <Equipment c={c}/>
+          {dm && <Equipment c={c}/>}
           {edit ? <label>Adventurer title
             <select value={c.title||''} onChange={e=>{
               const title=e.target.value;
@@ -1017,13 +1053,19 @@ export default function Sheet() {
           ) : null}
         </section>
 
+        </div>
+        <div hidden={!dm && page!=='Overview'}>
         <StatRoll key={'roll:' + c.id} c={c} />
+        </div>
+        <div hidden={!dm && page!==(c.persona?.ok?'Profile':'Overview')}>
         <PersonaCard key={'persona:' + c.id + (c.persona ? (c.persona.ok ? 'ok' : 'wait') : '')} c={c} />
 
-        <section className="card">
+        </div>
+        <div hidden={!dm && page!=='Stats'}>
+        {dm && <section className="card">
           <div className="row between"><h2 style={{ margin: 0 }}>HP <span className="mono">{c.hpCur} / {max}</span></h2><span className="small muted">Hit die d{hitDie(c)}</span></div>
           <div style={{ margin: '8px 0' }}><HpBar cur={c.hpCur} max={max} /></div>
-          {dm ? <div className="row">
+          <div className="row">
             <input type="number" min={0} placeholder="Amount" aria-label="HP amount" style={{ width: 100 }} value={hpAmt} onChange={e => setHpAmt(e.target.value)} />
             <button className="btn" onClick={() => hp(-1)}>Damage</button>
             <button className="btn" onClick={() => hp(1)}>Heal</button>
@@ -1037,7 +1079,7 @@ export default function Sheet() {
             </select>
               <button className="btn sm" onClick={() => { const h = shortRestHeal(c); withChar(c.id, x => { x.hpCur += h; clampHP(x); }); toast(`Short rest: healed ${h} HP.`); }}>Short rest</button>
               <button className="btn sm primary" onClick={() => { withChar(c.id, x => { longRest(x); addLog(`${nameOf(x)} took a long rest.`); }); toast('Long rest: HP, PP and assists restored.'); }}>Long rest</button>
-          </div> : <p className="small muted"><b>{c.status ? STATUS[c.status].n : 'No condition'}</b> · Use items or skills to recover. Only the DM can adjust HP, conditions or rests.</p>}
+          </div>
           {canEdit(c) ? <AbilityChecks c={c} /> : null}
           <div className="grid3" style={{ marginTop: 12 }}>
             <div className="stat"><b>{AC(c)}</b><small>Guard (vs physical)</small></div>
@@ -1048,17 +1090,8 @@ export default function Sheet() {
             <div className="stat"><b>{avail}</b><small>Skill points</small></div>
           </div>
           <p className="small" style={{ margin: '10px 0 0' }}><b>Mastery {rank}:</b> {MASTERY[rank]}{rank < 4 ? <> <span className="muted">Next rank at level {[5, 10, 15][rank - 1]}.</span></> : null}</p>
-        </section>
-
-        <Moves c={c} />
-        <Workshop c={c} />
-        <Bag c={c} others={s.chars.filter(x => x.id !== c.id)} />
-        <AbilityCard key={'ability:' + c.id + (c.homebrew?.state || '')} c={c} />
-        <SkillTree c={c} />
-        <DexCard c={c} />
-        <MegaCard key={'mega:' + c.id + (c.mega?.state || '')} c={c} />
-
-        <details className="card" open={dm}>
+        </section>}
+        <details className="card" open>
           <summary>Stats</summary>
           <fieldset className="plain" disabled={!dm}>
             <div className="grid3">
@@ -1075,16 +1108,36 @@ export default function Sheet() {
           <p className="small muted tip" style={{ margin: '8px 0 0' }}>{c.scores ? 'Scores were rolled and locked in.' : "Scores come from the Pokémon's base stats until its rolled stats are locked in."}{c.persona?.ok ? ' The modifiers include its nature.' : ''}{dm ? ' The box under each is a bonus for feats or items.' : ''} Heart is used to purify Shadow Pokémon.</p>
         </details>
 
-        <Assists c={c} />
+        {!dm && <section className="card">
+          <h2>Checks &amp; mastery</h2>
+          {edit && <AbilityChecks c={c}/>}
+          <p className="small">Proficiency {fmt(prof(c.level))} · Hit die d{hitDie(c)} · {avail} skill points</p>
+          <b>Type mastery {rank}</b> · {MASTERY[rank]}
+        </section>}
+        </div>
+        <div hidden={!dm && page!=='Moves'}><Moves c={c} /></div>
+        <div hidden={!dm && page!=='Bag'}>
+          <Workshop c={c} />
+          <Bag c={c} others={s.chars.filter(x => x.id !== c.id)} />
+        </div>
+        <div hidden={!dm && page!=='Stats'}>
+          <AbilityCard key={'ability:' + c.id + (c.homebrew?.state || '')} c={c} />
+          <SkillTree c={c} />
+          <DexCard c={c} />
+          <MegaCard key={'mega:' + c.id + (c.mega?.state || '')} c={c} />
+          <Assists c={c} />
+        </div>
+        <div hidden={!dm && page!=='Profile'}>
         {dm ? <SpeciesData c={c} /> : null}
 
         <details className="card">
           <summary>Notes</summary>
           <Field id={c.id} f="notes" value={c.notes} area placeholder="Backstory, bonds, quest notes…" />
         </details>
+        </div>
       </fieldset>
 
-      <div className="row" style={{ justifyContent: 'center' }}>
+      <div hidden={!dm && page!=='Profile'} className="row" style={{ justifyContent: 'center' }}>
         <button className="btn" onClick={() => run(() => exportFile(slug(nameOf(c)) + '.json', { kind: 'pmd-character', char: c }))}>Export this character</button>
         {dm ? <button className="btn danger" onClick={del}>Delete</button> : null}
       </div>

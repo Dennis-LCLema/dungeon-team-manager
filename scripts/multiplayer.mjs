@@ -120,10 +120,23 @@ await dm.evaluate(async()=>{const {update}=await import('/src/game/store.ts'),{a
 await luis.waitForFunction(()=>window.state().c.find(c=>c.player==='Luis').items.length===4)
 await luis.evaluate(async()=>{const {setUi}=await import('/src/game/store.ts');setUi({activeId:window.state().c.find(c=>c.player==='Luis').id,tab:'sheet'})})
 const bag=luis.locator('details.card').filter({has:luis.locator('summary').filter({hasText:/^Bag \(/})}).last()
+const sections=luis.getByRole('navigation',{name:'Character sections'})
+const section=name=>sections.getByRole('button',{name,exact:true}).click()
+await sections.waitFor()
+await luis.getByRole('button',{name:'Got it'}).first().click()
+assert(await luis.locator('.sheet-summary').isVisible())
+assert(!await bag.isVisible())
+for(const label of ['Stats','Moves','Profile']){
+ await section(label)
+ assert(!await bag.isVisible())
+ assert.equal(await luis.locator('input[aria-label="HP amount"]').count(),0)
+ assert.equal(await luis.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+}
 await luis.getByLabel('Adventurer title',{exact:false}).selectOption('Explorer')
 await dm.waitForFunction(()=>window.state().c.some(c=>c.title==='Explorer'))
 assert(await luis.locator('.quick-sections').isVisible())
-await bag.evaluate(el=>el.open=true)
+await section('Bag')
+assert(await bag.isVisible())
 for(const name of ['Marian Poncho','Dawn Wand']){
  for(let i=0;i<4;i++){const ok=luis.getByRole('button',{name:/Got it|Awesome/}).first();if(await ok.isVisible())await ok.click()}
  const shelf=bag.locator('.item-shelf').first()
@@ -147,6 +160,7 @@ await dm.waitForFunction(()=>window.state().c.some(c=>c.armor?.itemId==='marianp
 assert(await luis.locator('.held .poncho').isVisible())
 await luis.locator('.held .poncho').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
 
+await section('Profile')
 await luis.locator('.avatar.pic:has(.worn-gear)').first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
 
 // Two alternating solid pixels exercise custom motion without external artwork.
@@ -155,6 +169,14 @@ await luis.locator('.battle-upload input').setInputFiles({name:'test.gif',mimeTy
 await dm.waitForFunction(()=>window.state().c.some(c=>c.battleGif))
 await luis.evaluate(async()=>{const {setUi}=await import('/src/game/store.ts');setUi({tab:'play'})})
 await advance('intro',()=>dm.evaluate(()=>window.begin()))
+assert.equal(await luis.getByText('DM rulings',{exact:true}).count(),0)
+assert(await dm.getByText('DM rulings',{exact:true}).isVisible())
+await dm.getByText('DM rulings',{exact:true}).click()
+await dm.getByLabel('Shared explanation',{exact:true}).fill('Allow a free action')
+await button(dm,'Review ruling')
+await advance('ruling',()=>button(dm,'Confirm ruling'))
+assert.match(await luis.locator('#battle-log').innerText(),/Allow a free action/)
+await dm.getByText('DM rulings',{exact:true}).click()
 await advance('pause',()=>button(dm,'Pause battle'))
 assert.equal(await luis.getByRole('button',{name:'Auto-roll'}).count(),0)
 assert.equal(await juan.getByRole('button',{name:'Resume battle'}).count(),0)

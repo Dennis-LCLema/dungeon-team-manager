@@ -815,3 +815,7 @@ body[data-speed=fast] .stage :is(.fig,.avatar,.gear-hand,.float,.ring,.burst,.sl
   .lineup li{gap:4px;padding:5px 6px;font-size:12px}
   .lineup li:not(.now) .avatar{display:none}
 }
+
+.battle-links{margin:8px 0 12px}
+.battle-links .btn{flex:auto;min-height:42px}
+#current-room,#battle-actions,#battle-team,#battle-log{scroll-margin-top:calc(120px + env(safe-area-inset-top,0px))}

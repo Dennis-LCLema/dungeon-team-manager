@@ -6,6 +6,7 @@ import { equippedOf, maxHP, nameOf } from '../game/rules';
 import { owns, setUi, useGame } from '../game/store';
 import type { Char } from '../game/types';
 import { T } from '../lib/util';
+import './sheet.css';
 import { lazy } from 'react';
 const BattleView = lazy(()=>import('./Battle'));
 const DungeonView = lazy(()=>import('./Dungeon'));
@@ -45,7 +46,7 @@ function MyCard({ c }: { c: Char }) {
           <XpBlock c={c} />
         </div>
       </div>
-      <h3>Moves</h3>
+      <h3>Equipped moves</h3>
       <div className="movegrid">
         {eq.length ? eq.map(m => (
           <div key={m.name} className="mv static" style={{ '--tc': TCOL[m.type] || '#888' } as React.CSSProperties}>
@@ -56,8 +57,12 @@ function MyCard({ c }: { c: Char }) {
       </div>
       {c.held ? <p className="small" style={{ margin: '10px 0 0' }}>Holding <b>{c.held.name}</b></p> : null}
       <div className="row" style={{ marginTop: 12 }}>
-        <button className="btn primary" onClick={() => { setUi({ activeId: c.id, tab: 'sheet' }); window.scrollTo(0, 0); }}>Open my sheet</button>
-        <span className="small muted">{c.items.reduce((s, i) => s + i.qty, 0)} items in the bag</span>
+        <nav className="sheet-pages" aria-label={nameOf(c)+' shortcuts'}>
+          {(['Overview','Stats','Moves','Bag'] as const).map(sheetPage=>
+            <button key={sheetPage} onClick={()=>{setUi({activeId:c.id,tab:'sheet',sheetPage});window.scrollTo(0,0);}}>
+              {sheetPage==='Overview'?'My sheet':sheetPage}
+            </button>)}
+        </nav>
       </div>
     </section>
   );
@@ -79,8 +84,11 @@ export default function Play() {
         {now.sub ? <div className="small" style={{ marginTop: 4 }}>{now.sub}</div> : null}
         {now.kind === 'idle' ? <button className="btn primary" style={{ marginTop: 10 }} onClick={() => setUi({ tab: 'world' })}>🗺️ Vote where to go</button> : null}
       </section>}
-      {mine.map(c => <InCharacter key={c.id} c={c} />)}
       {body}
+      {!b && dg.state==='idle' && mine.some(c=>c.persona?.ok) &&
+        <details className="card"><summary>Roleplay reminders</summary>
+          {mine.map(c => <InCharacter key={c.id} c={c} />)}
+        </details>}
     </>
   );
 }

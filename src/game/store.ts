@@ -241,6 +241,7 @@ export type Modal =
   | { kind: 'ask'; msg: string; ok: string; resolve: (v: boolean) => void }
   | { kind: 'text'; name: string; text: string };
 export interface UiState {
+  sheetPage?: 'Overview' | 'Stats' | 'Moves' | 'Bag' | 'Profile';
   tab: string; activeId: string | null; meName: string | null; busy: string; events: GameEvent[];
   /** The fighter this device has picked as its target in battle. */
   target: string;
@@ -254,7 +255,7 @@ const uiListeners = new Set<() => void>();
 const uiSubscribe = (l: () => void) => { uiListeners.add(l); return () => { uiListeners.delete(l); }; };
 export const getUi = () => uiState;
 export function setUi(patch: Partial<UiState>) {
-  uiState = { ...uiState, ...patch };
+  uiState = { ...uiState, ...('tab' in patch || 'activeId' in patch ? { sheetPage: undefined } : {}), ...patch };
   if ('meName' in patch) lsSet(ME_KEY, patch.meName ?? null);
   if ('seenAnn' in patch) lsSet('pmd-ann', patch.seenAnn ?? null);
   if ('tab' in patch || 'activeId' in patch) persist();

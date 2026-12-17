@@ -76,7 +76,10 @@ it('homebrew moves are real moves: a TM with a description, and effects the batt
     const def = tmDef(id), mv = toTableMove(getMove(h.m[0]));
     expect(def.r).toBe(h.r);
     expect(def.d).toContain('Homebrew: ' + h.m[5]);
-    expect(mv.dice).toBeTruthy();
+    if(mv.cls==='status'){
+      expect(mv.dice).toBe('');
+      expect(mv.ppMax).toBeGreaterThan(0);
+    }else expect(mv.dice).toBeTruthy();
   }
   const tr = (n: string) => moveTraits(toTableMove(getMove(n)));
   expect(tr('Ember Dash').quick).toBe(true);

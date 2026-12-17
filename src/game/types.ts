@@ -81,7 +81,7 @@ export type Fighter = Char | Enemy;
 /** `wait`: this hero's initiative is hidden until its player picks the app's roll or rolls real dice for the DM to type in. */
 export interface OrderEntry { ref: 'pc' | 'enemy'; id: string; init: number; r1: number; r2: number | null; mod: number; wait?: boolean; manual?: boolean }
 export interface AttackResult {
-  id: string; actorId?: string; targetId?: string; actor: string; actorSide: 'team' | 'enemy'; target: string; move: string; moveType: string;
+  id: string; actorId?: string; targetId?: string; targetIds?: string[]; actor: string; actorSide: 'team' | 'enemy'; target: string; move: string; moveType: string;
   status?: boolean; dc?: number; d20?: number; bonus?: number; total?: number; def?: number; defName?: string;
   hit?: boolean; crit?: boolean; fumble?: boolean; dmg?: number; eff?: number; adv?: boolean; extra?: string;
   ko?: boolean; hpLeft?: number; hpMax?: number; manual?: boolean; dis?: boolean; fx?: string;
@@ -177,7 +177,7 @@ export interface ItemAsk { id: string; who: string; item: string; roll: number }
 /** Any shop: a haven's, one the DM opened, a wandering merchant, a Kecleon Shop in a dungeon. */
 export interface ShopBox { stock: LootLine[]; off?: number; sellPct?: number; name?: string; asks?: ItemAsk[]; /** What the shopkeeper says (AI-made shops). */ note?: string }
 export interface CellEv { puzzle?:number; passage?:string; clue?:boolean; hiddenShop?:boolean; off?: number; sellPct?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
-export interface Cell { t: string; v?: boolean; done?: boolean; ev?: CellEv }
+export interface Cell { supply?: { count:number; lines:string[] }; t: string; v?: boolean; done?: boolean; ev?: CellEv }
 export interface FloorMap {
   vault?:string;
   charts?:{recipient:string;rooms:string[];full:boolean}[];

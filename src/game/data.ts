@@ -110,6 +110,11 @@ export const ITEMS: ItemDef[] = [
   It('everstone', 'Everstone', 'held', 'c', 100, 'Hold: you will not evolve while holding this.', { noEvo:true }),
 
   // Weapons and armor: their own slots, worn alongside a held item.
+  It('prismblade', 'Prism Blade', 'weapon', 'r', 1050, 'Physical and special attacks gain +1 to hit and +1 damage.', {wHit:1,wDmg:1}),
+  It('stormbow', 'Storm Bow', 'weapon', 'u', 475, 'Physical attacks gain +2 to hit.', {wCls:'physical',wHit:2}),
+  It('oraclelens', 'Oracle Lens', 'weapon', 'u', 475, 'Special attacks gain +2 to hit.', {wCls:'special',wHit:2}),
+  It('riftmantle', 'Rift Mantle', 'armor', 'v', 2400, '+2 Guard and +2 Sp. Guard.', {guard:2,spguard:2}),
+  It('rescuekit', 'Field Medic Kit', 'gear', 'r', 820, 'Open for one Revive, one Ether and one Sitrus Berry.', {pack:[['revive',1],['ether',1],['sitrus',1]]}),
   It('oathstar', 'Oathstar', 'weapon', 'l', 5000, 'Every damaging move gains +1 damage, plus another 3 at half HP or lower.', {wDmg:1}, {noDrop:true}),
   It('dawnwand', 'Dawn Wand', 'weapon', 'c', 150, 'Special moves get +1 to hit.', { wHit:1, wCls:'special' }),
   It('twinrings', 'Twin Rings', 'weapon', 'u', 425, 'Physical and special moves get +1 damage.', { wDmg:1 }),
@@ -198,7 +203,7 @@ export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(
 export const ITEM_BY_NAME: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(i => [i.n.toLowerCase(), i]));
 
 export const ROOM: Record<string, { n: string; g: string }> = {
-  seal:{ n:'Sealed arch', g:'◈' }, start:{ n:'Entrance', g:'S' }, empty:{ n:'Empty room', g:'·' }, enemy:{ n:'Wild Pokémon', g:'⚔' }, house:{ n:'Monster House', g:'!' },
+  supply:{ n:'Supply room', g:'✦' }, seal:{ n:'Sealed arch', g:'◈' }, start:{ n:'Entrance', g:'S' }, empty:{ n:'Empty room', g:'·' }, enemy:{ n:'Wild Pokémon', g:'⚔' }, house:{ n:'Monster House', g:'!' },
   treasure:{ n:'Treasure chest', g:'◆' }, trap:{ n:'Trap', g:'▲' }, rest:{ n:'Wonder Spring', g:'✚' }, medic:{ n:'Rescue Corps Camp', g:'♥' }, shop:{ n:'Kecleon Shop', g:'₽' },
   stairs:{ n:'Stairs down', g:'▼' }, boss:{ n:'Boss', g:'★' }
 };

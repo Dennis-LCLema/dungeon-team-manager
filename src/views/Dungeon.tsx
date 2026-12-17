@@ -1,3 +1,4 @@
+import { SupplyRoom } from '../components/SupplyRoom';
 import { Rulings } from '../components/Rulings';
 import { Cartography } from '../components/Cartography';
 import { Minimap } from '../components/Minimap';
@@ -86,10 +87,11 @@ function FloorGrid({ m:source }: { m: FloorMap }) {
       if (!c || !knownRoom(m, k)) { out.push(<span className="mc" key={key} />); continue; }
       const show = visibleRoom(m, k);
       const can = isDM() && adj.has(k) && !battling;
-      const label = (show ? ROOM[c.t].n : 'Unexplored room') + (k === here ? ', the team is here' : '');
+      const label = (show ? ROOM[c.t].n : 'Unexplored room') + (show && c.supply && c.t!=='supply' ? ', supply room' : '') + (k === here ? ', the team is here' : '');
       out.push(
         <button key={key} className={`mc room ${c.v ? 'vis' : show?'charted':'fog'} ${show ? 't-' + c.t : ''} ${c.done ? 'done' : ''} ${k === here ? 'here' : ''}`}
           data-room={k} disabled={!can} title={label} aria-label={label} onClick={() => move(k)}>
+          {show && c.supply && c.t!=='supply' && <i className="supply-mark">✦</i>}
           {k === here ? <i className="team" /> : null}<span>{show ? ROOM[c.t].g : '?'}</span>
         </button>,
       );
@@ -141,6 +143,7 @@ function RoomPanel({ dg }: { dg: Dungeon }) {
   });
   let body: React.ReactNode = null, act: React.ReactNode = null;
   switch (c.t) {
+    case 'supply': body=<p>Use the passage to return to the previous room. The DM can restock supplies here.</p>; break;
     case 'start': body = <p>The team stands at the entrance of floor {dg.floor}.{dm ? ' Tap a glowing room next to you to move.' : ''}</p>; break;
     case 'seal': {
       const puzzle=seals[ev.puzzle??0];
@@ -306,6 +309,7 @@ export default function DungeonView() {
         </div>
         {dg.cleared ? <div className="banner" style={{ margin: '10px 0 0' }}>Dungeon cleared! Hand out the boss loot, then return to town.</div> : null}
       </section>
+      <SupplyRoom key={'supply:'+dg.name+':'+dg.floor+':'+dg.map.pos}/>
       {dm && <Rulings key={'rulings:'+dg.name+':'+dg.floor}/>}
       <Minimap m={dg.map} floor={dg.floor} />
       {dm ? <Cartography key={dg.name+':'+dg.floor} m={dg.map}/> :
@@ -322,7 +326,7 @@ export default function DungeonView() {
             <span>{Object.values(dg.map.cells).filter(c => c.v).length} rooms visited</span>
           </div>
           <details><summary>Map key</summary><div className="legend small muted">
-            {['start', 'enemy', 'house', 'treasure', 'trap', 'rest', 'medic', 'shop', 'seal', 'stairs', 'boss'].map(t => <span key={t}><b className={`t-${t}`}>{ROOM[t].g}</b> {ROOM[t].n}</span>)}
+            {['start', 'enemy', 'house', 'treasure', 'trap', 'rest', 'medic', 'shop', 'supply', 'seal', 'stairs', 'boss'].map(t => <span key={t}><b className={`t-${t}`}>{ROOM[t].g}</b> {ROOM[t].n}</span>)}
             <span><b>?</b> Unexplored</span><span>Gold border · Revealed, unvisited</span>
           </div></details>
         </section>

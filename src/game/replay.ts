@@ -35,6 +35,13 @@ export function recordBattle(prev: Battle | null, game: Shared['game'], chars: S
   } else if (event && !start && !ended) {
     tape.frames.push({ round, title: 'Battle update', detail: b.log[0].slice(0, 600) });
   }
+  if(!ended && b.surge && !prev?.surge){
+    const names=b.enemies.filter(e=>b.surge!.ids.includes(e.id)).map(e=>e.name);
+    tape.frames.push({round,title:'Phase II · Shadow Surge',detail:names.join(', ')+' gained +2 base damage.'});
+  }
+  if((b.brokenAuras?.length||0)>(prev?.brokenAuras?.length||0)){
+    tape.frames.push({round,title:'Aura broken',detail:'Team Burst removed the Shadow Surge damage bonus.'});
+  }
   if (ended) {
     tape.result = b.result;
     if(b.totals)tape.totals=b.totals;

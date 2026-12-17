@@ -1,3 +1,4 @@
+import {shadowAura} from '../game/tactics';
 import { Rulings } from '../components/Rulings';
 import { SceneEffects } from '../components/SceneEffects';
 import { Strategy,Totals } from '../components/Strategy';
@@ -849,7 +850,7 @@ function Stage({ b }: { b: Battle }) {
       : last.hit ? (last.dmg ? `−${last.dmg}${(last.hits?.length || 0) > 1 ? ` ×${last.hits!.length}` : ''}` : 'No effect') : last.d20 == null ? 'Blocked' : 'Miss';
     const sel = picked === o.id && !isOut(x) && !b.result;
     return (
-      <div key={o.id} className={'stage-unit'+(b.rows?.[o.id]==='back'?' back-row':'')}>
+      <div key={o.id} className={'stage-unit'+(shadowAura(b,o.id)&&!isOut(x)?' shrouded':'')+(b.rows?.[o.id]==='back'?' back-row':'')}>
       <button type="button" key={o.id + (anim || float ? last!.id : '')} style={tc} disabled={isOut(x) || !!b.result} aria-pressed={sel} aria-label={`Target ${n}, ${x.hpCur} of ${hpMaxOf(x)} HP`}
         className={`fig ${anim} ${isOut(x) ? 'down' : ''} ${struck && isOut(x) ? 'ko' : ''} ${k === b.turn && !b.result ? 'turn' : ''} ${sel ? 'sel' : ''}`}
         data-attacker={isActor || undefined} data-defender={isTarget || undefined}
@@ -857,10 +858,14 @@ function Stage({ b }: { b: Battle }) {
         {sel ? <i className="aim" aria-hidden="true">▼</i> : null}
         {float ? <i className={`float ${last!.heal ? 'heal' : !last!.hit ? 'miss' : last!.crit ? 'crit' : 'dmg'}`}>{float}</i> : null}
         {isTarget && last?.heal ? <i className="restore-wave" aria-hidden="true">✦</i> : null}
+        {!still && last?.shattered===o.id && <i className="aura-break" key={last.id} aria-hidden="true">
+          {Array.from({length:12},(_,i)=><i key={i} style={{rotate:i*30+'deg'}}/>)}
+        </i>}
         {struck && phys ? <i className="slash" /> : null}
         <Avatar c={x} facing={facing} size={x.kind==='enemy' && x.hunt==='titan'?size+22:x.kind==='enemy' && x.hunt?size+8:size} />
         <span className="fighter-name">{x.status ? STATUS[x.status].g + ' ' : ''}{n}</span>
         <HpBar cur={x.hpCur} max={hpMaxOf(x)} />
+        {shadowAura(b,o.id)&&!isOut(x)&&<small className="aura-label">Phase II · +2</small>}
         {b.warnings?.[o.id] && !isOut(x) && <small className="danger-label">⚠ +4</small>}
         {b.rows?.[o.id]==='back' && <small className="back-label">Back</small>}
         <small className="fig-hp">{x.hpCur}/{hpMaxOf(x)}</small>

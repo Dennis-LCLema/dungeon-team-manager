@@ -1,5 +1,9 @@
 import type { Battle, Fighter, Move } from './types';
 
+export function shadowAura(b:Battle|null,id:string){
+  return !!b?.enraged?.includes(id) && !b.brokenAuras?.includes(id);
+}
+
 export const conditions = {
   rain: 'Rain · Water +2, Fire −2 damage',
   sun: 'Sun · Fire +2, Water −2 damage',

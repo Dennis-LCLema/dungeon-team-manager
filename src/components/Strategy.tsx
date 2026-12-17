@@ -34,6 +34,7 @@ export function Strategy({b}:{b:Battle}){
           {Array.from({length:MAX_LINK},(_,i)=><i key={i} className={(b.link||0)>i?'lit':''}/>)}</span>
       </summary>
       <p>Different heroes fill the meter by alternating hits or heals. Front heroes get +2 physical damage while a teammate is behind them. Back heroes take 2 less damage while someone holds the front.</p>
+      {live.length===1 && b.enraged?.some(id=>!b.brokenAuras?.includes(id)) && <p>Last hero standing · Each hit on a glowing foe builds the team meter.</p>}
       {rear&&!front&&<b>No front line left. Back row protection is off.</b>}
       <p>Brace cuts damage by 40%, rounded down after reduction. Dodge avoids a hit on 12+ on a d20. Your choice stays prepared and triggers once per round. Change rows once on your turn.</p>
       {live.map(o=>{

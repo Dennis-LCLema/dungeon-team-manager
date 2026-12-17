@@ -1,3 +1,4 @@
+import {shadowAura} from './tactics';
 import {roll,uid} from '../lib/util';
 import type {Battle,Fighter,Move,CombatTotals} from './types';
 import {defOf,nameOf,heldFx,rankOf} from './rules';
@@ -54,13 +55,23 @@ export function tacticsDamage(b:Battle,actor:Fighter,target:Fighter,mv:Move,raw:
   const foe=actor.kind==='enemy' && actor.side==='enemy';
   if(!foe && actor.kind!=='enemy' && target.kind==='enemy' && target.side==='enemy'){
     if(rear && front && b.rows?.[actor.id]!=='back' && mv.cls==='physical') raw+=2;
-    if(b.burst){delete b.burst;raw+=10;log('Team burst adds 10 damage!');}
+    if(b.burst){
+      delete b.burst;
+      raw+=10;
+      log('Team burst adds 10 damage!');
+      if(shadowAura(b,target.id)){
+        (b.brokenAuras??=[]).push(target.id);
+        log('Aura broken! '+nameOf(target)+' loses the Shadow Surge damage bonus.');
+      }
+    }
     const w=actor.weapon, fx=defOf(w)?.fx;
     if(w && (rankOf(actor,w.itemId)|| (fx && (!fx.wCls || fx.wCls===mv.cls) && (fx.wDmg||fx.wDie))))gearPulse(b,actor,'weapon','Damage boost');
     const held=heldFx(actor);
     if(held.lifeOrb||held.typeDmg===mv.type)gearPulse(b,actor,'held','Damage boost');
     const stat=totals(b,actor);
     stat.damage+=Math.min(target.hpCur,raw);
+    // A last survivor cannot alternate with a teammate. Each aura hit can build Link.
+    if(standing.length===1 && shadowAura(b,target.id))delete b.lastContributor;
     charge(b,actor);
     const contributors=(b.contributors??={})[target.id]??=[];
     if(!contributors.includes(actor.id))contributors.push(actor.id);

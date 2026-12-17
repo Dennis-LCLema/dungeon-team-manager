@@ -1,0 +1,57 @@
+.surge-scene{--beat:1s;position:fixed;inset:0;margin:auto;width:min(92vw,750px);max-height:92dvh;padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #bb90ec;border-radius:22px;background:#110c21;color:#fff;text-align:center;box-shadow:0 24px 90px #000b,0 0 56px #801eff36}
+.surge-scene::backdrop{background:#060415ec;backdrop-filter:blur(5px)}
+.surge-scene[open]{display:grid;grid-template-columns:47% minmax(0,1fr)}
+.surge-art{position:relative;display:grid;place-items:center;isolation:isolate;overflow:hidden;background-size:cover;background-position:center;min-height:220px}
+.surge-art::before,.surge-art::after,.surge-art canvas{position:absolute;inset:0;content:"";width:100%;height:100%;pointer-events:none}
+.surge-art::before{background:radial-gradient(ellipse,#a03bd540 12%,#350954a1 50%,#100922db 84%)}
+.surge-art::after{background:linear-gradient(90deg,transparent 80%,#110c21)}
+.surge-eclipse{position:absolute;aspect-ratio:1;width:min(68%,238px);background:radial-gradient(ellipse at 50% 80%,#502a87,#0b0718 68%);border-radius:50%;border:2px solid #fff1fc;box-shadow:0 0 9px white,0 0 23px #df71ff,0 0 58px 10px #a22ee1,inset 0 0 22px #e844f5}
+.surge-eclipse::after{content:"";position:absolute;inset:-9%;border:1px dashed #f8dafb9c;border-radius:50%}
+.surge-art .avatar-w,.arena .stage .shrouded .avatar-w{filter:drop-shadow(0 0 4px #fff0fc) drop-shadow(0 0 10px #bd44ef)}
+.surge-art .avatar{background:transparent!important;border:0;box-shadow:none;overflow:visible}
+.surge-art img.battle-motion{transform:scale(1.22)}
+.arena .stage:has(.shrouded){box-shadow:inset 0 0 46px #7415bf96}
+.aura-break{position:absolute;top:calc(var(--fs) / 2);left:50%;pointer-events:none;z-index:3}
+.aura-break i{position:absolute;inset:0;width:6px;height:16px;background:linear-gradient(white,#c464ff);clip-path:polygon(50% 0,100% 64%,35% 100%,0 36%);opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ .aura-break i{animation:shatter-aura .72s .69s ease-out both}
+ .aura-break i:nth-child(even){height:24px;animation-duration:.6s}
+}
+@keyframes shatter-aura{0%{opacity:0;transform:translateY(-14px)}18%{opacity:1}100%{opacity:0;transform:translateY(-78px) rotate(100deg)}}
+.surge-art img{filter:saturate(1.35) drop-shadow(0 7px 4px #000a)}
+.surge-copy{padding:30px 22px;align-self:center;overflow-wrap:anywhere}
+.surge-chapter{display:flex;align-items:center;gap:12px;color:#e2b5ff;font:800 12px var(--f-body);letter-spacing:.24em;text-transform:uppercase}
+.surge-chapter::before,.surge-chapter::after{content:"";height:1px;flex:1;background:#bf90df66}
+.surge-copy h1{font:800 clamp(26px,5vw,39px)/1.12 var(--f-display);margin:10px 0 4px;color:white;letter-spacing:-.025em}
+.surge-copy strong{color:#ffcf8a}
+.surge-copy p{color:#ddd2ed;font:italic 17px/1.38 Georgia,serif;margin:16px 0}
+#surge-rule{display:grid;gap:5px;padding:12px;border-radius:12px;background:#241936;text-align:left;color:#eadff9;font-size:14px;line-height:1.4}
+#surge-rule b{color:#f1baff}
+.surge-copy :is(.btn,[role=status]){margin-top:14px;width:100%;color:#e3c2ff;font-size:15px}
+.surge-copy .btn{background:#e6baff;color:#220935;min-height:46px;border:0}
+.stage .aura-label{background:#421261;color:#ffe6ff;padding:2px 5px;border:1px solid #d888ff;border-radius:8px;line-height:1.25}
+@media(max-width:650px) and (orientation:portrait){
+ .surge-scene[open]{grid-template-columns:minmax(0,1fr);max-width:440px}
+ .surge-art{min-height:clamp(160px,32dvh,264px)}
+ .surge-art::after{background:linear-gradient(transparent 75%,#110c21)}
+ .surge-eclipse{width:min(54%,25dvh)}
+ .surge-copy{padding:8px 16px 16px}
+}
+@media(max-height:650px){
+ .surge-copy{padding:10px 12px}
+ .surge-copy h1{font-size:24px;margin:4px 0}
+ .surge-copy p{font-size:14px;margin:6px 0}
+ #surge-rule{padding:8px;font-size:13px}
+ .surge-copy :is(.btn,[role=status]){margin-top:7px}
+}
+@media(prefers-reduced-motion:no-preference){
+ body[data-speed=fast] .surge-scene{--beat:.42s}
+ .surge-scene:not(.still),.surge-scene:not(.still)::backdrop{animation:surge-arrive calc(var(--beat)*.65) calc(var(--beat)*.55) both}
+ .surge-scene:not(.still) .surge-art .avatar-w{animation:surge-rise calc(var(--beat)*2.35) ease-out both}
+ .surge-scene:not(.still) .surge-eclipse{animation:eclipse-grow calc(var(--beat)*2.2) ease-in-out both}
+ .surge-scene:not(.still) .surge-copy h1{animation:surge-name calc(var(--beat)*.65) calc(var(--beat)*1.6) both}
+}
+@keyframes surge-arrive{from{opacity:0}}
+@keyframes surge-rise{0%,40%{filter:brightness(0);transform:translateY(15px) scale(.82)}73%{filter:brightness(.12) drop-shadow(0 0 12px #ffaaf9)}84%{transform:scale(1.12)}}
+@keyframes eclipse-grow{0%,24%{transform:scale(1.65);opacity:0}78%{transform:scale(.8);opacity:1}89%{transform:scale(1.12)}}
+@keyframes surge-name{from{opacity:0;transform:translateY(7px)}}

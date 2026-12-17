@@ -317,10 +317,39 @@ console.log('waiting',final.b.order.filter(o=>o.wait).length)
 assert(!final.b.order.some(o=>o.wait))
 assert(final.c.some(c=>c.battleGif))
 await advance('begin raid',()=>button(dm,'Begin battle'))
+await juan.emulateMedia({reducedMotion:'reduce'})
+const surged=await advance('cross half HP',()=>dm.evaluate(async()=>{
+ const {update}=await import('/src/game/store.ts')
+ const {nextTurn}=await import('/src/game/battle.ts')
+ update(s=>{
+  const b=s.game.battle,e=b.enemies[0]
+  e.hpCur=Math.floor(e.hpMax/2)
+  nextTurn()
+ })
+}))
+assert.equal(surged.b.surge.ids[0],surged.b.enemies[0].id)
+assert.equal(surged.b.surge.guards.length,1)
+for(const p of pages){
+ const scene=p.locator('dialog.surge-scene')
+ await scene.waitFor()
+ assert.equal(await scene.getByRole('button',{name:'Continue battle'}).count(),p===dm?1:0)
+ assert.equal(await scene.locator('canvas').count(),p===juan?0:1)
+}
+await luis.keyboard.press('Escape')
+await new Promise(resolve=>setTimeout(resolve,2700))
+assert(await luis.locator('dialog.surge-scene').isVisible())
+const resumed=await advance('continue phase two',()=>button(dm,'Continue battle'))
+assert.equal(resumed.b.turn,surged.b.turn)
+for(const p of pages){
+ await p.locator('dialog.surge-scene').waitFor({state:'detached'})
+ await p.locator('.aura-label').first().waitFor()
+}
+await juan.emulateMedia({reducedMotion:'no-preference'})
 await advance('raid setup',()=>dm.evaluate(async()=>{
  const {update}=await import('/src/game/store.ts')
  update(s=>{
   const b=s.game.battle,e=b.enemies[0]
+  for(const guard of b.enemies.filter(x=>x.minion))guard.outReason='Fled'
   e.boss=true;e.hunt='titan';e.hpCur=e.hpMax=2
   b.phase='fight';b.turn=b.order.findIndex(o=>o.id===e.id);b.link=4
  })
@@ -340,6 +369,8 @@ const won=await advance('finish raid',()=>dm.evaluate(async()=>{
  await submit({kind:'move',actor:b.order[b.turn].id,target:b.enemies[0].id,name:'swift',manual:{d20:20,dmg:12}})
 }))
 assert.equal(won.b.result,'win')
+assert(won.b.brokenAuras.includes(won.b.enemies[0].id))
+assert.equal(won.b.last.shattered,won.b.enemies[0].id)
 for(const pg of pages)await pg.locator('.final-blow').waitFor({state:'attached',timeout:4000})
 assert.equal(won.l.lines.filter(l=>l.itemId==='huntpeak').length,1)
 await advance('leave raid',()=>button(dm,'End battle'))

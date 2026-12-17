@@ -1,7 +1,7 @@
 /* Battle engine. State-changing functions run inside update(). */
 import {pivots,rallies,scatters,tableEffect} from './tableMoves';
 import {gearPulse,healed,markDefeat,tacticsDamage,totals} from './strategy';
-import { fieldDamage, linked, pairs } from './tactics';
+import { fieldDamage, linked, pairs, shadowAura } from './tactics';
 import {headliner} from './entrance';
 import { byInit } from './initiative';
 import { T, clampN, fmt, roll, rollDice, uid } from '../lib/util';
@@ -217,22 +217,37 @@ function onBattleWon(b: Battle) {
   addLoot(lines);
 }
 
-export function nextTurn(depth = 0) {
-  const b = BT();
-  if (!b || b.result || b.phase!=='fight' || b.paused) return;
+export function continueSurge(id:string,first:string){
+  const b=BT();
+  if(!isDM()||!b||b.id!==id||b.result||b.paused||b.phase!=='fight'||b.surge?.ids[0]!==first)return;
+  delete b.surge;
+}
+
+export function beginSurges(){
+  const b=BT();
+  if(!b||b.result||b.phase!=='fight'||b.paused)return;
   for (const enemy of [...b.enemies]) {
-    if ((!enemy.boss && enemy.role !== 'alpha') || enemy.side==='npc' || isOut(enemy) ||
+    if ((!enemy.boss && !enemy.gatekeeper && enemy.role !== 'alpha' && enemy.hunt!=='alpha') || enemy.side==='npc' || isOut(enemy) ||
         enemy.hpCur*2>enemy.hpMax || b.enraged?.includes(enemy.id)) continue;
     (b.enraged ||= []).push(enemy.id);
-    blog(nameOf(enemy)+' enters phase two! Its attacks gain 2 damage.');
+    // Keep Shadow purification separate from this temporary combat effect.
+    (b.surge??={ids:[],guards:[]}).ids.push(enemy.id);
+    blog(nameOf(enemy)+' enters phase two! Shadow Surge adds 2 base damage. Team Burst breaks the aura.');
     if (b.enemies.filter(x=>x.side==='enemy'&&!isOut(x)).length<5 && enemy.boss && !enemy.minion) {
       const guard = buildEnemy(enemy.species, Math.max(1,Math.floor(enemy.level/2)),false,'enemy');
       guard.name = 'Guard ' + (b.enemies.length+1);
       guard.minion=true;
       guard.hpMax=guard.hpCur=Math.ceil(guard.hpMax/2);
       joinBattle(guard);
+      b.surge.guards.push(guard.name);
     }
   }
+}
+
+export function nextTurn(depth = 0) {
+  const b = BT();
+  if (!b || b.result || b.phase!=='fight' || b.paused || (depth===0 && b.surge)) return;
+  beginSurges();
   if (b.combo && b.combo.actor!==b.order[b.turn]?.id) delete b.combo;
   delete b.ask;
   delete b.stunt;
@@ -380,7 +395,9 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
   const bt = BT(), tr = moveTraits(mv), locked = bt?.lock?.[actor.id];
   if(!mv.custom && mv.name==='revival-blessing' && !blessingTarget(actor))throw Error('No fainted ally to revive.');
   const combo = linked(bt, actor, target, mv);
+  const brokenBefore=bt?.brokenAuras?.length||0;
   const res = resolveCore(actor, mv, target, manual, bonus);
+  if(res && bt?.brokenAuras && bt.brokenAuras.length>brokenBefore)res.shattered=bt.brokenAuras[brokenBefore];
   if (bt && res) {
     if(res.heal)healed(bt,actor,res.heal);
     if(res.hit && res.dmg && pivots(mv) && !isOut(actor)){
@@ -551,7 +568,7 @@ function resolveCore(actor: Fighter, mv: Move, target: Fighter, manual?: { d20: 
   // A quick move thrown in as a bonus action is a jab: its smaller dice, with no ability modifier or same-type bonus.
   let dmg = dice + (asBonus ? 0 : M(actor, key) + (stab ? prof(actor.level) : 0)) + heldDmg(actor, mv);
   if (ab === 'rock-head' && mv.cls === 'physical') dmg += 2;
-  dmg += fieldDamage(bt,mv.type) + (bt?.enraged?.includes(actor.id) ? 2 : 0);
+  dmg += fieldDamage(bt,mv.type) + (shadowAura(bt,actor.id) ? 2 : 0);
   if (!tr.fixed && linked(bt,actor,target,mv)) { dmg+=3; extra+=' Team combo +3.'; }
   dmg += fld.dmg + stageOf(actor, key) + treeFx(actor, 'dmg');
   if (pow) { const pb = rollDice(wild ? '2d6' : '1d6'); dmg += pb; extra += ` +${pb} bonus damage.`; }
@@ -1158,7 +1175,7 @@ function resolveArea(actor: Fighter, mv: Move, tr: MoveTraits, res: AttackResult
   const dc = 8 + prof(actor.level) + M(actor, key), stab = typesOf(actor).includes(mv.type);
   let base = (manual?.dmg != null ? manual.dmg : rollDice(moveDice(actor, mv, only || null))) + M(actor, key) + (stab ? prof(actor.level) : 0) + heldDmg(actor, mv) + fld.dmg + stageOf(actor, key) + treeFx(actor, 'dmg');
   if (ab === 'rock-head' && mv.cls === 'physical') base += 2;
-  base = Math.max(1, base + fieldDamage(bt,mv.type) + (bt.enraged?.includes(actor.id) ? 2 : 0));
+  base = Math.max(1, base + fieldDamage(bt,mv.type) + (shadowAura(bt,actor.id) ? 2 : 0));
   // `only`: the second turn of a two-turn move, which always lands on its one target (a DEX save halves it).
   const caught = only ? [only].filter(x => !isOut(x)) : bt.order.map(o => bGet(o)).filter((x): x is Fighter => !!x && x.id !== actor.id && !isOut(x) && (tr.area === 'all' || onTeam(x) !== aTeam));
   const each: Record<string, number> = {}, lines: string[] = [];
@@ -1298,7 +1315,7 @@ export function chooseTactic(actor: Fighter, targets: Fighter[], allies: Fighter
 
 export function autoTurn() {
   const b = BT();
-  if (!b || b.result || b.phase!=='fight' || b.paused) return;
+  if (!b || b.result || b.phase!=='fight' || b.paused || b.surge) return;
   const cur = b.order[b.turn];
   const actor = bGet(cur);
   if (!actor || isOut(actor)) { nextTurn(); return; }

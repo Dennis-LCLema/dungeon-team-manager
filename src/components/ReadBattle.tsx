@@ -1,7 +1,7 @@
 import { bGet, chooseTactic, isOut, sideOf } from '../game/battle';
 import { nameOf } from '../game/rules';
 import { isDM, update } from '../game/store';
-import { conditions, pairs } from '../game/tactics';
+import { conditions, pairs, shadowAura } from '../game/tactics';
 import type { Battle, Fighter } from '../game/types';
 import { T } from '../lib/util';
 
@@ -13,7 +13,7 @@ export function ReadBattle({b}:{b:Battle}) {
   const combo=b.combo && find(b.combo.target);
   const timers=(x:Fighter)=>{
     const lock=b.lock?.[x.id], bind=b.bound?.[x.id], charge=b.charge?.[x.id];
-    return [bind && T(bind.move)+' · '+bind.left+' ticks',lock && T(lock.move)+' · '+lock.left+' turns',charge && T(charge.move)+' next turn',b.enraged?.includes(x.id)&&'Phase II · +2 damage'].filter(Boolean).join(' / ');
+    return [bind && T(bind.move)+' · '+bind.left+' ticks',lock && T(lock.move)+' · '+lock.left+' turns',charge && T(charge.move)+' next turn',b.enraged?.includes(x.id)&&(shadowAura(b,x.id)?'Phase II · +2 base damage · Break with Team Burst':'Phase II · Aura broken')].filter(Boolean).join(' / ');
   };
   return <div className="battle-read small">
     {b.weather && <strong>{conditions[b.weather]}</strong>}

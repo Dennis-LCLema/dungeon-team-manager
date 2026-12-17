@@ -1,6 +1,6 @@
 import {healed,prepare,type Plan} from './strategy';
 import { produce } from 'immer';
-import { autoTurn, bGet, blog, callAssist, checkEnd, chooseInit, controls, isOut, moveTraits, nextTurn, resolveMove, struggle, summonFriend, triggerAbility } from './battle';
+import { beginSurges, autoTurn, bGet, blog, callAssist, checkEnd, chooseInit, controls, isOut, moveTraits, nextTurn, resolveMove, struggle, summonFriend, triggerAbility } from './battle';
 import { addLog, blankShared, canEdit, isDM, simulate } from './store';
 import { applyItem, defOf, equippedOf, nameOf, usableBag } from './rules';
 import type { Char, Shared } from './types';
@@ -43,6 +43,7 @@ export function adjudicate(input: Shared, action: Action) {
   const player = input.users.list[0].name;
   return produce(input, s => simulate(s, player, () => {
     const b = s.game.battle;
+    if (b?.surge && !b.result) throw Error('Wait for the DM to resume phase two.');
     if (b?.paused) throw new Error('Battle paused by the DM.');
     if (action.kind === 'bag') {
       const c = s.chars.find(x => x.id === action.actor);
@@ -119,7 +120,7 @@ export function adjudicate(input: Shared, action: Action) {
         const manual = action.kind === 'move' ? action.manual : undefined;
         if (manual && !isDM()) throw new Error('Only the DM can enter dice.');
         if (!resolveMove(a, mv, t, manual, bonus)) throw new Error('Out of PP.');
-        if (bonus) { checkEnd(); return; }
+        if (bonus) { checkEnd(); beginSurges(); return; }
         break;
       }
       case 'skip': break;

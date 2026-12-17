@@ -1,4 +1,5 @@
 import './navigation.css';
+import './components/shadowSurge.css';
 import { TableLink } from './components/Table';
 import { Connection } from './components/Connection';
 import { SettingsMenu } from './components/Music';
@@ -14,6 +15,7 @@ import { G, activeChar, canUndo, charById, getUi, isDM, me, owns, remote, saveBa
 import { initSync } from './game/sync';
 import { lsGet, lsSet } from './lib/util';
 import { sfx } from './lib/sfx';
+const ShadowSurge = lazy(()=>import('./components/ShadowSurge'));
 const BossIntro = lazy(()=>import('./components/BossIntro'));
 const Account = lazy(() => import('./views/Account'));
 const BattleView = lazy(() => import('./views/Battle'));
@@ -169,6 +171,8 @@ function Shell() {
   };
   return (
     <>
+      {b?.surge && b.phase==='fight' && !b.result && !b.paused &&
+        <Suspense fallback={<div role="status">Phase II…</div>}><ShadowSurge key={b.id+b.surge.ids[0]} b={b}/></Suspense>}
       {b?.entrance && b.phase==='intro' && !b.result && !b.paused &&
         <Suspense fallback={<div role="status">Opening encounter…</div>}><BossIntro key={b.id} b={b}/></Suspense>}
       <a className="skip-link" href="#main-content">Skip to content</a>

@@ -81,6 +81,7 @@ export type Fighter = Char | Enemy;
 /** `wait`: this hero's initiative is hidden until its player picks the app's roll or rolls real dice for the DM to type in. */
 export interface OrderEntry { ref: 'pc' | 'enemy'; id: string; init: number; r1: number; r2: number | null; mod: number; wait?: boolean; manual?: boolean }
 export interface AttackResult {
+  shattered?:string;
   id: string; actorId?: string; targetId?: string; targetIds?: string[]; actor: string; actorSide: 'team' | 'enemy'; target: string; move: string; moveType: string;
   status?: boolean; dc?: number; d20?: number; bonus?: number; total?: number; def?: number; defName?: string;
   hit?: boolean; crit?: boolean; fumble?: boolean; dmg?: number; eff?: number; adv?: boolean; extra?: string;
@@ -126,6 +127,8 @@ export interface Battle {
   paused?: boolean;
   reveal?: string;
   enraged?: string[];
+  surge?: { ids:string[]; guards:string[] };
+  brokenAuras?: string[];
   combo?: {actor:string; target:string; type:string; round:number};
   tactics?: 'easy' | 'normal' | 'hard';
   /** Enemy on the shared pre-initiative reveal. Only the DM can advance it. */

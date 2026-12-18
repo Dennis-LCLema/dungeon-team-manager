@@ -1,3 +1,5 @@
+import {EncounterBuilder} from '../components/Expedition';
+import {Battlefield,Finale} from '../components/Battlefield';
 import {shadowAura} from '../game/tactics';
 import { Rulings } from '../components/Rulings';
 import { SceneEffects } from '../components/SceneEffects';
@@ -923,13 +925,13 @@ export default function BattleView() {
   if(b.paused) return <section className="card intermission"><small>Battle paused · Round {b.round}</small>
     <h2>{b.reveal||'The party takes a moment'}</h2>
     {dm && <button className="btn primary" onClick={pause}>Resume battle</button>}
-    {dm && <Rulings/>}<BattleMoves /></section>;
+    <EncounterBuilder/>{dm && <Rulings/>}<BattleMoves /></section>;
   if (b.phase === 'intro') panel = <Intro b={b} />;
   else if (b.result) {
     panel = (
       <div className="card" style={{ textAlign: 'center' }}>
         <h2>{b.result === 'win' ? '🏆 Victory!' : '💫 The team fainted…'}</h2>
-        <Totals stats={b.totals}/>
+        <Finale b={b}/><Totals stats={b.totals}/>
         {b.prizes?.map(n=><p key={n}>Bounty earned · {n}</p>)}
         {b.xp?.length ? <>
           <div className="row" style={{ justifyContent: 'center', margin: '8px 0' }}>
@@ -980,7 +982,7 @@ export default function BattleView() {
       <div className="battle-layout">
         <div className="arena">
           <Stage b={b} />
-          {b.phase==='fight' && !b.result && <Strategy b={b}/>}
+          {b.phase==='fight' && !b.result && <><Strategy b={b}/><Battlefield b={b}/></>}
           {dm && !b.result && <><Tactics b={b} /><button className="btn sm" onClick={pause}>Pause battle</button></>}
           <div id="hitslot" />
           {b.phase === 'fight' && !b.result && <div className="last-action"><small>Latest</small><span>{b.log.find(l => !l.startsWith('—'))}</span></div>}

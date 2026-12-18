@@ -1,4 +1,5 @@
 import './navigation.css';
+import {FinishCut} from './components/FinishCut';
 import './components/shadowSurge.css';
 import { TableLink } from './components/Table';
 import { Connection } from './components/Connection';
@@ -176,6 +177,7 @@ function Shell() {
         <Suspense fallback={<div role="status">Phase II…</div>}><ShadowSurge key={b.id+b.surge.ids[0]} b={b}/></Suspense>}
       {b?.entrance && b.phase==='intro' && !b.result && !b.paused &&
         <Suspense fallback={<div role="status">Opening encounter…</div>}><BossIntro key={b.id} b={b}/></Suspense>}
+      <FinishCut b={b}/>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="mobile-section gutter">
         <nav className="quick-sections" aria-label="Quick navigation">

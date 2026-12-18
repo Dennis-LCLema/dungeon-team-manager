@@ -1,6 +1,7 @@
 /* Dungeon crawl and the Labyrinth overworld. State-changing functions run inside update().
    The Labyrinth has 40 floors. Every 5 floors a Gatekeeper guards the way down, and beyond it a new overworld (a Layer)
    opens with Safe Zones, wild areas, two Red Rifts, a Waystone for teleporting, and the next descent. */
+import {advancePatrol,trailFor} from './patrol';
 import { clampN, roll, toID, uid } from '../lib/util';
 import { CAST, FLAVOR, ITEMS, ITEM_BY_ID, LAB_FLOORS, LAYERS, NODE_POS, TOWNS, RAR, RESCUES, THEME, TRAPS, labLvl, layerLvl } from './data';
 import { dex } from './dex';
@@ -77,6 +78,7 @@ export function genFloor(dg: Dungeon): FloorMap {
   // Only optional branches. Never replace a fight or the exit.
   const candidates=open.filter(k=>cells[k].t==='empty' && freeSide(m,k));
   if(candidates.length && roll(3)!==1)cells[candidates[roll(candidates.length)-1]].t='seal';
+  m.trail=trailFor(m,uid(),roll(3)===1?'rivals':'wild',roll(3)-1);
   return m;
 }
 
@@ -213,6 +215,7 @@ function rollShop(dg: Dungeon) {
 export function enterRoom(k: string) {
   const dg = G().dungeon, c = dg.map?.cells[k];
   if (!dg.map || !c) return;
+  advancePatrol(dg.map,k);
   dg.map.pos = k;
   if (c.v) return;
   c.v = true;

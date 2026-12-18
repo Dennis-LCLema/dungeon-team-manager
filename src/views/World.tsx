@@ -1,3 +1,4 @@
+import {EncounterBuilder} from '../components/Expedition';
 import { Rulings } from '../components/Rulings';
 import { useState } from 'react';
 import { Avatar, InCharacter, RarChip, TypeChip, Types, run } from '../components/common';
@@ -751,6 +752,7 @@ export default function WorldView() {
   return (
     <>
       {tabs}
+      <EncounterBuilder/>
       {dm && <Rulings/>}
       {dg.state !== 'idle' ? (
         <section className="card callout row between">

@@ -1,5 +1,20 @@
 # Dungeon Team Manager
 
+### Running a living floor
+
+New floors have an optional mechanism at the entrance. On an existing save, use **Dungeon → Direct this floor** to place one in your current room. The DM sees the patrol's coordinates and the solution. Players see distance cues. Patrols move one corridor every two steps and follow the party once they catch up. Only the DM starts a fight. Shops, camps, supply rooms and springs stay safe.
+
+- Slip past before touching a switch to lose the patrol. Force the mechanism to reveal rooms within two steps and attract the patrol. Solve the sequence to get the same map and surprise the patrol. A mistake resets the sequence and attracts pursuit.
+- **Create an encounter** in World, Dungeon or battle setup stages a separate fight. Pick a leader, rank, group size, opening, terrain and optional tripwire. The DM judges the story objective. Use **Improvise a challenge** for a risky disarm and **Disarm tripwire** to accept it. Ordinary combat victory and loot rules still apply.
+- **Battlefield** lets the active hero spend each feature once per party. Cover absorbs up to four damage on each hero's next hit. The brazier sets sun. Save the pillar to interrupt an attack warning or last stand. At 15% HP or less, a surviving boss can charge for one attack and add six damage per hero hit on its following attack.
+- The DM can pause or dismiss pursuit, bypass puzzles, lock or reset terrain, suppress last stands and disable the victory scene. **Replay finish for party** repeats the visual without resolving the attack again.
+
+### Reviewing gameplay changes
+
+Keep shared decisions in game state and render animation from the recorded result. Exercise ownership, duplicate actions, stale state and old saves in tests. Check keyboard and narrow-screen layouts, reduced motion and offline reloads. Use isolated campaign data for multiplayer tests.
+
+The repository uses `npm run lint`, `npm test`, `npm run build` and `node scripts/multiplayer.mjs`. Review the diff and the results before merging. Compare the preview and live asset versions and check the referee health response after deployment.
+
 ### Encounter reveals and dungeon maps
 
 Gatekeepers, bosses, Rift Lords, guardians, Colossus raids, Alphas and wild Megas have a shared opening scene. The DM chooses **Open initiative**, then **Begin battle** after the rolls. Instant speed and reduced motion show a still scene.

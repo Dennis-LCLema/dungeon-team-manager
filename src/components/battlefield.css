@@ -1,0 +1,15 @@
+.field-tools{padding:.55rem 0}
+.feature-row{display:grid;grid-template-columns:minmax(6rem,35%) 1fr;align-items:center;gap:.65rem;margin:.55rem 0}
+.feature-row button{white-space:normal}
+.last-stand{background:#421d27;color:#ffebda;border-left:4px solid #f99c61;padding:.75rem;border-radius:.6rem}
+.last-stand p{margin:.3rem 0}
+.victory-cut{position:relative;isolation:isolate;display:grid;place-content:center;gap:.4rem;min-height:10rem;padding:1rem;overflow:hidden;border-radius:1rem;color:white;background:radial-gradient(ellipse,#164858,#081325 70%);overflow-wrap:anywhere;margin:.75rem 0}
+.victory-cut svg{position:absolute;width:100%;height:100%;inset:0;z-index:-1;opacity:.32}
+.victory-cut strong{font-size:clamp(1.3rem,4vw,2.2rem);line-height:1.15;text-shadow:0 2px 8px #000}
+.victory-cut small{color:#ffe4a9;font-weight:bold;letter-spacing:.08em;text-transform:uppercase}
+@media(prefers-reduced-motion:no-preference){
+.victory-cut:not(.still) svg{animation:burst-rays 2.1s cubic-bezier(.15,.75,.22,1) both}
+.victory-cut:not(.still) strong{animation:cut-title .9s .18s both}
+@keyframes burst-rays{0%{transform:scale(.05) rotate(-40deg);opacity:0}32%{opacity:.85}100%{transform:scale(1.7) rotate(8deg);opacity:.24}}
+@keyframes cut-title{0%{transform:translateX(-60%);opacity:0}55%{transform:translateX(3%);opacity:1}100%{transform:none}}
+}

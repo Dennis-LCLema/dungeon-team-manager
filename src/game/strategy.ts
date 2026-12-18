@@ -1,10 +1,11 @@
+import {terrain,activateTerrain,type Feature} from './terrain';
 import {shadowAura} from './tactics';
 import {roll,uid} from '../lib/util';
 import type {Battle,Fighter,Move,CombatTotals} from './types';
 import {defOf,nameOf,heldFx,rankOf} from './rules';
 
 export const MAX_LINK=4;
-export type Plan='front'|'back'|'brace'|'dodge'|'burst'|'ward';
+export type Plan=Feature|'front'|'back'|'brace'|'dodge'|'burst'|'ward';
 
 export function totals(b:Battle,x:Fighter):CombatTotals{
   return (b.totals??={})[x.id]??={name:nameOf(x),damage:0,healing:0,assists:0,saves:0,blocked:0};
@@ -32,6 +33,7 @@ export function prepare(b:Battle,x:Fighter,plan:Plan,standing:Fighter[]){
     return;
   }
   if(b.order[b.turn].id!==x.id || b.ask || b.stunt)throw Error('Choose before acting on your turn.');
+  if(Object.hasOwn(terrain,plan))return activateTerrain(b,plan as Feature,standing);
   if(plan==='front'||plan==='back'){
     if(b.shifted?.[x.id]===b.round)throw Error('Already moved this round.');
     if(plan==='back' && !standing.some(y=>y.id!==x.id && b.rows?.[y.id]!=='back'))throw Error('Keep one teammate in front.');
@@ -79,7 +81,9 @@ export function tacticsDamage(b:Battle,actor:Fighter,target:Fighter,mv:Move,raw:
   }
   if(!foe || target.kind==='enemy')return raw;
   const id=target.id;
-  if(b.warnings?.[actor.id])raw+=4;
+  if(b.field?.tripwire){raw+=3;delete b.field.tripwire;log('Tripwire triggered! +3 damage.');}
+  if(b.field?.stand?.[actor.id]==='armed')raw+=6;
+  else if(b.warnings?.[actor.id])raw+=4;
   let dmg=raw;
   if(front && b.rows?.[id]==='back')dmg=Math.max(1,dmg-2);
   const plan=b.reaction?.[id];
@@ -89,6 +93,11 @@ export function tacticsDamage(b:Battle,actor:Fighter,target:Fighter,mv:Move,raw:
     const success=!dodge || roll(20)>=12;
     if(success)dmg=dodge?0:Math.floor(dmg*.6);
     log(nameOf(target)+(dodge?(success?' dodged!':' missed the dodge.'):' braced.')+' '+dmg+' damage.');
+  }
+  if(dmg && b.field?.cover?.includes(id)){
+    b.field.cover=b.field.cover.filter(x=>x!==id);
+    dmg=Math.max(0,dmg-4);
+    log(nameOf(target)+' took cover.');
   }
   if(dmg && b.ward?.includes(id)){
     b.ward=b.ward.filter(y=>y!==id);

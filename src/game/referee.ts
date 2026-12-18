@@ -1,3 +1,4 @@
+import {terrain,type Feature} from './terrain';
 import {healed,prepare,type Plan} from './strategy';
 import { produce } from 'immer';
 import { beginSurges, autoTurn, bGet, blog, callAssist, checkEnd, chooseInit, controls, isOut, moveTraits, nextTurn, resolveMove, struggle, summonFriend, triggerAbility } from './battle';
@@ -69,7 +70,8 @@ export function adjudicate(input: Shared, action: Action) {
       if(b.phase!=='fight'||!o||!x||isOut(x)||!controls(o))throw Error('Choose your own active hero.');
       const standing=s.chars.filter(c=>!isOut(c)&&b.order.some(y=>y.id===c.id));
       prepare(b,x,action.plan,standing);
-      blog(nameOf(x)+' chose '+action.plan+'.');
+      const choice=Object.hasOwn(terrain,action.plan)?terrain[action.plan as Feature][0]:action.plan;
+      blog(nameOf(x)+' chose '+choice+'.');
       return;
     }
     const cur = b.order[b.turn], a = bGet(cur);

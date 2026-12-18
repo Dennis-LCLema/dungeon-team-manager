@@ -119,6 +119,7 @@ export interface Battle {
   reaction?:Record<string,'brace'|'dodge'>;
   spent?:Record<string,number>;
   shifted?:Record<string,number>;
+  field?:import('./terrain').FieldState;
   warnings?:Record<string,boolean>;
   pulses?:{id:string;actor:string;slot:string;text:string;round:number}[];
   link?:number;lastContributor?:string;burst?:boolean;ward?:string[];
@@ -182,6 +183,7 @@ export interface ShopBox { stock: LootLine[]; off?: number; sellPct?: number; na
 export interface CellEv { puzzle?:number; passage?:string; clue?:boolean; hiddenShop?:boolean; off?: number; sellPct?: number; asks?: ItemAsk[]; enemies?: Enemy[]; trap?: number; stock?: LootLine[]; flavor?: string; results?: TrapResult[]; ambush?: boolean }
 export interface Cell { supply?: { count:number; lines:string[] }; t: string; v?: boolean; done?: boolean; ev?: CellEv }
 export interface FloorMap {
+  trail?:import('./patrol').Trail;
   vault?:string;
   charts?:{recipient:string;rooms:string[];full:boolean}[];
   discovery?:string;

@@ -1,4 +1,5 @@
 /* Battle engine. State-changing functions run inside update(). */
+import {detectLastStand,spendStand} from './terrain';
 import {pivots,rallies,scatters,tableEffect} from './tableMoves';
 import {gearPulse,healed,markDefeat,tacticsDamage,totals} from './strategy';
 import { fieldDamage, linked, pairs, shadowAura } from './tactics';
@@ -226,6 +227,7 @@ export function continueSurge(id:string,first:string){
 export function beginSurges(){
   const b=BT();
   if(!b||b.result||b.phase!=='fight'||b.paused)return;
+  detectLastStand(b);
   for (const enemy of [...b.enemies]) {
     if ((!enemy.boss && !enemy.gatekeeper && enemy.role !== 'alpha' && enemy.hunt!=='alpha') || enemy.side==='npc' || isOut(enemy) ||
         enemy.hpCur*2>enemy.hpMax || b.enraged?.includes(enemy.id)) continue;
@@ -410,8 +412,9 @@ export function resolveMove(actor: Fighter, mv: Move, target: Fighter, manual?: 
     if(actor.kind==='enemy' && (actor.boss||actor.gatekeeper) && actor.side==='enemy' &&
        !res.status && !res.ohko && (res.d20!=null||res.area||res.dmg!=null)){
       const warnings=bt.warnings??={};
-      warnings[actor.id]=!warnings[actor.id];
-      const note=warnings[actor.id]?'Winding up! Next attack gains 4 damage per hero hit.':'Empowered attack spent.';
+      const stand=spendStand(bt,actor.id);
+      if(!stand)warnings[actor.id]=!warnings[actor.id];
+      const note=stand||(warnings[actor.id]?'Winding up! Next attack gains 4 damage per hero hit.':'Empowered attack spent.');
       res.extra=((res.extra||'')+' '+note).trim();
       blog(nameOf(actor)+' · '+note);
     }

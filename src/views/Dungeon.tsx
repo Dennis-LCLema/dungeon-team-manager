@@ -1,3 +1,4 @@
+import {Expedition,EncounterBuilder} from '../components/Expedition';
 import { SupplyRoom } from '../components/SupplyRoom';
 import { Rulings } from '../components/Rulings';
 import { Cartography } from '../components/Cartography';
@@ -309,6 +310,8 @@ export default function DungeonView() {
         </div>
         {dg.cleared ? <div className="banner" style={{ margin: '10px 0 0' }}>Dungeon cleared! Hand out the boss loot, then return to town.</div> : null}
       </section>
+      <Expedition/>
+      <EncounterBuilder/>
       <SupplyRoom key={'supply:'+dg.name+':'+dg.floor+':'+dg.map.pos}/>
       {dm && <Rulings key={'rulings:'+dg.name+':'+dg.floor}/>}
       <Minimap m={dg.map} floor={dg.floor} />
